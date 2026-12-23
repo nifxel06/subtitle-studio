@@ -21,8 +21,9 @@ import {
   Zap,
 } from "lucide-react";
 import { ExternalGetButton } from "@/components/studio/ExternalGetButton";
+import { LanguageCombobox } from "@/components/studio/LanguageCombobox";
+import { findLanguageByCodeOrName } from "@/lib/ai/languages";
 import {
-  MT_LANGUAGES,
   MT_PROVIDER_META,
   buildDefaultMtConfig,
   isChromeBuiltinTranslatorAvailable,
@@ -77,23 +78,6 @@ const OFFICIAL_MT_PROVIDERS: readonly MtProviderId[] = [
   "libretranslate",
 ];
 
-const TARGET_LANGUAGE_OPTIONS = [
-  "English",
-  "Malay",
-  "Indonesian",
-  "Japanese",
-  "Chinese (Simplified)",
-  "Chinese (Traditional)",
-  "Korean",
-  "Spanish",
-  "French",
-  "German",
-  "Arabic",
-  "Thai",
-  "Vietnamese",
-  "Portuguese",
-] as const;
-
 const WIZARD_QC_PROFILES: readonly QcProfileId[] = [
   "youtube",
   "netflix-adult",
@@ -123,15 +107,17 @@ function getSmartProfileName(
   mtProvider: MtProviderId,
   targetLang: string
 ): string {
+  const targetDisplay =
+    findLanguageByCodeOrName(targetLang)?.name ?? targetLang;
   if (track === "ai") {
     const label =
       AI_PROVIDERS.find((p) => p.id === aiProvider)?.label ?? aiProvider;
-    return `${label} · ${targetLang}`;
+    return `${label} · ${targetDisplay}`;
   }
   if (track === "free-mt") {
     return `${MT_PROVIDER_META[mtProvider].label} · Free`;
   }
-  return `${MT_PROVIDER_META[mtProvider].label} · ${targetLang}`;
+  return `${MT_PROVIDER_META[mtProvider].label} · ${targetDisplay}`;
 }
 
 export interface SetupGuideModalProps {
@@ -173,7 +159,7 @@ export function SetupGuideModal({
 
   // Step 3 defaults & profile name
   const [sourceLang, setSourceLang] = useState("en");
-  const [targetLang, setTargetLang] = useState("Malay");
+  const [targetLang, setTargetLang] = useState("ms");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("youtube");
   const [customName, setCustomName] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
@@ -890,40 +876,37 @@ export function SetupGuideModal({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Default Source Language
-                  </span>
-                  <select
-                    value={sourceLang}
-                    onChange={(e) => setSourceLang(e.target.value)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                  >
-                    <option value="auto">Auto-Detect</option>
-                    {MT_LANGUAGES.map((lang) => (
-                      <option key={lang.code} value={lang.code}>
-                        {lang.name} ({lang.code})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LanguageCombobox
+                  id="wizard-default-source-lang"
+                  label="Default Source Language"
+                  value={sourceLang}
+                  onChange={setSourceLang}
+                  allowAuto={
+                    track === "ai"
+                      ? true
+                      : MT_PROVIDER_META[mtConfig.provider].supportsAutoSource
+                  }
+                  autoDisabledReason={
+                    track !== "ai" &&
+                    !MT_PROVIDER_META[mtConfig.provider].supportsAutoSource
+                      ? `${MT_PROVIDER_META[mtConfig.provider].label} requires an explicit source language`
+                      : undefined
+                  }
+                  allowCustom={track === "ai"}
+                  mtProvider={track !== "ai" ? mtConfig.provider : undefined}
+                  roleType="source"
+                />
 
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Default Target Language
-                  </span>
-                  <select
-                    value={targetLang}
-                    onChange={(e) => setTargetLang(e.target.value)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                  >
-                    {TARGET_LANGUAGE_OPTIONS.map((lang) => (
-                      <option key={lang} value={lang}>
-                        {lang}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LanguageCombobox
+                  id="wizard-default-target-lang"
+                  label="Default Target Language"
+                  value={targetLang}
+                  onChange={setTargetLang}
+                  allowAuto={false}
+                  allowCustom={track === "ai"}
+                  mtProvider={track !== "ai" ? mtConfig.provider : undefined}
+                  roleType="target"
+                />
               </div>
 
               <div className="space-y-1.5">

@@ -3,6 +3,7 @@ export {
   MT_PROVIDER_META,
   buildDefaultMtConfig,
   findMtLanguage,
+  isLanguageSupportedByMtProvider,
   mapLanguageForMtProvider,
   type MtLanguageOption,
   type MtProviderConfig,

@@ -418,4 +418,58 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("8. Searchable 100+ language combobox selects Cantonese, accepts custom AI dialect, and pins both in Recent", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+    await expect(page.getByLabel("Cue 1 target translation")).toBeVisible();
+
+    // Ensure AI / LLM mode is active in Translate panel
+    const targetCombobox = page.getByRole("combobox", {
+      name: "Target Language",
+    });
+    await expect(targetCombobox).toBeVisible();
+
+    // Open Target Language combobox, search for "Cantonese", and select it
+    await targetCombobox.click();
+    const searchInput = page.getByLabel("Search Target Language");
+    await expect(searchInput).toBeVisible();
+    await searchInput.fill("Cantonese");
+    await page.getByRole("option", { name: /Cantonese/i }).click();
+
+    await expect(targetCombobox).toContainText("Cantonese");
+    await expect(targetCombobox).toContainText("yue");
+
+    // Reopen Target Language combobox, type a custom free-text dialect, and select it
+    await targetCombobox.click();
+    await page
+      .getByLabel("Search Target Language")
+      .fill("Colloquial Malaysian Malay");
+    await page
+      .getByRole("option", {
+        name: /Use custom language \/ dialect:.*Colloquial Malaysian Malay/i,
+      })
+      .click();
+
+    await expect(targetCombobox).toContainText("Colloquial Malaysian Malay");
+    await expect(targetCombobox).toContainText("Custom");
+
+    // Reopen with empty search and verify both appear in the pinned Recent section
+    await targetCombobox.click();
+    const listbox = page.getByRole("listbox", { name: "Target Language" });
+    await expect(listbox.getByText("Recent", { exact: true })).toBeVisible();
+    await expect(
+      listbox.getByRole("option", { name: /Colloquial Malaysian Malay/i })
+    ).toBeVisible();
+    await expect(
+      listbox.getByRole("option", { name: /Cantonese/i }).first()
+    ).toBeVisible();
+
+    guard.assertClean();
+  });
 });

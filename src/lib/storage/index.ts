@@ -56,6 +56,12 @@ export {
 } from "@/lib/storage/profiles";
 
 export {
+  getRecentLanguages,
+  recordRecentLanguage,
+  clearRecentLanguages,
+} from "@/lib/storage/recentLanguages";
+
+export {
   WORKSPACE_BACKUP_SCHEMA_VERSION,
   exportWorkspaceBackup,
   parseWorkspaceBackup,

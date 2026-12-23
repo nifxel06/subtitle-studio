@@ -46,6 +46,11 @@ export {
 } from "@/components/studio/ExternalGetButton";
 
 export {
+  LanguageCombobox,
+  type LanguageComboboxProps,
+} from "@/components/studio/LanguageCombobox";
+
+export {
   SetupGuideModal,
   type SetupGuideModalProps,
 } from "@/components/studio/SetupGuideModal";

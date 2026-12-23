@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -24,13 +25,17 @@ import {
   X,
 } from "lucide-react";
 import { AbCompareModal } from "@/components/studio/AbCompareModal";
+import { LanguageCombobox } from "@/components/studio/LanguageCombobox";
 import {
-  MT_LANGUAGES,
+  findLanguageByCodeOrName,
+  isCustomLanguageValue,
+  isLanguageSupportedByMtProvider,
+} from "@/lib/ai/languages";
+import {
   MT_PROVIDER_META,
   buildDefaultMtConfig,
   detectSourceLanguageOnDevice,
   estimateMtJob,
-  findMtLanguage,
   isChromeLanguageDetectorAvailable,
   translateDocumentWithMt,
   type MtProviderConfig,
@@ -59,23 +64,6 @@ import {
 import { QC_PROFILES, type QcProfileId } from "@/lib/subtitles/tools";
 import type { SubtitleDocument } from "@/lib/subtitles/types";
 import { useStudioStore } from "@/store";
-
-const PRESET_LANGUAGES = [
-  "English",
-  "Malay",
-  "Indonesian",
-  "Japanese",
-  "Chinese (Simplified)",
-  "Chinese (Traditional)",
-  "Korean",
-  "Spanish",
-  "French",
-  "German",
-  "Arabic",
-  "Thai",
-  "Vietnamese",
-  "Portuguese",
-] as const;
 
 const EMPTY_GLOSSARY: Glossary = {
   summary: "",
@@ -169,6 +157,7 @@ export function TranslatePanel({
   const [stitchIncompleteSentences, setStitchIncompleteSentences] =
     useState(true);
   const [runMtDraftFirst, setRunMtDraftFirst] = useState(true);
+  const [mtDraftBaseLang, setMtDraftBaseLang] = useState<string>("ms");
   const [polishScope, setPolishScope] = useState<PolishScope>("flagged-only");
   const [detectorAvailable] = useState<boolean>(() =>
     isChromeLanguageDetectorAvailable()
@@ -242,10 +231,45 @@ export function TranslatePanel({
       (effectiveMtConfig.apiKey && effectiveMtConfig.apiKey.trim().length > 0)
   );
 
+  const matchedTargetCatalog = useMemo(
+    () => findLanguageByCodeOrName(targetLang),
+    [targetLang]
+  );
+
+  const targetIsCustom = useMemo(
+    () => Boolean(targetLang.trim() && !matchedTargetCatalog && isCustomLanguageValue(targetLang)),
+    [targetLang, matchedTargetCatalog]
+  );
+
   const mtTargetCode = useMemo(() => {
-    const matched = findMtLanguage(targetLang);
-    return matched?.code ?? "ms";
-  }, [targetLang]);
+    if (matchedTargetCatalog) return matchedTargetCatalog.code;
+    return mtDraftBaseLang || "ms";
+  }, [matchedTargetCatalog, mtDraftBaseLang]);
+
+  const effectiveSourceForMt =
+    !activeMtMeta.supportsAutoSource && sourceLang === "auto"
+      ? "en"
+      : sourceLang;
+
+  const mtUnsupportedTarget = useMemo(() => {
+    if (engineMode !== "mt") return false;
+    if (targetIsCustom) return true;
+    return !isLanguageSupportedByMtProvider(
+      mtTargetCode,
+      effectiveMtConfig.provider,
+      "target"
+    );
+  }, [engineMode, targetIsCustom, mtTargetCode, effectiveMtConfig.provider]);
+
+  const mtUnsupportedSource = useMemo(() => {
+    if (engineMode !== "mt") return false;
+    if (effectiveSourceForMt === "auto") return false;
+    return !isLanguageSupportedByMtProvider(
+      effectiveSourceForMt,
+      effectiveMtConfig.provider,
+      "source"
+    );
+  }, [engineMode, effectiveSourceForMt, effectiveMtConfig.provider]);
 
   const llmEstimate = useMemo(() => {
     if (!providerConfig || engineMode === "mt") return null;
@@ -334,7 +358,7 @@ export function TranslatePanel({
         );
         return;
       }
-      const matched = findMtLanguage(detected.language);
+      const matched = findLanguageByCodeOrName(detected.language);
       const nextCode = matched?.code ?? detected.language;
       setSourceLang(nextCode);
       setDetectNotice(
@@ -536,6 +560,7 @@ export function TranslatePanel({
 
         const result = await translateDocument({
           doc: docToTranslate,
+          sourceLang: sourceLang !== "auto" ? sourceLang : undefined,
           targetLang,
           config: {
             ...providerConfig,
@@ -567,10 +592,7 @@ export function TranslatePanel({
 
         lastStatus = result.status;
       } else if (engineMode === "mt") {
-        const effectiveSrc =
-          !activeMtMeta.supportsAutoSource && sourceLang === "auto"
-            ? "en"
-            : sourceLang;
+        const effectiveSrc = effectiveSourceForMt;
         const jobId = `mt:${effectiveMtConfig.provider}:${docToTranslate.id}:${effectiveSrc}:${mtTargetCode}`;
         if (!resumeMode) {
           await dexieCheckpointAdapter.clear(jobId).catch(() => {});
@@ -605,14 +627,12 @@ export function TranslatePanel({
 
         lastStatus = result.status;
       } else if (engineMode === "hybrid" && providerConfig) {
-        const effectiveSrc =
-          !activeMtMeta.supportsAutoSource && sourceLang === "auto"
-            ? "en"
-            : sourceLang;
+        const effectiveSrc = effectiveSourceForMt;
         const result = await polishTranslatedDocument({
           doc: docToTranslate,
           sourceLang: effectiveSrc,
           targetLang,
+          mtDraftTargetLang: targetIsCustom ? mtDraftBaseLang : mtTargetCode,
           aiConfig: {
             ...providerConfig,
             maxSpendUsd:
@@ -891,130 +911,176 @@ export function TranslatePanel({
           </section>
         )}
 
-        {/* Language & Batch Controls */}
-        {engineMode === "mt" || (engineMode === "hybrid" && runMtDraftFirst) ? (
-          <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-zinc-400">
-                  Source Language
-                </span>
-                <select
-                  value={
-                    !activeMtMeta.supportsAutoSource && sourceLang === "auto"
-                      ? "en"
-                      : sourceLang
-                  }
-                  onChange={(e) => setSourceLang(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
-                >
-                  {activeMtMeta.supportsAutoSource && (
-                    <option value="auto">Auto-Detect</option>
-                  )}
-                  {MT_LANGUAGES.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+        {/* Language & Batch Controls (Unified 100+ Language Combobox) */}
+        <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+          <div className="flex items-end gap-1.5">
+            <LanguageCombobox
+              id="translate-source-language"
+              label="Source Language"
+              value={
+                engineMode === "mt" ||
+                (engineMode === "hybrid" && runMtDraftFirst)
+                  ? effectiveSourceForMt
+                  : sourceLang
+              }
+              onChange={(next) => setSourceLang(next)}
+              allowAuto={
+                engineMode === "llm" ? true : activeMtMeta.supportsAutoSource
+              }
+              autoDisabledReason={
+                engineMode !== "llm" && !activeMtMeta.supportsAutoSource
+                  ? `${activeMtMeta.label} requires an explicit source language`
+                  : undefined
+              }
+              allowCustom={engineMode === "llm"}
+              mtProvider={
+                engineMode === "mt" ? effectiveMtConfig.provider : undefined
+              }
+              roleType="source"
+              disabled={isRunning}
+              className="min-w-0 flex-1"
+            />
 
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-zinc-400">
-                  Target Language
-                </span>
-                <select
-                  value={mtTargetCode}
-                  onChange={(e) => {
-                    const opt = MT_LANGUAGES.find(
-                      (l) => l.code === e.target.value
-                    );
-                    onTargetLangChange(opt?.name ?? e.target.value);
-                  }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
-                >
-                  {MT_LANGUAGES.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <button
+              type="button"
+              disabled={
+                isRunning ||
+                sourceLang.toLowerCase() === "auto" ||
+                (engineMode === "mt" && targetIsCustom)
+              }
+              onClick={() => {
+                const prevSource = sourceLang;
+                const prevTarget = targetLang;
+                setSourceLang(prevTarget);
+                onTargetLangChange(prevSource);
+              }}
+              title="Swap source and target languages"
+              aria-label="Swap source and target languages"
+              className="mb-0.5 inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-white disabled:opacity-35"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+            </button>
 
-            {/* Chrome On-Device LanguageDetector button */}
-            {detectorAvailable && (
-              <div className="flex flex-wrap items-center gap-2">
+            <LanguageCombobox
+              id="translate-target-language"
+              label="Target Language"
+              value={targetLang}
+              onChange={(next) => onTargetLangChange(next)}
+              allowAuto={false}
+              allowCustom={engineMode === "llm" || engineMode === "hybrid"}
+              mtProvider={
+                engineMode === "mt" ? effectiveMtConfig.provider : undefined
+              }
+              roleType="target"
+              disabled={isRunning}
+              className="min-w-0 flex-1"
+            />
+          </div>
+
+          {/* Non-blocking MT Compatibility Warning */}
+          {engineMode === "mt" &&
+            (mtUnsupportedTarget || mtUnsupportedSource) && (
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span>
+                    {targetIsCustom
+                      ? `Custom dialect "${targetLang}" isn't supported by ${activeMtMeta.label}. Switch to AI / LLM or Hybrid mode for custom dialects.`
+                      : `Selected language may not be supported by ${activeMtMeta.label}. Switch to AI / LLM for 100+ languages & dialects.`}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  disabled={isDetectingLang}
-                  onClick={() => void handleAutoDetectSource()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                  onClick={() => setEngineMode("llm")}
+                  className="shrink-0 rounded-md bg-amber-400 px-2 py-1 text-[10px] font-semibold text-zinc-950 hover:bg-amber-300"
                 >
-                  {isDetectingLang ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <ScanSearch className="h-3 w-3" />
-                  )}
-                  <span>Auto-Detect Source (On-Device)</span>
+                  Use AI / LLM
                 </button>
-                {detectNotice && (
-                  <span className="text-[11px] text-sky-300">
-                    {detectNotice}
-                  </span>
-                )}
               </div>
             )}
 
-            <label className="flex cursor-pointer items-start gap-2 text-xs text-zinc-300">
-              <input
-                type="checkbox"
-                checked={stitchIncompleteSentences}
-                onChange={(e) => setStitchIncompleteSentences(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 accent-sky-500"
+          {/* Hybrid Custom Dialect Base MT Draft Picker */}
+          {engineMode === "hybrid" && runMtDraftFirst && targetIsCustom && (
+            <div className="space-y-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 p-2.5">
+              <LanguageCombobox
+                id="hybrid-mt-draft-base-language"
+                label="MT Draft Base Language"
+                value={mtDraftBaseLang}
+                onChange={(next) => setMtDraftBaseLang(next)}
+                allowAuto={false}
+                allowCustom={false}
+                mtProvider={effectiveMtConfig.provider}
+                roleType="target"
+                disabled={isRunning}
               />
-              <span>
-                Sentence-Stitching{" "}
-                <span className="text-[11px] text-zinc-400">
-                  (joins split sentences across consecutive cues for natural MT grammar, then splits back cleanly)
-                </span>
-              </span>
-            </label>
+              <p className="text-[10px] leading-snug text-violet-200/80">
+                {activeMtMeta.label} drafts in this closest standard language
+                first, then AI polishes into &ldquo;{targetLang}&rdquo;.
+              </p>
+            </div>
+          )}
 
-            {allDocs.length > 1 && (
-              <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-zinc-300">
+          {/* MT / Hybrid-Draft Specific Controls */}
+          {(engineMode === "mt" ||
+            (engineMode === "hybrid" && runMtDraftFirst)) && (
+            <>
+              {detectorAvailable && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isDetectingLang}
+                    onClick={() => void handleAutoDetectSource()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                  >
+                    {isDetectingLang ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ScanSearch className="h-3 w-3" />
+                    )}
+                    <span>Auto-Detect Source (On-Device)</span>
+                  </button>
+                  {detectNotice && (
+                    <span className="text-[11px] text-sky-300">
+                      {detectNotice}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-zinc-300">
                 <input
                   type="checkbox"
-                  checked={translateAllTabs}
-                  onChange={(e) => setTranslateAllTabs(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-sky-500"
+                  checked={stitchIncompleteSentences}
+                  onChange={(e) =>
+                    setStitchIncompleteSentences(e.target.checked)
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 accent-sky-500"
                 />
                 <span>
-                  Batch-translate all {allDocs.length} open tabs sequentially
+                  Sentence-Stitching{" "}
+                  <span className="text-[11px] text-zinc-400">
+                    (joins split sentences across consecutive cues for natural MT
+                    grammar, then splits back cleanly)
+                  </span>
                 </span>
               </label>
-            )}
-          </section>
-        ) : (
-          <section className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="flex flex-col gap-1">
+            </>
+          )}
+
+          {/* AI / Hybrid Batch & Style Controls */}
+          {(engineMode === "llm" || engineMode === "hybrid") && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="text-[11px] font-medium text-zinc-400">
-                  Target Language
+                  Style / Formality Instruction (Optional)
                 </span>
                 <input
                   type="text"
-                  list="preset-languages-list"
-                  value={targetLang}
-                  onChange={(e) => onTargetLangChange(e.target.value)}
-                  placeholder="e.g. Malay, Japanese..."
+                  value={toneInstruction}
+                  onChange={(e) => setToneInstruction(e.target.value)}
+                  placeholder="Natural conversational, preserve honorifics..."
                   className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
                 />
-                <datalist id="preset-languages-list">
-                  {PRESET_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang} />
-                  ))}
-                </datalist>
               </label>
 
               <label className="flex flex-col gap-1">
@@ -1035,64 +1101,22 @@ export function TranslatePanel({
                 />
               </label>
             </div>
+          )}
 
-            <div className="flex flex-wrap gap-1">
-              {[
-                "English",
-                "Malay",
-                "Indonesian",
-                "Japanese",
-                "Chinese (Simplified)",
-                "Korean",
-                "Spanish",
-                "French",
-                "Arabic",
-              ].map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => onTargetLangChange(lang)}
-                  className={cn(
-                    "rounded border px-1.5 py-0.5 text-[10px] transition-colors",
-                    targetLang === lang
-                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
-                  )}
-                >
-                  {lang}
-                </button>
-              ))}
-            </div>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-zinc-400">
-                Style / Formality Instruction (Optional)
-              </span>
+          {allDocs.length > 1 && (
+            <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-zinc-300">
               <input
-                type="text"
-                value={toneInstruction}
-                onChange={(e) => setToneInstruction(e.target.value)}
-                placeholder="Natural conversational, preserve honorifics..."
-                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                type="checkbox"
+                checked={translateAllTabs}
+                onChange={(e) => setTranslateAllTabs(e.target.checked)}
+                className="h-3.5 w-3.5 accent-emerald-500"
               />
+              <span>
+                Batch-translate all {allDocs.length} open tabs sequentially
+              </span>
             </label>
-
-            {allDocs.length > 1 && (
-              <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={translateAllTabs}
-                  onChange={(e) => setTranslateAllTabs(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-emerald-500"
-                />
-                <span>
-                  Batch-translate all {allDocs.length} open season tabs with
-                  shared glossary
-                </span>
-              </label>
-            )}
-          </section>
-        )}
+          )}
+        </section>
 
         {/* MT-only guidance note */}
         {engineMode === "mt" && (

@@ -126,7 +126,7 @@ export function StudioWorkspace() {
     loadMtConfig()
   );
   const [sourceLang, setSourceLang] = useState("en");
-  const [targetLang, setTargetLang] = useState("Malay");
+  const [targetLang, setTargetLang] = useState("ms");
   const [engineMode, setEngineMode] = useState<"llm" | "mt" | "hybrid">("llm");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("youtube");
   const [profiles, setProfiles] = useState<StudioProfile[]>([]);

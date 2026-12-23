@@ -5,6 +5,7 @@ import {
   type AiMessage,
   type ProviderConfig,
 } from "@/lib/ai/providers";
+import { resolveLanguagePromptName } from "@/lib/ai/languages";
 import { calculateTokenCostUsd } from "@/lib/ai/pipeline/estimator";
 import { parseLlmJson, type Glossary } from "@/lib/ai/pipeline/glossary";
 import { maskInlineTags, unmaskInlineTags } from "@/lib/ai/pipeline/tags";
@@ -208,8 +209,15 @@ function buildBatchMessages(params: {
 }): AiMessage[] {
   const glossaryBlock = formatGlossaryForPrompt(params.glossary);
 
+  const resolvedTarget =
+    resolveLanguagePromptName(params.targetLang) || params.targetLang;
+  const resolvedSource =
+    params.sourceLang && params.sourceLang.trim().toLowerCase() !== "auto"
+      ? resolveLanguagePromptName(params.sourceLang)
+      : "source dialogue";
+
   const systemLines = [
-    `You are a professional subtitle translator translating ${params.sourceLang || "source dialogue"} into ${params.targetLang}.`,
+    `You are a professional subtitle translator translating ${resolvedSource} into ${resolvedTarget}.`,
     `Style & tone: ${params.tone || params.glossary?.tone || "natural conversational subtitles"}.`,
     "Strict rules:",
     "1. Return ONLY valid JSON matching: {\"translations\": [{\"id\": \"...\", \"text\": \"...\"}]}.",
@@ -965,11 +973,12 @@ export async function rephraseCue(
   const { masked: maskedSource, tokens } = maskInlineTags(sourceText);
   const { masked: maskedCurrent } = maskInlineTags(currentTarget);
 
+  const resolvedTarget = resolveLanguagePromptName(targetLang) || targetLang;
   const messages: AiMessage[] = [
     {
       role: "system",
       content: [
-        `You are a subtitle localization editor for ${targetLang}.`,
+        `You are a subtitle localization editor for ${resolvedTarget}.`,
         "Provide three alternative translations for the cue: literal, natural, and short (for fast reading speed).",
         "Preserve any inline tag placeholders (<t0>, <t1>, etc.) if present.",
         'Return ONLY valid JSON: {"literal":"...","natural":"...","short":"..."}',
@@ -1020,11 +1029,12 @@ export async function shortenCueForCps(
   const { masked: maskedSource, tokens } = maskInlineTags(sourceText);
   const { masked: maskedCurrent } = maskInlineTags(currentTarget);
 
+  const resolvedTarget = resolveLanguagePromptName(targetLang) || targetLang;
   const messages: AiMessage[] = [
     {
       role: "system",
       content: [
-        `You are a subtitle reading-speed (CPS) editor for ${targetLang}.`,
+        `You are a subtitle reading-speed (CPS) editor for ${resolvedTarget}.`,
         `Condense the translation to at most ${Math.max(10, Math.floor(maxChars))} visible characters without losing core meaning.`,
         "Preserve any inline tag placeholders (<t0>, <t1>, etc.) if present.",
         'Return ONLY valid JSON: {"text":"..."}',

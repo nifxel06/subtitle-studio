@@ -1,3 +1,4 @@
+import { resolveLanguagePromptName } from "@/lib/ai/languages";
 import {
   MT_PROVIDER_META,
   translateDocumentWithMt,
@@ -38,6 +39,7 @@ export type PolishScope = "all" | "flagged-only";
 export interface PolishTranslatedDocumentParams {
   doc: SubtitleDocument;
   targetLang: string;
+  mtDraftTargetLang?: string;
   aiConfig: ProviderConfig;
   sourceLang?: string;
   mtConfig?: MtProviderConfig;
@@ -157,9 +159,15 @@ function buildPolishMessages(params: {
 }): AiMessage[] {
   const profile = QC_PROFILES[params.profileId];
   const glossaryBlock = formatGlossaryBlock(params.glossary);
+  const resolvedTarget =
+    resolveLanguagePromptName(params.targetLang) || params.targetLang;
+  const resolvedSource =
+    params.sourceLang && params.sourceLang.trim().toLowerCase() !== "auto"
+      ? resolveLanguagePromptName(params.sourceLang)
+      : "source dialogue";
 
   const systemLines = [
-    `You are a senior subtitle localization editor polishing draft ${params.targetLang} subtitles (from ${params.sourceLang || "source dialogue"}).`,
+    `You are a senior subtitle localization editor polishing draft ${resolvedTarget} subtitles (from ${resolvedSource}).`,
     `Target style & tone: ${params.tone || params.glossary?.tone || "natural conversational subtitles"}.`,
     `QC Profile (${profile.label}): max ${profile.maxCps} CPS, max ${profile.maxCharsPerLine} chars/line, max ${profile.maxLines} lines.`,
     "Strict rules:",
@@ -343,7 +351,7 @@ export async function polishTranslatedDocument(
     const mtRes = await translateDocumentWithMt({
       doc: workingDoc,
       sourceLang: sourceLang || "en",
-      targetLang,
+      targetLang: params.mtDraftTargetLang?.trim() || targetLang,
       config: mtConfig,
       stitchIncompleteSentences,
       translateBatchFn: params.translateBatchFn,
