@@ -40,4 +40,19 @@ export {
   type ExportModalProps,
 } from "@/components/studio/ExportModal";
 
+export {
+  ExternalGetButton,
+  type ExternalGetButtonProps,
+} from "@/components/studio/ExternalGetButton";
+
+export {
+  SetupGuideModal,
+  type SetupGuideModalProps,
+} from "@/components/studio/SetupGuideModal";
+
+export {
+  TutorialModal,
+  type TutorialModalProps,
+} from "@/components/studio/TutorialModal";
+
 export { StudioWorkspace } from "@/components/studio/StudioWorkspace";

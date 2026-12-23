@@ -8,6 +8,14 @@ const CONFIGS_STORAGE_KEY = "subtitle_studio_provider_configs";
 const ACTIVE_PROVIDER_KEY = "subtitle_studio_active_provider";
 const MT_CONFIGS_STORAGE_KEY = "subtitle_studio_mt_configs";
 const ACTIVE_MT_PROVIDER_KEY = "subtitle_studio_active_mt_provider";
+const PROFILE_KEYS_STORAGE_KEY = "subtitle_studio_profile_keys";
+
+export interface ProfileKeyBundle {
+  aiKey?: string;
+  mtKey?: string;
+}
+
+type StoredProfileKeysMap = Record<string, ProfileKeyBundle>;
 
 interface StoredProviderPayload {
   activeProvider?: ProviderId;
@@ -23,6 +31,7 @@ interface StoredMtPayload {
 let memoryMode: KeyStorageMode = "session";
 let memoryPayload: StoredProviderPayload = { configs: {} };
 let memoryMtPayload: StoredMtPayload = { configs: {} };
+let memoryProfileKeys: StoredProfileKeysMap = {};
 
 function getWebStorage(mode: KeyStorageMode): Storage | null {
   if (typeof window === "undefined") return null;
@@ -30,6 +39,44 @@ function getWebStorage(mode: KeyStorageMode): Storage | null {
     return mode === "local" ? window.localStorage : window.sessionStorage;
   } catch {
     return null;
+  }
+}
+
+function readProfileKeysFromStorage(
+  storage: Storage | null
+): StoredProfileKeysMap | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(PROFILE_KEYS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredProfileKeysMap;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeProfileKeysToStorage(
+  storage: Storage | null,
+  keysMap: StoredProfileKeysMap
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(PROFILE_KEYS_STORAGE_KEY, JSON.stringify(keysMap));
+  } catch {
+    // Ignore quota/security storage errors and rely on in-memory store
+  }
+}
+
+function removeProfileKeysFromStorage(storage: Storage | null): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(PROFILE_KEYS_STORAGE_KEY);
+  } catch {
+    // Ignore
   }
 }
 
@@ -167,9 +214,13 @@ export function setStorageMode(mode: KeyStorageMode): void {
       configs: { ...memoryMtPayload.configs },
     } satisfies StoredMtPayload);
 
+  const currentProfileKeys =
+    readProfileKeysFromStorage(prevStorage) ?? { ...memoryProfileKeys };
+
   memoryMode = mode;
   memoryPayload = currentPayload;
   memoryMtPayload = currentMtPayload;
+  memoryProfileKeys = currentProfileKeys;
 
   if (typeof window !== "undefined") {
     try {
@@ -182,13 +233,17 @@ export function setStorageMode(mode: KeyStorageMode): void {
   if (mode === "session") {
     removePayloadFromStorage(getWebStorage("local"));
     removeMtPayloadFromStorage(getWebStorage("local"));
+    removeProfileKeysFromStorage(getWebStorage("local"));
     writePayloadToStorage(nextStorage, currentPayload);
     writeMtPayloadToStorage(nextStorage, currentMtPayload);
+    writeProfileKeysToStorage(nextStorage, currentProfileKeys);
   } else {
     writePayloadToStorage(nextStorage, currentPayload);
     writeMtPayloadToStorage(nextStorage, currentMtPayload);
+    writeProfileKeysToStorage(nextStorage, currentProfileKeys);
     removePayloadFromStorage(getWebStorage("session"));
     removeMtPayloadFromStorage(getWebStorage("session"));
+    removeProfileKeysFromStorage(getWebStorage("session"));
   }
 }
 
@@ -356,13 +411,80 @@ export function clearMtConfig(): void {
 }
 
 /**
- * Permanently wipe all stored BYOK LLM and MT keys from memory, sessionStorage, and localStorage.
+ * Store per-profile API keys strictly in the active key storage tier
+ * (sessionStorage by default, or opt-in localStorage). Never logs keys.
+ */
+export function saveProfileKeys(
+  profileId: string,
+  keys: ProfileKeyBundle
+): void {
+  const mode = getStorageMode();
+  const storage = getWebStorage(mode);
+  const existing = readProfileKeysFromStorage(storage) ?? {
+    ...memoryProfileKeys,
+  };
+
+  const cleaned: ProfileKeyBundle = {};
+  if (keys.aiKey && keys.aiKey.trim().length > 0) {
+    cleaned.aiKey = keys.aiKey.trim();
+  }
+  if (keys.mtKey && keys.mtKey.trim().length > 0) {
+    cleaned.mtKey = keys.mtKey.trim();
+  }
+
+  const next: StoredProfileKeysMap = { ...existing };
+  if (cleaned.aiKey || cleaned.mtKey) {
+    next[profileId] = cleaned;
+  } else {
+    delete next[profileId];
+  }
+
+  memoryProfileKeys = next;
+  writeProfileKeysToStorage(storage, next);
+}
+
+/**
+ * Load per-profile API keys from the active key storage tier.
+ */
+export function loadProfileKeys(profileId: string): ProfileKeyBundle {
+  const mode = getStorageMode();
+  const storage = getWebStorage(mode);
+  const map = readProfileKeysFromStorage(storage) ?? memoryProfileKeys;
+  const found = map[profileId];
+  return found ? { ...found } : {};
+}
+
+/**
+ * Remove stored API keys for a specific profile from memory, sessionStorage, and localStorage.
+ */
+export function deleteProfileKeys(profileId: string): void {
+  const nextMem = { ...memoryProfileKeys };
+  delete nextMem[profileId];
+  memoryProfileKeys = nextMem;
+
+  for (const mode of ["session", "local"] as const) {
+    const storage = getWebStorage(mode);
+    const existing = readProfileKeysFromStorage(storage);
+    if (existing && profileId in existing) {
+      const next = { ...existing };
+      delete next[profileId];
+      writeProfileKeysToStorage(storage, next);
+    }
+  }
+}
+
+/**
+ * Permanently wipe all stored BYOK LLM, MT, and per-profile keys from memory,
+ * sessionStorage, and localStorage.
  */
 export function clearAllKeys(): void {
   memoryPayload = { configs: {} };
   memoryMtPayload = { configs: {} };
+  memoryProfileKeys = {};
   removePayloadFromStorage(getWebStorage("session"));
   removePayloadFromStorage(getWebStorage("local"));
   removeMtPayloadFromStorage(getWebStorage("session"));
   removeMtPayloadFromStorage(getWebStorage("local"));
+  removeProfileKeysFromStorage(getWebStorage("session"));
+  removeProfileKeysFromStorage(getWebStorage("local"));
 }

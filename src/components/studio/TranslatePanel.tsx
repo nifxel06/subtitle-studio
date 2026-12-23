@@ -54,6 +54,7 @@ import {
   listGlossaryRecords,
   saveGlossaryRecord,
   type GlossaryRecord,
+  type StudioProfile,
 } from "@/lib/storage";
 import { QC_PROFILES, type QcProfileId } from "@/lib/subtitles/tools";
 import type { SubtitleDocument } from "@/lib/subtitles/types";
@@ -91,6 +92,13 @@ export interface TranslatePanelProps {
   providerConfig: ProviderConfig | null;
   mtConfig: MtProviderConfig | null;
   qcProfile: QcProfileId;
+  sourceLang?: string;
+  onSourceLangChange?: (lang: string) => void;
+  engineMode?: "llm" | "mt" | "hybrid";
+  onEngineModeChange?: (mode: "llm" | "mt" | "hybrid") => void;
+  profiles?: StudioProfile[];
+  activeProfileId?: string | null;
+  onSelectProfile?: (profileId: string) => void;
   targetLang: string;
   onTargetLangChange: (lang: string) => void;
   onOpenByokModal: (tab?: "llm" | "mt") => void;
@@ -110,6 +118,13 @@ export function TranslatePanel({
   providerConfig,
   mtConfig,
   qcProfile,
+  sourceLang: controlledSourceLang,
+  onSourceLangChange,
+  engineMode: controlledEngineMode,
+  onEngineModeChange,
+  profiles = [],
+  activeProfileId = null,
+  onSelectProfile,
   targetLang,
   onTargetLangChange,
   onOpenByokModal,
@@ -124,8 +139,22 @@ export function TranslatePanel({
 
   const glossary: Glossary = savedDocGlossary ?? EMPTY_GLOSSARY;
 
-  const [engineMode, setEngineMode] = useState<"llm" | "mt" | "hybrid">("llm");
-  const [sourceLang, setSourceLang] = useState<string>("en");
+  const [internalEngineMode, setInternalEngineMode] = useState<
+    "llm" | "mt" | "hybrid"
+  >("llm");
+  const engineMode = controlledEngineMode ?? internalEngineMode;
+  const setEngineMode = (next: "llm" | "mt" | "hybrid") => {
+    setInternalEngineMode(next);
+    onEngineModeChange?.(next);
+  };
+
+  const [internalSourceLang, setInternalSourceLang] = useState<string>("en");
+  const sourceLang = controlledSourceLang ?? internalSourceLang;
+  const setSourceLang = (next: string) => {
+    setInternalSourceLang(next);
+    onSourceLangChange?.(next);
+  };
+
   const [toneInstruction, setToneInstruction] = useState(
     "Natural conversational"
   );
@@ -696,6 +725,31 @@ export function TranslatePanel({
           </button>
         </div>
       </div>
+
+      {/* Compact Profile Switcher inside Translate Drawer */}
+      {profiles.length > 0 && onSelectProfile && (
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/30 px-4 py-2">
+          <span className="shrink-0 text-[11px] font-medium text-zinc-400">
+            Profile:
+          </span>
+          <select
+            aria-label="Translate panel profile switcher"
+            disabled={isRunning}
+            value={activeProfileId ?? ""}
+            onChange={(e) => {
+              if (e.target.value) onSelectProfile(e.target.value);
+            }}
+            className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
+          >
+            <option value="">Custom / Manual</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* 3-Mode Engine Switcher */}
       <div className="border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2">

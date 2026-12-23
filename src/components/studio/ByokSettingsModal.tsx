@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
+  BookmarkPlus,
   CheckCircle2,
   Cpu,
   ExternalLink,
@@ -11,7 +12,9 @@ import {
   Globe,
   Info,
   KeyRound,
+  Layers,
   Loader2,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -19,6 +22,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { ExternalGetButton } from "@/components/studio/ExternalGetButton";
 import {
   MT_PROVIDER_META,
   buildDefaultMtConfig,
@@ -27,6 +31,10 @@ import {
   type MtProviderConfig,
   type MtProviderId,
 } from "@/lib/ai/mt";
+import {
+  AI_PROVIDER_LINKS,
+  MT_PROVIDER_LINKS,
+} from "@/lib/ai/provider-links";
 import {
   PROVIDER_DEFAULTS,
   SPEED_PRESET_MAP,
@@ -42,15 +50,25 @@ import {
 } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
 import {
+  applyProfile,
   clearAllKeys,
+  deleteProfile,
+  getActiveProfileId,
   getStorageMode,
+  listProfiles,
   loadMtConfig,
+  loadProfileWithKeys,
   loadProviderConfig,
+  renameProfile,
   saveMtConfig,
+  saveProfile,
   saveProviderConfig,
   setStorageMode,
+  type AppliedProfileResult,
   type KeyStorageMode,
+  type StudioProfile,
 } from "@/lib/storage";
+import type { QcProfileId } from "@/lib/subtitles/tools";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openrouter: "OpenRouter",
@@ -204,10 +222,10 @@ const CURATED_MODELS: Record<
 };
 
 const KEY_PORTAL_LINKS = [
-  { label: "Google AI Studio", href: "https://aistudio.google.com/apikey" },
-  { label: "OpenAI", href: "https://platform.openai.com/api-keys" },
-  { label: "Anthropic", href: "https://console.anthropic.com/settings/keys" },
-  { label: "DeepSeek", href: "https://platform.deepseek.com/api_keys" },
+  { label: "Google AI Studio", href: AI_PROVIDER_LINKS.gemini.keyUrl },
+  { label: "OpenAI", href: AI_PROVIDER_LINKS.openai.keyUrl },
+  { label: "Anthropic", href: AI_PROVIDER_LINKS.anthropic.keyUrl },
+  { label: "DeepSeek", href: AI_PROVIDER_LINKS.deepseek.keyUrl },
 ] as const;
 
 function buildDefaultConfig(provider: ProviderId): ProviderConfig {
@@ -254,17 +272,27 @@ function formatErrorBadge(result: ConnectionTestResult): string {
 export interface ByokSettingsModalProps {
   open: boolean;
   initialTab?: "llm" | "mt";
+  defaultSourceLang?: string;
+  defaultTargetLang?: string;
+  qcProfile?: QcProfileId;
   onClose: () => void;
   onConfigSaved: (config: ProviderConfig | null) => void;
   onMtConfigSaved?: (config: MtProviderConfig | null) => void;
+  onProfileApplied?: (applied: AppliedProfileResult) => void;
+  onProfilesChanged?: () => void;
 }
 
 export function ByokSettingsModal({
   open,
   initialTab = "llm",
+  defaultSourceLang = "en",
+  defaultTargetLang = "Malay",
+  qcProfile = "youtube",
   onClose,
   onConfigSaved,
   onMtConfigSaved,
+  onProfileApplied,
+  onProfilesChanged,
 }: ByokSettingsModalProps) {
   const [activeTab, setActiveTab] = useState<"llm" | "mt">(initialTab);
   const [storageMode, setModeState] = useState<KeyStorageMode>(() =>
@@ -295,13 +323,205 @@ export function ByokSettingsModal({
     isChromeBuiltinTranslatorAvailable()
   );
 
+  // Saved profile switcher/manager state
+  const [profiles, setProfiles] = useState<StudioProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>("");
+  const [profileName, setProfileName] = useState<string>("");
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
   // Shared connection test state
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(
     null
   );
 
+  const refreshProfiles = useCallback(async () => {
+    const [list, activeId] = await Promise.all([
+      listProfiles(),
+      getActiveProfileId(),
+    ]);
+    setProfiles(list);
+    if (activeId && list.some((p) => p.id === activeId)) {
+      setSelectedProfileId(activeId);
+      const found = list.find((p) => p.id === activeId);
+      if (found) {
+        setProfileName((prev) => prev || found.name);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void Promise.all([listProfiles(), getActiveProfileId()]).then(
+      ([list, activeId]) => {
+        if (cancelled) return;
+        setProfiles(list);
+        if (activeId && list.some((p) => p.id === activeId)) {
+          setSelectedProfileId(activeId);
+          const found = list.find((p) => p.id === activeId);
+          if (found) setProfileName(found.name);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   if (!open) return null;
+
+  const activeAiLinks = AI_PROVIDER_LINKS[config.provider];
+  const activeMtLinks = MT_PROVIDER_LINKS[mtConfig.provider];
+
+  const handleLoadProfileIntoModal = async (profileId: string) => {
+    setSelectedProfileId(profileId);
+    setProfileNotice(null);
+    if (!profileId) {
+      setProfileName("");
+      return;
+    }
+    const loaded = await loadProfileWithKeys(profileId);
+    if (!loaded) return;
+    setProfileName(loaded.profile.name);
+    if (loaded.profile.aiConfig) {
+      setConfig({
+        ...loaded.profile.aiConfig,
+        apiKey:
+          loaded.keys.aiKey ??
+          loadProviderConfig(loaded.profile.aiConfig.provider)?.apiKey ??
+          "",
+      });
+    }
+    if (loaded.profile.mtConfig) {
+      setMtConfig({
+        ...loaded.profile.mtConfig,
+        apiKey:
+          loaded.keys.mtKey ??
+          loadMtConfig(loaded.profile.mtConfig.provider)?.apiKey,
+      });
+    }
+    setActiveTab(loaded.profile.engineMode === "mt" ? "mt" : "llm");
+    const applied = await applyProfile(profileId);
+    if (applied) {
+      onConfigSaved(applied.aiConfig);
+      onMtConfigSaved?.(applied.mtConfig);
+      onProfileApplied?.(applied);
+      onProfilesChanged?.();
+      setProfileNotice(`Loaded & activated profile "${loaded.profile.name}".`);
+    }
+  };
+
+  const handleSaveAsProfile = async () => {
+    const suggestedName =
+      profileName.trim() ||
+      (activeTab === "llm"
+        ? `${PROVIDER_LABELS[config.provider]} · ${defaultTargetLang}`
+        : `${MT_PROVIDER_META[mtConfig.provider].label} · ${defaultTargetLang}`);
+
+    const normalizedAi: ProviderConfig = {
+      ...config,
+      apiKey: config.apiKey.trim(),
+      model:
+        config.model.trim() || PROVIDER_DEFAULTS[config.provider].defaultModel,
+      baseUrl: config.baseUrl?.trim() || undefined,
+      maxSpendUsd: Number.isFinite(config.maxSpendUsd)
+        ? Math.max(0, config.maxSpendUsd)
+        : 0.5,
+      batchSize: Math.min(50, Math.max(5, Math.floor(config.batchSize ?? 25))),
+      requestTimeoutMs: Math.min(
+        300_000,
+        Math.max(15_000, Math.floor(config.requestTimeoutMs ?? 60_000))
+      ),
+      ...(config.geminiThinkingLevel ||
+      PROVIDER_DEFAULTS[config.provider].defaultThinkingLevel
+        ? {
+            geminiThinkingLevel:
+              config.geminiThinkingLevel ??
+              PROVIDER_DEFAULTS[config.provider].defaultThinkingLevel,
+          }
+        : {}),
+    };
+
+    const meta = MT_PROVIDER_META[mtConfig.provider];
+    const normalizedMt: MtProviderConfig = {
+      ...mtConfig,
+      apiKey: mtConfig.apiKey?.trim() || undefined,
+      region: mtConfig.region?.trim() || undefined,
+      email: mtConfig.email?.trim() || undefined,
+      baseUrl: mtConfig.baseUrl?.trim() || undefined,
+      useProxy: meta.proxyRequiredInBrowser ? true : Boolean(mtConfig.useProxy),
+      maxSpendUsd:
+        mtConfig.maxSpendUsd !== undefined &&
+        Number.isFinite(mtConfig.maxSpendUsd)
+          ? Math.max(0, mtConfig.maxSpendUsd)
+          : 1.0,
+    };
+
+    // If the user typed a different name than the currently selected profile, create a new profile
+    const matchingSelected = profiles.find((p) => p.id === selectedProfileId);
+    const updateExistingId =
+      matchingSelected && matchingSelected.name === suggestedName
+        ? matchingSelected.id
+        : undefined;
+
+    const saved = await saveProfile(
+      {
+        id: updateExistingId,
+        name: suggestedName,
+        engineMode: activeTab === "mt" ? "mt" : "ai",
+        aiConfig: normalizedAi,
+        mtConfig: normalizedMt,
+        defaultSourceLang,
+        defaultTargetLang,
+        qcProfile,
+      },
+      {
+        aiKey: normalizedAi.apiKey,
+        mtKey: normalizedMt.apiKey,
+      }
+    );
+
+    const applied = await applyProfile(saved.id);
+    await refreshProfiles();
+    setSelectedProfileId(saved.id);
+    setProfileName(saved.name);
+
+    if (applied) {
+      onConfigSaved(applied.aiConfig);
+      onMtConfigSaved?.(applied.mtConfig);
+      onProfileApplied?.(applied);
+    }
+    onProfilesChanged?.();
+    setProfileNotice(
+      updateExistingId
+        ? `Updated profile "${saved.name}" (rev ${saved.revision}).`
+        : `Saved & activated profile "${saved.name}".`
+    );
+  };
+
+  const handleRenameSelectedProfile = async () => {
+    if (!selectedProfileId || !profileName.trim()) return;
+    const renamed = await renameProfile(selectedProfileId, profileName.trim());
+    if (renamed) {
+      await refreshProfiles();
+      onProfilesChanged?.();
+      setProfileNotice(`Renamed profile to "${renamed.name}".`);
+    }
+  };
+
+  const handleDeleteSelectedProfile = async () => {
+    if (!selectedProfileId) return;
+    const target = profiles.find((p) => p.id === selectedProfileId);
+    await deleteProfile(selectedProfileId);
+    setSelectedProfileId("");
+    setProfileName("");
+    await refreshProfiles();
+    onProfilesChanged?.();
+    setProfileNotice(
+      target ? `Deleted profile "${target.name}".` : "Deleted profile."
+    );
+  };
 
   const handleProviderChange = (nextProvider: ProviderId) => {
     const nextConfig = buildDefaultConfig(nextProvider);
@@ -573,43 +793,57 @@ export function ByokSettingsModal({
                   </select>
                 </label>
 
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-zinc-300">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="byok-ai-api-key"
+                    className="text-xs font-medium text-zinc-300"
+                  >
                     API Key
-                  </span>
-                  <div className="relative">
-                    <input
-                      type={showKey ? "text" : "password"}
-                      value={config.apiKey}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          apiKey: e.target.value,
-                        }))
-                      }
-                      placeholder={
-                        config.provider === "custom"
-                          ? "Optional for local Ollama/vLLM"
-                          : "Paste your API key..."
-                      }
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        id="byok-ai-api-key"
+                        type={showKey ? "text" : "password"}
+                        value={config.apiKey}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            apiKey: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          config.provider === "custom"
+                            ? "Optional for local Ollama/vLLM"
+                            : "Paste your API key..."
+                        }
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowKey((s) => !s)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                        aria-label={showKey ? "Hide API key" : "Show API key"}
+                      >
+                        {showKey ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <ExternalGetButton
+                      href={activeAiLinks.keyUrl}
+                      label={activeAiLinks.buttonLabel}
+                      variant="emerald"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowKey((s) => !s)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
-                      aria-label={showKey ? "Hide API key" : "Show API key"}
-                    >
-                      {showKey ? (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                    </button>
                   </div>
-                </label>
+                  <p className="text-[11px] leading-snug text-zinc-500">
+                    {activeAiLinks.hint}
+                  </p>
+                </div>
               </div>
 
               {config.provider === "gemini" && (
@@ -635,28 +869,40 @@ export function ByokSettingsModal({
                     + Override custom base URL (optional)
                   </button>
                 ) : (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="byok-ai-base-url"
+                      className="text-xs font-medium text-zinc-300"
+                    >
                       Base URL{" "}
                       {config.provider === "custom"
                         ? "(OpenAI-compatible)"
                         : "(Optional Override)"}
-                    </span>
-                    <input
-                      type="url"
-                      value={config.baseUrl ?? ""}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          baseUrl: e.target.value,
-                        }))
-                      }
-                      placeholder={
-                        PROVIDER_DEFAULTS[config.provider].defaultBaseUrl
-                      }
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-                    />
-                  </label>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="byok-ai-base-url"
+                        type="url"
+                        value={config.baseUrl ?? ""}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            baseUrl: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          PROVIDER_DEFAULTS[config.provider].defaultBaseUrl
+                        }
+                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                      />
+                      {activeAiLinks.docsUrl && (
+                        <ExternalGetButton
+                          href={activeAiLinks.docsUrl}
+                          label="Docs ↗"
+                        />
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -696,6 +942,13 @@ export function ByokSettingsModal({
                     )}
                     <span>Fetch Models</span>
                   </button>
+
+                  {activeAiLinks.modelsUrl && (
+                    <ExternalGetButton
+                      href={activeAiLinks.modelsUrl}
+                      label="Browse Models ↗"
+                    />
+                  )}
                 </div>
 
                 {modelsError && (
@@ -999,125 +1252,188 @@ export function ByokSettingsModal({
               {/* Provider-specific MT configuration */}
               <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
                 {mtConfig.provider === "chrome-builtin" && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs">
-                    <span className="flex items-center gap-2 text-zinc-300">
-                      <Cpu className="h-4 w-4 text-sky-400" />
-                      <span>Browser On-Device Translator API</span>
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
-                        chromeAvailable
-                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                          : "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                      )}
-                    >
-                      {chromeAvailable
-                        ? "Available on This Browser"
-                        : "Unavailable (Chrome 138+ Desktop)"}
-                    </span>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs">
+                      <span className="flex items-center gap-2 text-zinc-300">
+                        <Cpu className="h-4 w-4 text-sky-400" />
+                        <span>Browser On-Device Translator API</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                            chromeAvailable
+                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                              : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                          )}
+                        >
+                          {chromeAvailable
+                            ? "Available on This Browser"
+                            : "Unavailable (Chrome 138+ Desktop)"}
+                        </span>
+                        <ExternalGetButton
+                          href={activeMtLinks.keyUrl}
+                          label={activeMtLinks.buttonLabel}
+                          variant="sky"
+                          className="py-1"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] leading-snug text-zinc-500">
+                      {activeMtLinks.hint}
+                    </p>
                   </div>
                 )}
 
                 {mtConfig.provider === "mymemory" && (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="byok-mt-mymemory-email"
+                      className="text-xs font-medium text-zinc-300"
+                    >
                       Optional Contact Email (lifts daily free limit ~5k → ~50k chars)
-                    </span>
-                    <input
-                      type="email"
-                      value={mtConfig.email ?? ""}
-                      onChange={(e) =>
-                        setMtConfig((prev) => ({
-                          ...prev,
-                          email: e.target.value,
-                        }))
-                      }
-                      placeholder="you@example.com (optional)"
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
-                    />
-                  </label>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="byok-mt-mymemory-email"
+                        type="email"
+                        value={mtConfig.email ?? ""}
+                        onChange={(e) =>
+                          setMtConfig((prev) => ({
+                            ...prev,
+                            email: e.target.value,
+                          }))
+                        }
+                        placeholder="you@example.com (optional)"
+                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                      />
+                      <ExternalGetButton
+                        href={activeMtLinks.keyUrl}
+                        label={activeMtLinks.buttonLabel}
+                        variant="sky"
+                      />
+                    </div>
+                    <p className="text-[11px] leading-snug text-zinc-500">
+                      {activeMtLinks.hint}
+                    </p>
+                  </div>
                 )}
 
                 {mtConfig.provider === "libretranslate" && (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="byok-mt-lt-url"
+                      className="text-xs font-medium text-zinc-300"
+                    >
                       LibreTranslate Server Base URL
-                    </span>
-                    <input
-                      type="url"
-                      value={mtConfig.baseUrl ?? "http://localhost:5000"}
-                      onChange={(e) =>
-                        setMtConfig((prev) => ({
-                          ...prev,
-                          baseUrl: e.target.value,
-                        }))
-                      }
-                      placeholder="http://localhost:5000"
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
-                    />
-                  </label>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="byok-mt-lt-url"
+                        type="url"
+                        value={mtConfig.baseUrl ?? "http://localhost:5000"}
+                        onChange={(e) =>
+                          setMtConfig((prev) => ({
+                            ...prev,
+                            baseUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="http://localhost:5000"
+                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                      />
+                      <ExternalGetButton
+                        href={activeMtLinks.docsUrl ?? activeMtLinks.keyUrl}
+                        label="Docs ↗"
+                      />
+                    </div>
+                  </div>
                 )}
 
                 {(activeMtMeta.requiresKey ||
                   mtConfig.provider === "libretranslate") && (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="byok-mt-api-key"
+                      className="text-xs font-medium text-zinc-300"
+                    >
                       {mtConfig.provider === "microsoft-translator"
                         ? "Azure Subscription Key"
                         : mtConfig.provider === "libretranslate"
                           ? "API Key (Optional)"
                           : "API Key"}
-                    </span>
-                    <div className="relative">
-                      <input
-                        type={showMtKey ? "text" : "password"}
-                        value={mtConfig.apiKey ?? ""}
-                        onChange={(e) =>
-                          setMtConfig((prev) => ({
-                            ...prev,
-                            apiKey: e.target.value,
-                          }))
-                        }
-                        placeholder="Paste API key..."
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          id="byok-mt-api-key"
+                          type={showMtKey ? "text" : "password"}
+                          value={mtConfig.apiKey ?? ""}
+                          onChange={(e) =>
+                            setMtConfig((prev) => ({
+                              ...prev,
+                              apiKey: e.target.value,
+                            }))
+                          }
+                          placeholder="Paste API key..."
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMtKey((s) => !s)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                          aria-label={showMtKey ? "Hide MT key" : "Show MT key"}
+                        >
+                          {showMtKey ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <ExternalGetButton
+                        href={activeMtLinks.keyUrl}
+                        label={activeMtLinks.buttonLabel}
+                        variant="sky"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowMtKey((s) => !s)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
-                        aria-label={showMtKey ? "Hide MT key" : "Show MT key"}
-                      >
-                        {showMtKey ? (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        ) : (
-                          <Eye className="h-3.5 w-3.5" />
-                        )}
-                      </button>
                     </div>
-                  </label>
+                    <p className="text-[11px] leading-snug text-zinc-500">
+                      {activeMtLinks.hint}
+                    </p>
+                  </div>
                 )}
 
                 {mtConfig.provider === "microsoft-translator" && (
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="byok-mt-azure-region"
+                      className="text-xs font-medium text-zinc-300"
+                    >
                       Azure Resource Region (Optional for Global resources)
-                    </span>
-                    <input
-                      type="text"
-                      value={mtConfig.region ?? ""}
-                      onChange={(e) =>
-                        setMtConfig((prev) => ({
-                          ...prev,
-                          region: e.target.value,
-                        }))
-                      }
-                      placeholder="e.g. southeastasia, eastus"
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
-                    />
-                  </label>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="byok-mt-azure-region"
+                        type="text"
+                        value={mtConfig.region ?? ""}
+                        onChange={(e) =>
+                          setMtConfig((prev) => ({
+                            ...prev,
+                            region: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. southeastasia, eastus"
+                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                      />
+                      {activeMtLinks.regionUrl && (
+                        <ExternalGetButton
+                          href={activeMtLinks.regionUrl}
+                          label="Regions ↗"
+                        />
+                      )}
+                    </div>
+                  </div>
                 )}
 
                 {mtConfig.provider === "deepl" && (
@@ -1231,6 +1547,90 @@ export function ByokSettingsModal({
               </div>
             </>
           )}
+
+          {/* Named Profile Manager / Save as Profile */}
+          <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                <Layers className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Saved Profiles (Sync-Ready · Keys Stored Separately)</span>
+              </div>
+              {profiles.length > 0 && (
+                <span className="font-mono text-[10px] text-zinc-500">
+                  {profiles.length} saved
+                </span>
+              )}
+            </div>
+
+            {profiles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Load saved profile"
+                  value={selectedProfileId}
+                  onChange={(e) =>
+                    void handleLoadProfileIntoModal(e.target.value)
+                  }
+                  className="min-w-[180px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="">Load existing profile...</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.engineMode.toUpperCase()} · {p.defaultTargetLang})
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={!selectedProfileId || !profileName.trim()}
+                  onClick={() => void handleRenameSelectedProfile()}
+                  title="Rename selected profile to the name entered below"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Rename</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!selectedProfileId}
+                  onClick={() => void handleDeleteSelectedProfile()}
+                  title="Delete selected profile"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                aria-label="Profile name"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder={
+                  activeTab === "llm"
+                    ? `Profile name (e.g. ${PROVIDER_LABELS[config.provider]} · ${defaultTargetLang})`
+                    : `Profile name (e.g. ${MT_PROVIDER_META[mtConfig.provider].label} · Free)`
+                }
+                className="min-w-[200px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void handleSaveAsProfile()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" />
+                <span>Save Profile</span>
+              </button>
+            </div>
+
+            {profileNotice && (
+              <p className="text-[11px] text-emerald-300">{profileNotice}</p>
+            )}
+          </div>
 
           {/* Shared Storage Mode */}
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">

@@ -10,7 +10,9 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  Compass,
   Download,
   FilePlus2,
   FileText,
@@ -19,6 +21,7 @@ import {
   History,
   Keyboard,
   KeyRound,
+  Layers,
   Redo2,
   Search,
   Sparkles,
@@ -38,18 +41,26 @@ import {
   QcFilterBar,
   type StudioQcFilter,
 } from "@/components/studio/QcFilterBar";
+import { SetupGuideModal } from "@/components/studio/SetupGuideModal";
 import { ShortcutsModal } from "@/components/studio/ShortcutsModal";
 import { SnapshotDiffModal } from "@/components/studio/SnapshotDiffModal";
 import { TranslatePanel } from "@/components/studio/TranslatePanel";
+import { TutorialModal } from "@/components/studio/TutorialModal";
 import type { MtProviderConfig } from "@/lib/ai/mt";
 import type { ProviderConfig } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
 import { triggerTextDownload } from "@/lib/download";
 import {
+  applyProfile,
   exportWorkspaceBackup,
+  getActiveProfileId,
+  hasCompletedSetup,
+  listProfiles,
   loadMtConfig,
   loadProviderConfig,
   parseWorkspaceBackup,
+  type AppliedProfileResult,
+  type StudioProfile,
 } from "@/lib/storage";
 import { DEFAULT_ENCODING_CANDIDATES } from "@/lib/subtitles/encoding";
 import {
@@ -114,8 +125,14 @@ export function StudioWorkspace() {
   const [mtConfig, setMtConfig] = useState<MtProviderConfig | null>(() =>
     loadMtConfig()
   );
+  const [sourceLang, setSourceLang] = useState("en");
   const [targetLang, setTargetLang] = useState("Malay");
+  const [engineMode, setEngineMode] = useState<"llm" | "mt" | "hybrid">("llm");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("youtube");
+  const [profiles, setProfiles] = useState<StudioProfile[]>([]);
+  const [activeProfileId, setActiveProfileIdState] = useState<string | null>(
+    null
+  );
   const [activeFilter, setActiveFilter] = useState<StudioQcFilter>("all");
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [showTranslatePanel, setShowTranslatePanel] = useState(true);
@@ -124,6 +141,8 @@ export function StudioWorkspace() {
   const [exportOpen, setExportOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [focusedCueId, setFocusedCueId] = useState<string | null>(null);
   const [scrollRequest, setScrollRequest] = useState<CueScrollRequest | null>(
     null
@@ -133,9 +152,37 @@ export function StudioWorkspace() {
     Record<string, { ids: string[]; reasons: Record<string, string> }>
   >({});
 
+  const refreshProfiles = useCallback(async () => {
+    const [list, activeId] = await Promise.all([
+      listProfiles(),
+      getActiveProfileId(),
+    ]);
+    setProfiles(list);
+    setActiveProfileIdState(activeId);
+    return { list, activeId };
+  }, []);
+
   useEffect(() => {
     void hydrateFromIndexedDb();
   }, [hydrateFromIndexedDb]);
+
+  // Hydrate saved profiles and auto-open First-Run Setup Guide once on fresh browser visit
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([listProfiles(), getActiveProfileId()]).then(
+      ([list, activeId]) => {
+        if (cancelled) return;
+        setProfiles(list);
+        setActiveProfileIdState(activeId);
+        if (!hasCompletedSetup() && list.length === 0) {
+          setSetupGuideOpen(true);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Warn on tab close ONLY while debounced IndexedDB writes are in-flight
   useEffect(() => {
@@ -297,6 +344,14 @@ export function StudioWorkspace() {
           setSnapshotsOpen(false);
           return;
         }
+        if (tutorialOpen) {
+          setTutorialOpen(false);
+          return;
+        }
+        if (setupGuideOpen) {
+          setSetupGuideOpen(false);
+          return;
+        }
       }
 
       const target = event.target as HTMLElement | null;
@@ -379,6 +434,8 @@ export function StudioWorkspace() {
     flashToast,
     shortcutsOpen,
     snapshotsOpen,
+    tutorialOpen,
+    setupGuideOpen,
   ]);
 
   const handleAddFilesFromPicker = async (
@@ -447,6 +504,39 @@ export function StudioWorkspace() {
     );
   };
 
+  const handleApplyProfileResult = useCallback(
+    (applied: AppliedProfileResult | null) => {
+      if (!applied) return;
+      if (applied.aiConfig) setProviderConfig(applied.aiConfig);
+      if (applied.mtConfig) setMtConfig(applied.mtConfig);
+      setSourceLang(applied.profile.defaultSourceLang);
+      setTargetLang(applied.profile.defaultTargetLang);
+      setQcProfile(applied.profile.qcProfile);
+      setEngineMode(
+        applied.profile.engineMode === "mt"
+          ? "mt"
+          : applied.profile.engineMode === "hybrid"
+            ? "hybrid"
+            : "llm"
+      );
+      setActiveProfileIdState(applied.profile.id);
+      flashToast(`Active profile: ${applied.profile.name}`);
+    },
+    [flashToast]
+  );
+
+  const handleSelectProfile = useCallback(
+    async (profileId: string) => {
+      if (!profileId) return;
+      const applied = await applyProfile(profileId);
+      if (applied) {
+        handleApplyProfileResult(applied);
+        await refreshProfiles();
+      }
+    },
+    [handleApplyProfileResult, refreshProfiles]
+  );
+
   const handleFailedCuesUpdated = useCallback(
     (docId: string, ids: string[], reasons: Record<string, string>) => {
       setFailedByDocId((prev) => ({
@@ -492,6 +582,26 @@ export function StudioWorkspace() {
 
         <Dropzone onFilesLoaded={(files) => void addDocumentsAsync(files)} />
 
+        {profiles.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-2 text-xs">
+            <Layers className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="text-zinc-400">Active Profile:</span>
+            <select
+              aria-label="Studio profile switcher"
+              value={activeProfileId ?? ""}
+              onChange={(e) => void handleSelectProfile(e.target.value)}
+              className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-100 focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="">Select saved profile...</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
@@ -523,15 +633,59 @@ export function StudioWorkspace() {
                 : "Configure BYOK AI Key"}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSetupGuideOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-200"
+          >
+            <Compass className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Setup Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-sky-500/40 hover:text-sky-200"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+            <span>Tutorial</span>
+          </button>
         </div>
 
         <ByokSettingsModal
           key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
           open={byokOpen}
           initialTab={byokInitialTab}
+          defaultSourceLang={sourceLang}
+          defaultTargetLang={targetLang}
+          qcProfile={qcProfile}
           onClose={() => setByokOpen(false)}
           onConfigSaved={(cfg) => setProviderConfig(cfg)}
           onMtConfigSaved={(cfg) => setMtConfig(cfg)}
+          onProfileApplied={handleApplyProfileResult}
+          onProfilesChanged={() => void refreshProfiles()}
+        />
+
+        <SetupGuideModal
+          key={setupGuideOpen ? "setup-empty-open" : "setup-empty-closed"}
+          open={setupGuideOpen}
+          onClose={() => setSetupGuideOpen(false)}
+          onCompleted={(applied) => {
+            handleApplyProfileResult(applied);
+            void refreshProfiles();
+          }}
+          onOpenTutorial={() => setTutorialOpen(true)}
+        />
+
+        <TutorialModal
+          key={tutorialOpen ? "tut-empty-open" : "tut-empty-closed"}
+          open={tutorialOpen}
+          onClose={() => setTutorialOpen(false)}
+          onLoadSampleAndClose={() => {
+            setTutorialOpen(false);
+            handleLoadSample();
+          }}
         />
       </div>
     );
@@ -787,6 +941,47 @@ export function StudioWorkspace() {
             </span>
           )}
 
+          {profiles.length > 0 && (
+            <div className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs">
+              <Layers className="h-3 w-3 shrink-0 text-emerald-400" />
+              <select
+                aria-label="Studio profile switcher"
+                value={activeProfileId ?? ""}
+                onChange={(e) => void handleSelectProfile(e.target.value)}
+                className="max-w-[150px] truncate bg-transparent text-xs font-medium text-zinc-200 focus:outline-none"
+              >
+                <option value="" className="bg-zinc-950">
+                  Profile...
+                </option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id} className="bg-zinc-950">
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSetupGuideOpen(true)}
+            title="Open Setup Guide wizard"
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+          >
+            <Compass className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="hidden lg:inline">Setup Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            title="Open 1-minute interactive tutorial"
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+            <span className="hidden xl:inline">Tutorial</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShortcutsOpen(true)}
@@ -882,6 +1077,13 @@ export function StudioWorkspace() {
           providerConfig={providerConfig}
           mtConfig={mtConfig}
           qcProfile={qcProfile}
+          sourceLang={sourceLang}
+          onSourceLangChange={setSourceLang}
+          engineMode={engineMode}
+          onEngineModeChange={setEngineMode}
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          onSelectProfile={(id) => void handleSelectProfile(id)}
           targetLang={targetLang}
           onTargetLangChange={setTargetLang}
           onOpenByokModal={(tab = "llm") => {
@@ -898,6 +1100,9 @@ export function StudioWorkspace() {
         key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
         open={byokOpen}
         initialTab={byokInitialTab}
+        defaultSourceLang={sourceLang}
+        defaultTargetLang={targetLang}
+        qcProfile={qcProfile}
         onClose={() => setByokOpen(false)}
         onConfigSaved={(cfg) => {
           setProviderConfig(cfg);
@@ -915,6 +1120,8 @@ export function StudioWorkspace() {
               : "Cleared stored MT settings."
           );
         }}
+        onProfileApplied={handleApplyProfileResult}
+        onProfilesChanged={() => void refreshProfiles()}
       />
 
       <ExportModal
@@ -936,6 +1143,27 @@ export function StudioWorkspace() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+      />
+
+      <SetupGuideModal
+        key={setupGuideOpen ? "setup-active-open" : "setup-active-closed"}
+        open={setupGuideOpen}
+        onClose={() => setSetupGuideOpen(false)}
+        onCompleted={(applied) => {
+          handleApplyProfileResult(applied);
+          void refreshProfiles();
+        }}
+        onOpenTutorial={() => setTutorialOpen(true)}
+      />
+
+      <TutorialModal
+        key={tutorialOpen ? "tut-active-open" : "tut-active-closed"}
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        onLoadSampleAndClose={() => {
+          setTutorialOpen(false);
+          handleLoadSample();
+        }}
       />
     </div>
   );

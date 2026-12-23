@@ -21,9 +21,39 @@ export {
   saveMtConfig,
   loadMtConfig,
   clearMtConfig,
+  saveProfileKeys,
+  loadProfileKeys,
+  deleteProfileKeys,
   clearAllKeys,
   type KeyStorageMode,
+  type ProfileKeyBundle,
 } from "@/lib/storage/keys";
+
+export {
+  LocalProfileStorageAdapter,
+  generateProfileUuid,
+  sanitizeProfileForStorage,
+  getProfileStorageAdapter,
+  setProfileStorageAdapter,
+  type ProfileSyncStatus,
+  type StudioProfile,
+  type ProfileSyncPayload,
+  type ProfileStorageAdapter,
+} from "@/lib/storage/profileAdapter";
+
+export {
+  listProfiles,
+  getActiveProfileId,
+  saveProfile,
+  loadProfileWithKeys,
+  applyProfile,
+  renameProfile,
+  deleteProfile,
+  hasCompletedSetup,
+  markSetupCompleted,
+  type SaveProfileInput,
+  type AppliedProfileResult,
+} from "@/lib/storage/profiles";
 
 export {
   WORKSPACE_BACKUP_SCHEMA_VERSION,

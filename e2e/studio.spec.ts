@@ -30,6 +30,12 @@ function attachRuntimeErrorGuard(page: Page): {
   };
 }
 
+async function bypassFirstRunSetup(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("subtitle_studio_setup_completed_v1", "true");
+  });
+}
+
 test.describe("Subtitle Studio E2E", () => {
   test("1. Routes, healthcheck, and PWA assets return HTTP 200 cleanly", async ({
     page,
@@ -82,6 +88,7 @@ test.describe("Subtitle Studio E2E", () => {
     page,
   }) => {
     const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
 
     await page.goto("/studio", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Load Sample SRT" }).click();
@@ -111,6 +118,7 @@ test.describe("Subtitle Studio E2E", () => {
     page,
   }) => {
     const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
 
     await page.goto("/studio", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Load Sample SRT" }).click();
@@ -219,6 +227,7 @@ test.describe("Subtitle Studio E2E", () => {
     page,
   }) => {
     const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
 
     // Intercept outbound OpenAI-compatible request from browser
     await page.route(
@@ -325,5 +334,88 @@ test.describe("Subtitle Studio E2E", () => {
     });
     expect(foreignOriginRes.status()).toBe(403);
     expect(foreignOriginRes.headers()["cache-control"]).toContain("no-store");
+  });
+
+  test("7. First-run Setup Guide opens automatically, shows inline Get Key link, saves named Profile, and Tutorial modal steps cleanly", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    // Fresh visit to /studio -> First-Run Setup Guide opens automatically
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    const setupDialog = page.getByRole("dialog", {
+      name: "First-Run Setup Guide",
+    });
+    await expect(setupDialog).toBeVisible();
+
+    // Step 1 -> select AI / LLM track and continue
+    await setupDialog
+      .getByRole("button", { name: /Best Quality · AI \/ LLM/i })
+      .click();
+    await setupDialog.getByRole("button", { name: "Continue" }).click();
+
+    // Step 2 -> verify inline "Get Free Key" link for Gemini points to official HTTPS URL
+    const geminiLink = setupDialog.getByRole("link", { name: /Get Free Key/i });
+    await expect(geminiLink).toBeVisible();
+    await expect(geminiLink).toHaveAttribute(
+      "href",
+      "https://aistudio.google.com/apikey"
+    );
+    await expect(geminiLink).toHaveAttribute("target", "_blank");
+    await expect(geminiLink).toHaveAttribute("rel", /noopener/);
+
+    // Switch provider to Anthropic and verify its official HTTPS key URL
+    await setupDialog
+      .getByLabel("Select AI Provider")
+      .selectOption("anthropic");
+    const anthropicLink = setupDialog.getByRole("link", { name: /Get Key/i });
+    await expect(anthropicLink).toBeVisible();
+    await expect(anthropicLink).toHaveAttribute(
+      "href",
+      "https://platform.claude.com/keys/api-keys"
+    );
+
+    // Step 3 -> save named profile
+    await setupDialog
+      .getByRole("button", { name: /Next: Defaults & Profile/i })
+      .click();
+    const profileNameInput = setupDialog.getByLabel("Profile Name");
+    await profileNameInput.fill("E2E Claude Profile");
+    await setupDialog
+      .getByRole("button", { name: "Save Profile & Start" })
+      .click();
+    await expect(setupDialog).toBeHidden();
+
+    // Verify saved profile appears in Studio Profile Switcher
+    const switcher = page.getByLabel("Studio profile switcher").first();
+    await expect(switcher).toBeVisible();
+    await expect(switcher).toContainText("E2E Claude Profile");
+
+    // Reloading /studio should NOT re-open the Setup Guide automatically
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(setupDialog).toBeHidden();
+
+    // Open Tutorial modal, step through all 5 steps, and load Sample SRT
+    await page.getByRole("button", { name: "Tutorial" }).click();
+    const tutorialDialog = page.getByRole("dialog", {
+      name: "Subtitle Studio Quick Tutorial",
+    });
+    await expect(tutorialDialog).toBeVisible();
+    await expect(tutorialDialog.getByText("Load Any Subtitle File")).toBeVisible();
+
+    for (let i = 0; i < 4; i += 1) {
+      await tutorialDialog.getByRole("button", { name: "Next" }).click();
+    }
+    await expect(
+      tutorialDialog.getByText("Live Style Preview & Portable Export")
+    ).toBeVisible();
+
+    await tutorialDialog
+      .getByRole("button", { name: "Load Sample SRT & Start Editing" })
+      .click();
+    await expect(tutorialDialog).toBeHidden();
+    await expect(page.getByLabel("Cue 1 target translation")).toBeVisible();
+
+    guard.assertClean();
   });
 });
