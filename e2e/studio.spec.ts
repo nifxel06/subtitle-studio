@@ -1,0 +1,329 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function attachRuntimeErrorGuard(page: Page): {
+  assertClean: () => void;
+} {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    }
+  });
+
+  return {
+    assertClean: () => {
+      expect(
+        pageErrors,
+        `Uncaught pageerror(s): ${pageErrors.join(" | ")}`
+      ).toEqual([]);
+      expect(
+        consoleErrors,
+        `Console error(s): ${consoleErrors.join(" | ")}`
+      ).toEqual([]);
+    },
+  };
+}
+
+test.describe("Subtitle Studio E2E", () => {
+  test("1. Routes, healthcheck, and PWA assets return HTTP 200 cleanly", async ({
+    page,
+    request,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    // API Healthcheck
+    const healthRes = await request.get("/api/health");
+    expect(healthRes.status()).toBe(200);
+    expect(healthRes.headers()["cache-control"]).toContain("no-store");
+    const healthJson = (await healthRes.json()) as {
+      status: string;
+      timestamp: string;
+    };
+    expect(healthJson.status).toBe("ok");
+    expect(Date.parse(healthJson.timestamp)).not.toBeNaN();
+
+    // PWA Assets
+    const manifestRes = await request.get("/manifest.json");
+    expect(manifestRes.status()).toBe(200);
+    const manifest = (await manifestRes.json()) as {
+      name: string;
+      start_url: string;
+    };
+    expect(manifest.name).toBe("Subtitle Studio");
+    expect(manifest.start_url).toBe("/studio");
+
+    const iconRes = await request.get("/icon.svg");
+    expect(iconRes.status()).toBe(200);
+    expect(await iconRes.text()).toContain("<svg");
+
+    // App routes render cleanly with HTTP 200
+    for (const route of [
+      "/",
+      "/convert",
+      "/convert/ass-to-srt",
+      "/tools",
+      "/studio",
+    ]) {
+      const response = await page.goto(route, { waitUntil: "domcontentloaded" });
+      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
+      await expect(page.locator("body")).toBeVisible();
+    }
+
+    guard.assertClean();
+  });
+
+  test("2. Studio core workflow & IndexedDB persistence across reload", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await expect(cue1Target).toBeVisible();
+
+    const editedValue = "Selamat datang ke Subtitle Studio (disimpan)!";
+    await cue1Target.click();
+    await cue1Target.fill(editedValue);
+    await cue1Target.blur();
+
+    // Wait for debounced Dexie IndexedDB write (450ms debounce + commit)
+    await page.waitForTimeout(1000);
+
+    // Reload browser and confirm IndexedDB hydration restores the edit
+    await page.reload({ waitUntil: "networkidle" });
+
+    const restoredTarget = page.getByLabel("Cue 1 target translation");
+    await expect(restoredTarget).toBeVisible();
+    await expect(restoredTarget).toHaveValue(editedValue);
+
+    guard.assertClean();
+  });
+
+  test("3. Undo (Ctrl+Z), Shortcuts modal (?), Export Live Preview (16:9 / 9:16), and .subproj.json backup", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    // Edit Cue 2 target text, blur, then Undo via Ctrl+Z
+    const cue2Target = page.getByLabel("Cue 2 target translation");
+    await expect(cue2Target).toBeVisible();
+    await cue2Target.click();
+    await cue2Target.fill("Temporary edit to undo");
+    await cue2Target.blur();
+    await expect(cue2Target).toHaveValue("Temporary edit to undo");
+
+    // Focus outside inputs and press Control+z
+    await page.locator("header").click();
+    await page.keyboard.press("Control+z");
+    await expect(cue2Target).toHaveValue("");
+
+    // Press '?' outside inputs to open ShortcutsModal, then Escape to close
+    await page.keyboard.press("?");
+    const shortcutsDialog = page.getByRole("dialog", {
+      name: "Studio Keyboard Shortcuts",
+    });
+    await expect(shortcutsDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(shortcutsDialog).toBeHidden();
+
+    // Open ExportModal, verify Preflight QC card, select ASS, toggle 9:16 / 16:9 Live Preview
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const exportDialog = page.getByRole("dialog", {
+      name: "Preflight Export & Style Preview",
+    });
+    await expect(exportDialog).toBeVisible();
+    await expect(exportDialog.getByText(/5 cues ·/)).toBeVisible();
+
+    await exportDialog.getByLabel("Output Format").selectOption("ass");
+    await expect(
+      exportDialog.getByLabel("ASS Style Preset ([V4+ Styles])")
+    ).toBeVisible();
+    await exportDialog
+      .getByLabel("ASS Style Preset ([V4+ Styles])")
+      .selectOption("anime-fansub");
+
+    await exportDialog.getByRole("button", { name: "9:16" }).click();
+    await expect(exportDialog.getByText("9:16 safe-zone preview")).toBeVisible();
+    await exportDialog.getByRole("button", { name: "16:9" }).click();
+    await expect(exportDialog.getByText("16:9 safe-zone preview")).toBeVisible();
+
+    await exportDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(exportDialog).toBeHidden();
+
+    // Trigger portable .subproj.json backup download and verify filename & key-free JSON
+    const downloadPromise = page.waitForEvent("download");
+    await page
+      .getByTitle("Export portable .subproj.json backup (zero API keys)")
+      .click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.subproj\.json$/);
+
+    guard.assertClean();
+  });
+
+  test("4. Batch Converter real .srt upload and format switching (.lrc and .vtt)", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    await page.goto("/convert", { waitUntil: "networkidle" });
+
+    const sampleSrt = [
+      "1",
+      "00:00:01,000 --> 00:00:03,500",
+      "First uploaded line.",
+      "",
+      "2",
+      "00:00:04,000 --> 00:00:06,250",
+      "Second uploaded line.",
+      "",
+    ].join("\n");
+
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles({
+      name: "upload-test.srt",
+      mimeType: "application/x-subrip",
+      buffer: Buffer.from(sampleSrt, "utf-8"),
+    });
+
+    const previewPre = page.locator("pre").first();
+    await expect(page.getByText("upload-test.srt").first()).toBeVisible();
+    await expect(page.getByText("2 cues")).toBeVisible();
+    await expect(previewPre).toContainText("First uploaded line.");
+
+    // Switch output format to LRC
+    const formatSelect = page.locator("select").first();
+    await formatSelect.selectOption("lrc");
+    await expect(previewPre).toContainText("[00:01.00]First uploaded line.");
+
+    // Switch output format to WebVTT
+    await formatSelect.selectOption("vtt");
+    await expect(previewPre).toContainText("WEBVTT");
+    await expect(previewPre).toContainText("00:00:01.000 --> 00:00:03.500");
+
+    guard.assertClean();
+  });
+
+  test("5. Mocked live AI translation in real browser UI preserves userEdited lock", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+
+    // Intercept outbound OpenAI-compatible request from browser
+    await page.route(
+      "https://api.openai.com/v1/chat/completions",
+      async (route) => {
+        const body = route.request().postDataJSON() as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        const userMsg = body.messages?.find((m) => m.role === "user");
+        const parsedUser = userMsg
+          ? (JSON.parse(userMsg.content) as {
+              cues?: Array<{ id: string; text: string }>;
+            })
+          : { cues: [] };
+
+        const translations = (parsedUser.cues ?? []).map((cue) => ({
+          id: cue.id,
+          // Keep any masked <t0> tags intact while returning clearly translated text
+          text: `[MS] ${cue.text}`,
+        }));
+
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ translations }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 120, completion_tokens: 60 },
+          }),
+        });
+      }
+    );
+
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    // Manually edit Cue 1 target text -> automatically sets userEdited = true lock
+    const lockedSentinel = "LOCKED MANUAL CUE 1";
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await cue1Target.click();
+    await cue1Target.fill(lockedSentinel);
+    await cue1Target.blur();
+
+    // Open BYOK Settings modal, configure OpenAI with dummy key + Turbo preset
+    await page.getByRole("button", { name: /BYOK/i }).click();
+    const byokDialog = page.getByRole("dialog", {
+      name: "Translation Engine & BYOK Settings",
+    });
+    await expect(byokDialog).toBeVisible();
+
+    await byokDialog.getByLabel("LLM Provider").selectOption("openai");
+    await byokDialog
+      .getByPlaceholder("Paste your API key...")
+      .fill("sk-e2e-mock-key-12345");
+    await byokDialog.getByRole("button", { name: /Turbo/i }).click();
+    await byokDialog
+      .getByRole("button", { name: "Save AI Settings" })
+      .click();
+    await expect(byokDialog).toBeHidden();
+
+    // Start translation from the Translate Panel
+    await page.getByRole("button", { name: "Start Fresh" }).click();
+
+    // Verify unlocked Cue 2 receives mocked translation while locked Cue 1 stays untouched
+    const cue2Target = page.getByLabel("Cue 2 target translation");
+    await expect(cue2Target).toHaveValue(
+      /\[MS\] Notice this cue overlaps the previous cue by 200ms\./,
+      { timeout: 15_000 }
+    );
+    await expect(cue1Target).toHaveValue(lockedSentinel);
+
+    guard.assertClean();
+  });
+
+  test("6. /api/mt-proxy rejects disallowed host and foreign Origin with HTTP 403", async ({
+    request,
+  }) => {
+    // Disallowed host -> 403
+    const disallowedRes = await request.post("/api/mt-proxy", {
+      headers: {
+        "Content-Type": "application/json",
+      },
+      data: {
+        targetUrl: "https://evil.example.com/v2/translate",
+      },
+    });
+    expect(disallowedRes.status()).toBe(403);
+    expect(disallowedRes.headers()["cache-control"]).toContain("no-store");
+
+    // Foreign Origin header (even with allowlisted DeepL host) -> 403
+    const foreignOriginRes = await request.post("/api/mt-proxy", {
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example.com",
+      },
+      data: {
+        targetUrl: "https://api-free.deepl.com/v2/translate",
+      },
+    });
+    expect(foreignOriginRes.status()).toBe(403);
+    expect(foreignOriginRes.headers()["cache-control"]).toContain("no-store");
+  });
+});

@@ -1,0 +1,18 @@
+{
+  "name": "Subtitle Studio",
+  "short_name": "SubStudio",
+  "description": "Local-first browser Subtitle Studio — convert, sync, repair, and translate subtitle files locally.",
+  "start_url": "/studio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+export {
+  AbCompareModal,
+  type AbCompareModalProps,
+} from "@/components/studio/AbCompareModal";
+
+export {
+  ByokSettingsModal,
+  type ByokSettingsModalProps,
+} from "@/components/studio/ByokSettingsModal";
+
+export {
+  CueGrid,
+  type CueGridProps,
+  type CueScrollRequest,
+} from "@/components/studio/CueGrid";
+
+export {
+  QcFilterBar,
+  type QcFilterBarProps,
+  type StudioQcFilter,
+} from "@/components/studio/QcFilterBar";
+
+export {
+  ShortcutsModal,
+  type ShortcutsModalProps,
+} from "@/components/studio/ShortcutsModal";
+
+export {
+  SnapshotDiffModal,
+  type SnapshotDiffModalProps,
+} from "@/components/studio/SnapshotDiffModal";
+
+export {
+  TranslatePanel,
+  type TranslatePanelProps,
+} from "@/components/studio/TranslatePanel";
+
+export {
+  ExportModal,
+  type ExportModalProps,
+} from "@/components/studio/ExportModal";
+
+export { StudioWorkspace } from "@/components/studio/StudioWorkspace";

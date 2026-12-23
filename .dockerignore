@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+coverage
+.git
+.gitignore
+.env*
+npm-debug.log*
+*.log
+README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+e2e
+playwright-report
+test-results

@@ -1,0 +1,1244 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cpu,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  Info,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+import {
+  MT_PROVIDER_META,
+  buildDefaultMtConfig,
+  isChromeBuiltinTranslatorAvailable,
+  testMtConnection,
+  type MtProviderConfig,
+  type MtProviderId,
+} from "@/lib/ai/mt";
+import {
+  PROVIDER_DEFAULTS,
+  SPEED_PRESET_MAP,
+  fetchProviderModels,
+  startOpenRouterPkce,
+  testProviderConnection,
+  type ConnectionTestResult,
+  type ProviderConfig,
+  type ProviderId,
+  type ProviderModelInfo,
+  type SpeedPreset,
+} from "@/lib/ai/providers";
+import { cn } from "@/lib/cn";
+import {
+  clearAllKeys,
+  getStorageMode,
+  loadMtConfig,
+  loadProviderConfig,
+  saveMtConfig,
+  saveProviderConfig,
+  setStorageMode,
+  type KeyStorageMode,
+} from "@/lib/storage";
+
+const PROVIDER_LABELS: Record<ProviderId, string> = {
+  openrouter: "OpenRouter",
+  gemini: "Google Gemini",
+  openai: "OpenAI",
+  anthropic: "Anthropic Claude",
+  deepseek: "DeepSeek",
+  custom: "Custom OpenAI-Compatible",
+};
+
+const MT_PROVIDER_ORDER: readonly MtProviderId[] = [
+  "mymemory",
+  "chrome-builtin",
+  "google-translate",
+  "microsoft-translator",
+  "deepl",
+  "libretranslate",
+];
+
+const CURATED_MODELS: Record<
+  ProviderId,
+  Array<{ id: string; label: string; inPrice: number; outPrice: number }>
+> = {
+  openrouter: [
+    {
+      id: "google/gemini-2.5-flash",
+      label: "Gemini 2.5 Flash",
+      inPrice: 0.15,
+      outPrice: 0.6,
+    },
+    {
+      id: "openai/gpt-4o-mini",
+      label: "GPT-4o Mini",
+      inPrice: 0.15,
+      outPrice: 0.6,
+    },
+    {
+      id: "deepseek/deepseek-chat",
+      label: "DeepSeek V3",
+      inPrice: 0.27,
+      outPrice: 1.1,
+    },
+    {
+      id: "anthropic/claude-3.5-haiku",
+      label: "Claude 3.5 Haiku",
+      inPrice: 0.8,
+      outPrice: 4.0,
+    },
+  ],
+  gemini: [
+    {
+      id: "gemini-2.5-flash",
+      label: "Gemini 2.5 Flash",
+      inPrice: 0.15,
+      outPrice: 0.6,
+    },
+    {
+      id: "gemini-2.5-flash-lite",
+      label: "Gemini 2.5 Flash-Lite",
+      inPrice: 0.075,
+      outPrice: 0.3,
+    },
+    {
+      id: "gemini-2.5-pro",
+      label: "Gemini 2.5 Pro",
+      inPrice: 1.25,
+      outPrice: 10.0,
+    },
+  ],
+  openai: [
+    { id: "gpt-4o-mini", label: "GPT-4o Mini", inPrice: 0.15, outPrice: 0.6 },
+    { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", inPrice: 0.4, outPrice: 1.6 },
+    { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", inPrice: 0.1, outPrice: 0.4 },
+  ],
+  anthropic: [
+    {
+      id: "claude-3-5-haiku-latest",
+      label: "Claude 3.5 Haiku",
+      inPrice: 0.8,
+      outPrice: 4.0,
+    },
+    {
+      id: "claude-sonnet-4-20250514",
+      label: "Claude Sonnet 4",
+      inPrice: 3.0,
+      outPrice: 15.0,
+    },
+  ],
+  deepseek: [
+    {
+      id: "deepseek-chat",
+      label: "DeepSeek Chat",
+      inPrice: 0.27,
+      outPrice: 1.1,
+    },
+    {
+      id: "deepseek-reasoner",
+      label: "DeepSeek Reasoner",
+      inPrice: 0.55,
+      outPrice: 2.19,
+    },
+  ],
+  custom: [
+    { id: "llama3.1", label: "Llama 3.1 (Ollama)", inPrice: 0, outPrice: 0 },
+    { id: "qwen2.5:14b", label: "Qwen 2.5 14B", inPrice: 0, outPrice: 0 },
+  ],
+};
+
+const KEY_PORTAL_LINKS = [
+  { label: "Google AI Studio", href: "https://aistudio.google.com/apikey" },
+  { label: "OpenAI", href: "https://platform.openai.com/api-keys" },
+  { label: "Anthropic", href: "https://console.anthropic.com/settings/keys" },
+  { label: "DeepSeek", href: "https://platform.deepseek.com/api_keys" },
+] as const;
+
+function buildDefaultConfig(provider: ProviderId): ProviderConfig {
+  const saved = loadProviderConfig(provider);
+  if (saved) return saved;
+  const defaults = PROVIDER_DEFAULTS[provider];
+  return {
+    provider,
+    apiKey: "",
+    model: defaults.defaultModel,
+    baseUrl: provider === "custom" ? defaults.defaultBaseUrl : "",
+    speedPreset: "balanced",
+    maxSpendUsd: 0.5,
+    inputPricePer1M: defaults.inputPricePer1M,
+    outputPricePer1M: defaults.outputPricePer1M,
+  };
+}
+
+function loadOrBuildMtConfig(provider: MtProviderId): MtProviderConfig {
+  return loadMtConfig(provider) ?? buildDefaultMtConfig(provider);
+}
+
+function formatErrorBadge(result: ConnectionTestResult): string {
+  if (result.ok) return `Connected (${result.latencyMs}ms)`;
+  switch (result.errorCode) {
+    case "auth":
+      return "Invalid Key";
+    case "quota":
+      return "Out of Credits / Quota Reached";
+    case "cors":
+      return "CORS Blocked";
+    case "rate_limit":
+      return "Rate Limited (429)";
+    case "network":
+      return "Network / CORS Error";
+    default:
+      return "Connection Failed";
+  }
+}
+
+export interface ByokSettingsModalProps {
+  open: boolean;
+  initialTab?: "llm" | "mt";
+  onClose: () => void;
+  onConfigSaved: (config: ProviderConfig | null) => void;
+  onMtConfigSaved?: (config: MtProviderConfig | null) => void;
+}
+
+export function ByokSettingsModal({
+  open,
+  initialTab = "llm",
+  onClose,
+  onConfigSaved,
+  onMtConfigSaved,
+}: ByokSettingsModalProps) {
+  const [activeTab, setActiveTab] = useState<"llm" | "mt">(initialTab);
+  const [storageMode, setModeState] = useState<KeyStorageMode>(() =>
+    getStorageMode()
+  );
+
+  // LLM state
+  const [config, setConfig] = useState<ProviderConfig>(() => {
+    const active = loadProviderConfig();
+    return active ?? buildDefaultConfig("openrouter");
+  });
+  const [showKey, setShowKey] = useState(false);
+  const [showCustomBaseUrl, setShowCustomBaseUrl] = useState(
+    () => config.provider === "custom" || Boolean(config.baseUrl)
+  );
+  const [fetchedModels, setFetchedModels] = useState<ProviderModelInfo[]>([]);
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [isStartingPkce, setIsStartingPkce] = useState(false);
+
+  // MT state
+  const [mtConfig, setMtConfig] = useState<MtProviderConfig>(() => {
+    const active = loadMtConfig();
+    return active ?? buildDefaultMtConfig("mymemory");
+  });
+  const [showMtKey, setShowMtKey] = useState(false);
+  const [chromeAvailable] = useState<boolean>(() =>
+    isChromeBuiltinTranslatorAvailable()
+  );
+
+  // Shared connection test state
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(
+    null
+  );
+
+  if (!open) return null;
+
+  const handleProviderChange = (nextProvider: ProviderId) => {
+    const nextConfig = buildDefaultConfig(nextProvider);
+    setConfig(nextConfig);
+    setShowCustomBaseUrl(
+      nextProvider === "custom" || Boolean(nextConfig.baseUrl)
+    );
+    setFetchedModels([]);
+    setModelsError(null);
+    setTestResult(null);
+  };
+
+  const handleMtProviderChange = (nextProvider: MtProviderId) => {
+    setMtConfig(loadOrBuildMtConfig(nextProvider));
+    setTestResult(null);
+  };
+
+  const handleModeToggle = (nextMode: KeyStorageMode) => {
+    setStorageMode(nextMode);
+    setModeState(nextMode);
+  };
+
+  const handleStartOpenRouterPkce = async () => {
+    setIsStartingPkce(true);
+    try {
+      const callbackUrl = `${window.location.origin}/auth/openrouter/callback`;
+      await startOpenRouterPkce({ callbackUrl, redirect: true });
+    } catch {
+      setIsStartingPkce(false);
+    }
+  };
+
+  const handleFetchModels = async () => {
+    setIsFetchingModels(true);
+    setModelsError(null);
+    try {
+      const models = await fetchProviderModels(config);
+      setFetchedModels(models.slice(0, 120));
+      if (models.length === 0) {
+        setModelsError("No compatible models returned by provider.");
+      }
+    } catch (err) {
+      setModelsError(
+        err instanceof Error ? err.message : "Failed to fetch model list."
+      );
+    } finally {
+      setIsFetchingModels(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setTestResult(null);
+    try {
+      const res =
+        activeTab === "llm"
+          ? await testProviderConnection(config)
+          : await testMtConnection(mtConfig);
+      setTestResult(res);
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  const handleSave = () => {
+    if (activeTab === "llm") {
+      const normalized: ProviderConfig = {
+        ...config,
+        apiKey: config.apiKey.trim(),
+        model:
+          config.model.trim() || PROVIDER_DEFAULTS[config.provider].defaultModel,
+        baseUrl: config.baseUrl?.trim() || undefined,
+        maxSpendUsd: Number.isFinite(config.maxSpendUsd)
+          ? Math.max(0, config.maxSpendUsd)
+          : 0.5,
+        batchSize: Math.min(
+          50,
+          Math.max(5, Math.floor(config.batchSize ?? 25))
+        ),
+        requestTimeoutMs: Math.min(
+          300_000,
+          Math.max(15_000, Math.floor(config.requestTimeoutMs ?? 60_000))
+        ),
+      };
+      saveProviderConfig(normalized);
+      onConfigSaved(normalized);
+    } else {
+      const meta = MT_PROVIDER_META[mtConfig.provider];
+      const normalizedMt: MtProviderConfig = {
+        ...mtConfig,
+        apiKey: mtConfig.apiKey?.trim() || undefined,
+        region: mtConfig.region?.trim() || undefined,
+        email: mtConfig.email?.trim() || undefined,
+        baseUrl: mtConfig.baseUrl?.trim() || undefined,
+        useProxy: meta.proxyRequiredInBrowser
+          ? true
+          : Boolean(mtConfig.useProxy),
+        maxSpendUsd:
+          mtConfig.maxSpendUsd !== undefined &&
+          Number.isFinite(mtConfig.maxSpendUsd)
+            ? Math.max(0, mtConfig.maxSpendUsd)
+            : 1.0,
+      };
+      saveMtConfig(normalizedMt);
+      onMtConfigSaved?.(normalizedMt);
+    }
+    onClose();
+  };
+
+  const handleClearAllKeys = () => {
+    clearAllKeys();
+    setConfig({ ...buildDefaultConfig(config.provider), apiKey: "" });
+    setMtConfig(buildDefaultMtConfig(mtConfig.provider));
+    setTestResult(null);
+    setFetchedModels([]);
+    onConfigSaved(null);
+    onMtConfigSaved?.(null);
+  };
+
+  const curated = CURATED_MODELS[config.provider];
+  const activeMtMeta = MT_PROVIDER_META[mtConfig.provider];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="byok-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    >
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+              <KeyRound className="h-4 w-4" />
+            </span>
+            <div>
+              <h2
+                id="byok-modal-title"
+                className="text-sm font-semibold text-zinc-100"
+              >
+                Translation Engine & BYOK Settings
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Keys stay in your browser (sessionStorage or opt-in localStorage). Never logged.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            aria-label="Close BYOK settings"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Top Engine Mode Tabs */}
+        <div className="border-b border-zinc-800 bg-zinc-900/50 px-5 py-2.5">
+          <div
+            role="tablist"
+            className="grid grid-cols-2 gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-1"
+          >
+            <button
+              role="tab"
+              type="button"
+              aria-selected={activeTab === "llm"}
+              onClick={() => {
+                setActiveTab("llm");
+                setTestResult(null);
+              }}
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                activeTab === "llm"
+                  ? "bg-emerald-500/20 text-emerald-200"
+                  : "text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>AI / LLM (Context-Aware)</span>
+            </button>
+            <button
+              role="tab"
+              type="button"
+              aria-selected={activeTab === "mt"}
+              onClick={() => {
+                setActiveTab("mt");
+                setTestResult(null);
+              }}
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                activeTab === "mt"
+                  ? "bg-sky-500/20 text-sky-200"
+                  : "text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Machine Translation (Google, Bing, DeepL, Free)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {activeTab === "llm" ? (
+            <>
+              {/* Quick-Connect Bar */}
+              <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={isStartingPkce}
+                    onClick={() => void handleStartOpenRouterPkce()}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+                  >
+                    {isStartingPkce ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Zap className="h-3.5 w-3.5" />
+                    )}
+                    <span>Connect with OpenRouter (PKCE)</span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-zinc-500">Get API keys:</span>
+                    {KEY_PORTAL_LINKS.map((link) => (
+                      <a
+                        key={link.label}
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700 hover:text-white"
+                      >
+                        <span>{link.label}</span>
+                        <ExternalLink className="h-2.5 w-2.5 text-zinc-500" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Provider & Key */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-zinc-300">
+                    LLM Provider
+                  </span>
+                  <select
+                    value={config.provider}
+                    onChange={(e) =>
+                      handleProviderChange(e.target.value as ProviderId)
+                    }
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                  >
+                    {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((pid) => (
+                      <option key={pid} value={pid}>
+                        {PROVIDER_LABELS[pid]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-zinc-300">
+                    API Key
+                  </span>
+                  <div className="relative">
+                    <input
+                      type={showKey ? "text" : "password"}
+                      value={config.apiKey}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          apiKey: e.target.value,
+                        }))
+                      }
+                      placeholder={
+                        config.provider === "custom"
+                          ? "Optional for local Ollama/vLLM"
+                          : "Paste your API key..."
+                      }
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((s) => !s)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                      aria-label={showKey ? "Hide API key" : "Show API key"}
+                    >
+                      {showKey ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </label>
+              </div>
+
+              {config.provider === "gemini" && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span>
+                    Note: Google&apos;s free Gemini API tier may use submitted prompts to
+                    improve Google products, whereas paid Gemini API billing does not.
+                    Keys are sent via the <code className="font-mono">x-goog-api-key</code>{" "}
+                    header.
+                  </span>
+                </div>
+              )}
+
+              {/* Custom Base URL */}
+              <div className="space-y-1.5">
+                {config.provider !== "custom" && !showCustomBaseUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomBaseUrl(true)}
+                    className="text-xs text-zinc-500 hover:text-zinc-300"
+                  >
+                    + Override custom base URL (optional)
+                  </button>
+                ) : (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Base URL{" "}
+                      {config.provider === "custom"
+                        ? "(OpenAI-compatible)"
+                        : "(Optional Override)"}
+                    </span>
+                    <input
+                      type="url"
+                      value={config.baseUrl ?? ""}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          baseUrl: e.target.value,
+                        }))
+                      }
+                      placeholder={
+                        PROVIDER_DEFAULTS[config.provider].defaultBaseUrl
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* Model ID + Fetch Models + Curated Presets */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Model ID
+                    </span>
+                    <input
+                      type="text"
+                      value={config.model}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          model: e.target.value,
+                        }))
+                      }
+                      placeholder={
+                        PROVIDER_DEFAULTS[config.provider].defaultModel
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={isFetchingModels}
+                    onClick={() => void handleFetchModels()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
+                  >
+                    {isFetchingModels ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>Fetch Models</span>
+                  </button>
+                </div>
+
+                {modelsError && (
+                  <p className="text-xs text-rose-400">{modelsError}</p>
+                )}
+
+                {fetchedModels.length > 0 && (
+                  <select
+                    aria-label="Select fetched model"
+                    value={config.model}
+                    onChange={(e) => {
+                      const chosen = fetchedModels.find(
+                        (m) => m.id === e.target.value
+                      );
+                      setConfig((prev) => ({
+                        ...prev,
+                        model: e.target.value,
+                        ...(chosen?.inputPricePer1M !== undefined
+                          ? { inputPricePer1M: chosen.inputPricePer1M }
+                          : {}),
+                        ...(chosen?.outputPricePer1M !== undefined
+                          ? { outputPricePer1M: chosen.outputPricePer1M }
+                          : {}),
+                      }));
+                    }}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-xs text-zinc-200"
+                  >
+                    <option value={config.model}>
+                      Fetched ({fetchedModels.length} models) — pick one...
+                    </option>
+                    {fetchedModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-zinc-500">
+                    Fast presets:
+                  </span>
+                  {curated.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          model: preset.id,
+                          inputPricePer1M: preset.inPrice,
+                          outputPricePer1M: preset.outPrice,
+                        }))
+                      }
+                      className={cn(
+                        "rounded-md border px-2 py-1 text-[11px] transition-colors",
+                        config.model === preset.id
+                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                          : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* LLM Speed & Spend Cap */}
+              <div className="grid gap-4 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-zinc-300">
+                    Speed & Rate-Limit Preset
+                  </span>
+                  <div className="flex flex-col gap-1.5">
+                    {(Object.keys(SPEED_PRESET_MAP) as SpeedPreset[]).map(
+                      (key) => {
+                        const info = SPEED_PRESET_MAP[key];
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                speedPreset: key,
+                              }))
+                            }
+                            className={cn(
+                              "flex items-center justify-between rounded-lg border px-3 py-1.5 text-left text-xs transition-colors",
+                              config.speedPreset === key
+                                ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
+                                : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700"
+                            )}
+                          >
+                            <span className="font-medium capitalize">{key}</span>
+                            <span className="font-mono text-[11px] opacity-80">
+                              {info.concurrency}x · {info.delayMs}ms
+                            </span>
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Max Spend Cap ($ USD)
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={config.maxSpendUsd}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          maxSpendUsd: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-zinc-400">
+                        Input $/1M tok
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        value={config.inputPricePer1M ?? 0}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            inputPricePer1M: Math.max(
+                              0,
+                              Number(e.target.value) || 0
+                            ),
+                          }))
+                        }
+                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-zinc-400">
+                        Output $/1M tok
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        value={config.outputPricePer1M ?? 0}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            outputPricePer1M: Math.max(
+                              0,
+                              Number(e.target.value) || 0
+                            ),
+                          }))
+                        }
+                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-zinc-400">
+                        Batch Size (5–50)
+                      </span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={50}
+                        value={config.batchSize ?? 25}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            batchSize: Math.min(
+                              50,
+                              Math.max(5, Number(e.target.value) || 25)
+                            ),
+                          }))
+                        }
+                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-zinc-400">
+                        Timeout (15s–300s)
+                      </span>
+                      <input
+                        type="number"
+                        min={15}
+                        max={300}
+                        step={5}
+                        value={Math.round((config.requestTimeoutMs ?? 60_000) / 1000)}
+                        onChange={(e) => {
+                          const sec = Math.min(
+                            300,
+                            Math.max(15, Number(e.target.value) || 60)
+                          );
+                          setConfig((prev) => ({
+                            ...prev,
+                            requestTimeoutMs: sec * 1000,
+                          }));
+                        }}
+                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[10px] leading-snug text-zinc-500">
+                    Tip: Lower batch size (e.g. 8–10) and raise timeout (180–300s) for
+                    slower CPU-hosted local models like Ollama.
+                  </p>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* MACHINE TRANSLATION TAB */
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {MT_PROVIDER_ORDER.map((pid) => {
+                  const meta = MT_PROVIDER_META[pid];
+                  const selected = mtConfig.provider === pid;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => handleMtProviderChange(pid)}
+                      className={cn(
+                        "flex flex-col items-start rounded-xl border p-3 text-left transition-colors",
+                        selected
+                          ? "border-sky-500/60 bg-sky-500/10"
+                          : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-zinc-100">
+                          {meta.label}
+                        </span>
+                        <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {meta.badge}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                        {meta.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Provider-specific MT configuration */}
+              <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+                {mtConfig.provider === "chrome-builtin" && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs">
+                    <span className="flex items-center gap-2 text-zinc-300">
+                      <Cpu className="h-4 w-4 text-sky-400" />
+                      <span>Browser On-Device Translator API</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                        chromeAvailable
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      )}
+                    >
+                      {chromeAvailable
+                        ? "Available on This Browser"
+                        : "Unavailable (Chrome 138+ Desktop)"}
+                    </span>
+                  </div>
+                )}
+
+                {mtConfig.provider === "mymemory" && (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Optional Contact Email (lifts daily free limit ~5k → ~50k chars)
+                    </span>
+                    <input
+                      type="email"
+                      value={mtConfig.email ?? ""}
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          email: e.target.value,
+                        }))
+                      }
+                      placeholder="you@example.com (optional)"
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                    />
+                  </label>
+                )}
+
+                {mtConfig.provider === "libretranslate" && (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      LibreTranslate Server Base URL
+                    </span>
+                    <input
+                      type="url"
+                      value={mtConfig.baseUrl ?? "http://localhost:5000"}
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          baseUrl: e.target.value,
+                        }))
+                      }
+                      placeholder="http://localhost:5000"
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                    />
+                  </label>
+                )}
+
+                {(activeMtMeta.requiresKey ||
+                  mtConfig.provider === "libretranslate") && (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      {mtConfig.provider === "microsoft-translator"
+                        ? "Azure Subscription Key"
+                        : mtConfig.provider === "libretranslate"
+                          ? "API Key (Optional)"
+                          : "API Key"}
+                    </span>
+                    <div className="relative">
+                      <input
+                        type={showMtKey ? "text" : "password"}
+                        value={mtConfig.apiKey ?? ""}
+                        onChange={(e) =>
+                          setMtConfig((prev) => ({
+                            ...prev,
+                            apiKey: e.target.value,
+                          }))
+                        }
+                        placeholder="Paste API key..."
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowMtKey((s) => !s)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                        aria-label={showMtKey ? "Hide MT key" : "Show MT key"}
+                      >
+                        {showMtKey ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </label>
+                )}
+
+                {mtConfig.provider === "microsoft-translator" && (
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Azure Resource Region (Optional for Global resources)
+                    </span>
+                    <input
+                      type="text"
+                      value={mtConfig.region ?? ""}
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          region: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g. southeastasia, eastus"
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                    />
+                  </label>
+                )}
+
+                {mtConfig.provider === "deepl" && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-zinc-300">
+                      DeepL API Tier:
+                    </span>
+                    {(["free", "pro"] as const).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() =>
+                          setMtConfig((prev) => ({
+                            ...prev,
+                            deepLApiTier: tier,
+                          }))
+                        }
+                        className={cn(
+                          "rounded-md border px-2.5 py-1 text-xs font-medium capitalize",
+                          (mtConfig.deepLApiTier ?? "free") === tier
+                            ? "border-sky-500/50 bg-sky-500/15 text-sky-200"
+                            : "border-zinc-800 bg-zinc-950 text-zinc-400"
+                        )}
+                      >
+                        {tier === "free"
+                          ? "Free (api-free.deepl.com)"
+                          : "Pro (api.deepl.com)"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Stateless CORS Proxy Toggle */}
+                {(mtConfig.provider === "deepl" ||
+                  mtConfig.provider === "microsoft-translator" ||
+                  mtConfig.provider === "google-translate") && (
+                  <label className="flex items-start gap-2 pt-1 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      disabled={activeMtMeta.proxyRequiredInBrowser}
+                      checked={
+                        activeMtMeta.proxyRequiredInBrowser ||
+                        Boolean(mtConfig.useProxy)
+                      }
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          useProxy: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-sky-500 disabled:opacity-60"
+                    />
+                    <span>
+                      Use Stateless Zero-Log CORS Proxy (
+                      <code className="font-mono text-[11px]">/api/mt-proxy</code>
+                      )
+                      {activeMtMeta.proxyRequiredInBrowser && (
+                        <span className="ml-1 text-amber-300">
+                          — required for DeepL in browser
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )}
+
+                {/* MT Speed & Max Spend */}
+                <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Speed Preset
+                    </span>
+                    <select
+                      value={mtConfig.speedPreset}
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          speedPreset: e.target.value as SpeedPreset,
+                        }))
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+                    >
+                      {(Object.keys(SPEED_PRESET_MAP) as SpeedPreset[]).map(
+                        (k) => (
+                          <option key={k} value={k}>
+                            {SPEED_PRESET_MAP[k].label}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-zinc-300">
+                      Max Spend Cap ($ USD)
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={mtConfig.maxSpendUsd ?? 1.0}
+                      onChange={(e) =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          maxSpendUsd: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                    />
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Shared Storage Mode */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Key Storage Mode</span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleModeToggle("session")}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
+                  storageMode === "session"
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                )}
+              >
+                <div className="font-semibold">Session Only (Default)</div>
+                <div className="mt-0.5 text-[11px] opacity-80">
+                  Stored in sessionStorage — wiped on tab close.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeToggle("local")}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
+                  storageMode === "local"
+                    ? "border-amber-500/50 bg-amber-500/10 text-amber-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                )}
+              >
+                <div className="font-semibold">Remember on This Device</div>
+                <div className="mt-0.5 text-[11px] opacity-80">
+                  Opt-in localStorage persistence across restarts.
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Test Connection Result */}
+          {testResult && (
+            <div
+              className={cn(
+                "flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs",
+                testResult.ok
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                  : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+              )}
+            >
+              {testResult.ok ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              )}
+              <div>
+                <div className="font-semibold">
+                  {formatErrorBadge(testResult)}
+                </div>
+                <div className="mt-0.5 opacity-85">{testResult.message}</div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900/50 px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isTesting}
+              onClick={() => void handleTestConnection()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
+            >
+              {isTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Test Connection</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAllKeys}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clear All Keys</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            >
+              {activeTab === "llm" ? "Save AI Settings" : "Save MT Settings"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

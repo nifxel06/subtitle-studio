@@ -1,0 +1,57 @@
+services:
+  subtitle-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: subtitle-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - HOSTNAME=0.0.0.0
+      - PORT=3000
+      - NEXT_TELEMETRY_DISABLED=1
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Optional self-hosted open-source Machine Translation backend.
+  # Start with: docker compose --profile libretranslate up -d
+  libretranslate:
+    profiles: ["libretranslate"]
+    image: libretranslate/libretranslate:latest
+    container_name: subtitle-studio-libretranslate
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LT_PORT:-5000}:5000"
+    environment:
+      - LT_DISABLE_WEB_UI=true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - libretranslate-models:/home/libretranslate/.local/share/argos-translate
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+
+volumes:
+  libretranslate-models:
