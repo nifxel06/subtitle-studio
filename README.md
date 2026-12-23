@@ -81,3 +81,7 @@ docker run -p 127.0.0.1:3000:3000 subtitle-studio
 ### Vercel
 
 Push the repository and import it in Vercel — standard Next.js App Router configuration with HTTP security headers in `next.config.ts`, `/api/health`, and `/api/mt-proxy` works out of the box.
+
+## License
+
+Released under the [MIT License](LICENSE). Contributions and forks are welcome!
