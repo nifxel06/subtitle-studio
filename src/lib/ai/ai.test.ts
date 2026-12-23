@@ -13,6 +13,8 @@ import {
 } from "@/lib/ai/pipeline";
 import {
   AiProviderError,
+  PROVIDER_DEFAULTS,
+  callProvider,
   type AiCompletionResult,
   type AiMessage,
   type ProviderConfig,
@@ -62,11 +64,12 @@ function makeDoc(cues: SubtitleCue[]): SubtitleDocument {
 const TEST_CONFIG: ProviderConfig = {
   provider: "openrouter",
   apiKey: "test-key-never-logged",
-  model: "google/gemini-2.5-flash",
+  model: "google/gemini-helium",
+  geminiThinkingLevel: "low",
   speedPreset: "turbo",
   maxSpendUsd: 5.0,
-  inputPricePer1M: 1.0,
-  outputPricePer1M: 2.0,
+  inputPricePer1M: 1.5,
+  outputPricePer1M: 7.5,
 };
 
 function parseUserBatch(messages: AiMessage[]): {
@@ -615,3 +618,220 @@ describe("Glossary extraction, inline AI micro-actions, and BYOK key storage", (
     expect(loadProviderConfig("openrouter")).toBeNull();
   });
 });
+
+describe("December 2026 provider defaults, adapters, and retired-model migration", () => {
+  it("uses up-to-date Dec 2026 default models with Gemini Helium (low) as default", () => {
+    expect(PROVIDER_DEFAULTS.gemini.defaultModel).toBe("gemini-helium");
+    expect(PROVIDER_DEFAULTS.gemini.defaultThinkingLevel).toBe("low");
+    expect(PROVIDER_DEFAULTS.openrouter.defaultModel).toBe(
+      "google/gemini-helium"
+    );
+    expect(PROVIDER_DEFAULTS.openrouter.defaultThinkingLevel).toBe("low");
+    expect(PROVIDER_DEFAULTS.openai.defaultModel).toBe("gpt-6-luna");
+    expect(PROVIDER_DEFAULTS.anthropic.defaultModel).toBe("claude-haiku-5-5");
+    expect(PROVIDER_DEFAULTS.deepseek.defaultModel).toBe("deepseek-flash");
+    expect(PROVIDER_DEFAULTS.custom.defaultModel).toBe("qwen3:14b");
+  });
+
+  it("sends thinkingLevel=LOW, omits temperature, and filters thought parts on Gemini Helium", async () => {
+    let capturedUrl = "";
+    let capturedBody: Record<string, unknown> = {};
+    let capturedHeaders: Record<string, string> = {};
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        capturedUrl = String(input);
+        capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+        capturedBody = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "internal reasoning...", thought: true },
+                    { text: '{"translations":[{"id":"1","text":"Hola"}]}' },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 50,
+              candidatesTokenCount: 20,
+              thoughtsTokenCount: 15,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      });
+
+    try {
+      const result = await callProvider(
+        {
+          provider: "gemini",
+          apiKey: "test-gemini-key",
+          model: "gemini-helium",
+          speedPreset: "balanced",
+          maxSpendUsd: 1,
+        },
+        [
+          { role: "system", content: "Translate subtitles." },
+          { role: "user", content: '{"cues":[{"id":"1","text":"Hello"}]}' },
+        ],
+        { jsonMode: true, temperature: 0.2 }
+      );
+
+      expect(capturedUrl).toContain("/models/gemini-helium:generateContent");
+      expect(capturedUrl).not.toContain("key=");
+      expect(capturedHeaders["x-goog-api-key"]).toBe("test-gemini-key");
+
+      const genConfig = capturedBody.generationConfig as Record<
+        string,
+        unknown
+      >;
+      expect(genConfig.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+      expect(genConfig.temperature).toBeUndefined();
+      expect(genConfig.responseMimeType).toBe("application/json");
+
+      expect(result.content).toBe(
+        '{"translations":[{"id":"1","text":"Hola"}]}'
+      );
+      expect(result.inputTokens).toBe(50);
+      expect(result.outputTokens).toBe(35); // 20 candidates + 15 thoughts
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("omits temperature and skips thinking blocks on Anthropic Claude 5.5/5.6", async () => {
+    let capturedBody: Record<string, unknown> = {};
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_input, init) => {
+        capturedBody = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(
+          JSON.stringify({
+            content: [
+              { type: "thinking", thinking: "Step-by-step reasoning" },
+              { type: "text", text: "OK" },
+            ],
+            usage: { input_tokens: 30, output_tokens: 12 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      });
+
+    try {
+      const result = await callProvider(
+        {
+          provider: "anthropic",
+          apiKey: "test-anth-key",
+          model: "claude-haiku-5-5",
+          speedPreset: "balanced",
+          maxSpendUsd: 1,
+        },
+        [{ role: "user", content: "Reply OK" }],
+        { temperature: 0.3, maxTokens: 128 }
+      );
+
+      expect(capturedBody.model).toBe("claude-haiku-5-5");
+      expect(capturedBody.temperature).toBeUndefined();
+      expect(result.content).toBe("OK");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("uses max_completion_tokens and omits temperature on OpenAI GPT-6, and sends reasoning.effort on OpenRouter Gemini Helium", async () => {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_input, init) => {
+        capturedBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "OK" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      });
+
+    try {
+      await callProvider(
+        {
+          provider: "openai",
+          apiKey: "test-openai-key",
+          model: "gpt-6-luna",
+          speedPreset: "balanced",
+          maxSpendUsd: 1,
+        },
+        [{ role: "user", content: "Reply OK" }],
+        { temperature: 0.2, maxTokens: 256 }
+      );
+
+      expect(capturedBodies[0].model).toBe("gpt-6-luna");
+      expect(capturedBodies[0].temperature).toBeUndefined();
+      expect(capturedBodies[0].max_tokens).toBeUndefined();
+      expect(capturedBodies[0].max_completion_tokens).toBe(256);
+
+      await callProvider(
+        {
+          provider: "openrouter",
+          apiKey: "test-or-key",
+          model: "google/gemini-helium",
+          geminiThinkingLevel: "low",
+          speedPreset: "balanced",
+          maxSpendUsd: 1,
+        },
+        [{ role: "user", content: "Reply OK" }],
+        { temperature: 0.2 }
+      );
+
+      expect(capturedBodies[1].model).toBe("google/gemini-helium");
+      expect(capturedBodies[1].reasoning).toEqual({ effort: "low" });
+      expect(capturedBodies[1].temperature).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("auto-migrates retired saved models to Dec 2026 equivalents on loadProviderConfig", () => {
+    clearAllKeys();
+
+    saveProviderConfig({
+      provider: "gemini",
+      apiKey: "gem-key",
+      model: "gemini-2.5-flash",
+      speedPreset: "balanced",
+      maxSpendUsd: 1,
+    });
+    const migratedGem = loadProviderConfig("gemini");
+    expect(migratedGem?.model).toBe("gemini-helium");
+    expect(migratedGem?.geminiThinkingLevel).toBe("low");
+
+    saveProviderConfig({
+      provider: "anthropic",
+      apiKey: "anth-key",
+      model: "claude-3-5-haiku-latest",
+      speedPreset: "balanced",
+      maxSpendUsd: 1,
+    });
+    expect(loadProviderConfig("anthropic")?.model).toBe("claude-haiku-5-5");
+
+    saveProviderConfig({
+      provider: "deepseek",
+      apiKey: "ds-key",
+      model: "deepseek-chat",
+      speedPreset: "balanced",
+      maxSpendUsd: 1,
+    });
+    expect(loadProviderConfig("deepseek")?.model).toBe("deepseek-flash");
+
+    clearAllKeys();
+  });
+});
+

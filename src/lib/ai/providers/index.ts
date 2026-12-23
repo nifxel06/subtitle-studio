@@ -7,6 +7,7 @@ export {
   type AiCompletionResult,
   type AiMessage,
   type AiProviderErrorCode,
+  type GeminiThinkingLevel,
   type ProviderConfig,
   type ProviderDefaultPricing,
   type ProviderId,

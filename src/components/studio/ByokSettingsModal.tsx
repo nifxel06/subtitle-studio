@@ -34,6 +34,7 @@ import {
   startOpenRouterPkce,
   testProviderConnection,
   type ConnectionTestResult,
+  type GeminiThinkingLevel,
   type ProviderConfig,
   type ProviderId,
   type ProviderModelInfo,
@@ -69,92 +70,136 @@ const MT_PROVIDER_ORDER: readonly MtProviderId[] = [
   "libretranslate",
 ];
 
+const GEMINI_THINKING_LEVELS: ReadonlyArray<{
+  id: GeminiThinkingLevel;
+  label: string;
+  hint: string;
+}> = [
+  { id: "minimal", label: "Minimal", hint: "Near-off, lowest latency" },
+  { id: "low", label: "Low (Default)", hint: "Fast, low token cost" },
+  { id: "medium", label: "Medium", hint: "Balanced reasoning" },
+  { id: "high", label: "High", hint: "Deep context & nuance" },
+  { id: "xhigh", label: "XHigh", hint: "Max reasoning depth" },
+];
+
 const CURATED_MODELS: Record<
   ProviderId,
   Array<{ id: string; label: string; inPrice: number; outPrice: number }>
 > = {
   openrouter: [
     {
-      id: "google/gemini-2.5-flash",
-      label: "Gemini 2.5 Flash",
-      inPrice: 0.15,
-      outPrice: 0.6,
+      id: "google/gemini-helium",
+      label: "Gemini Helium",
+      inPrice: 1.5,
+      outPrice: 7.5,
     },
     {
-      id: "openai/gpt-4o-mini",
-      label: "GPT-4o Mini",
-      inPrice: 0.15,
-      outPrice: 0.6,
+      id: "google/gemini-3.5-flash-lite",
+      label: "Gemini 3.5 Flash-Lite",
+      inPrice: 0.3,
+      outPrice: 2.5,
     },
     {
-      id: "deepseek/deepseek-chat",
-      label: "DeepSeek V3",
-      inPrice: 0.27,
-      outPrice: 1.1,
+      id: "openai/gpt-6-luna",
+      label: "GPT-6 Luna",
+      inPrice: 0.1,
+      outPrice: 0.5,
     },
     {
-      id: "anthropic/claude-3.5-haiku",
-      label: "Claude 3.5 Haiku",
-      inPrice: 0.8,
-      outPrice: 4.0,
+      id: "anthropic/claude-haiku-5.5",
+      label: "Claude Haiku 5.5",
+      inPrice: 0.1,
+      outPrice: 0.5,
+    },
+    {
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      label: "DeepSeek V4.1 Flash",
+      inPrice: 0.05,
+      outPrice: 0.48,
+    },
+    {
+      id: "openai/gpt-6.2-sol",
+      label: "GPT-6.2 Sol",
+      inPrice: 2.0,
+      outPrice: 10.0,
+    },
+    {
+      id: "anthropic/claude-sonnet-5.6",
+      label: "Claude Sonnet 5.6",
+      inPrice: 2.0,
+      outPrice: 10.0,
     },
   ],
   gemini: [
     {
-      id: "gemini-2.5-flash",
-      label: "Gemini 2.5 Flash",
-      inPrice: 0.15,
-      outPrice: 0.6,
+      id: "gemini-helium",
+      label: "Gemini Helium (Default)",
+      inPrice: 1.5,
+      outPrice: 7.5,
     },
     {
-      id: "gemini-2.5-flash-lite",
-      label: "Gemini 2.5 Flash-Lite",
-      inPrice: 0.075,
-      outPrice: 0.3,
+      id: "gemini-3.5-flash-lite",
+      label: "Gemini 3.5 Flash-Lite",
+      inPrice: 0.3,
+      outPrice: 2.5,
     },
     {
-      id: "gemini-2.5-pro",
-      label: "Gemini 2.5 Pro",
-      inPrice: 1.25,
-      outPrice: 10.0,
+      id: "gemini-4-neon",
+      label: "Gemini 4 Neon",
+      inPrice: 3.0,
+      outPrice: 15.0,
+    },
+    {
+      id: "gemini-4-carbon",
+      label: "Gemini 4 Carbon",
+      inPrice: 4.0,
+      outPrice: 20.0,
     },
   ],
   openai: [
-    { id: "gpt-4o-mini", label: "GPT-4o Mini", inPrice: 0.15, outPrice: 0.6 },
-    { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", inPrice: 0.4, outPrice: 1.6 },
-    { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", inPrice: 0.1, outPrice: 0.4 },
+    { id: "gpt-6-luna", label: "GPT-6 Luna", inPrice: 0.1, outPrice: 0.5 },
+    { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", inPrice: 1.0, outPrice: 5.0 },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", inPrice: 2.0, outPrice: 10.0 },
+    { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", inPrice: 8.0, outPrice: 40.0 },
   ],
   anthropic: [
     {
-      id: "claude-3-5-haiku-latest",
-      label: "Claude 3.5 Haiku",
-      inPrice: 0.8,
-      outPrice: 4.0,
+      id: "claude-haiku-5-5",
+      label: "Claude Haiku 5.5",
+      inPrice: 0.1,
+      outPrice: 0.5,
     },
     {
-      id: "claude-sonnet-4-20250514",
-      label: "Claude Sonnet 4",
-      inPrice: 3.0,
-      outPrice: 15.0,
+      id: "claude-sonnet-5-6",
+      label: "Claude Sonnet 5.6",
+      inPrice: 2.0,
+      outPrice: 10.0,
+    },
+    {
+      id: "claude-opus-5-6",
+      label: "Claude Opus 5.6",
+      inPrice: 4.0,
+      outPrice: 20.0,
     },
   ],
   deepseek: [
     {
-      id: "deepseek-chat",
-      label: "DeepSeek Chat",
-      inPrice: 0.27,
-      outPrice: 1.1,
+      id: "deepseek-flash",
+      label: "DeepSeek V4.1 Flash",
+      inPrice: 0.15,
+      outPrice: 0.6,
     },
     {
-      id: "deepseek-reasoner",
-      label: "DeepSeek Reasoner",
+      id: "deepseek-v4-pro",
+      label: "DeepSeek V4 Pro",
       inPrice: 0.55,
-      outPrice: 2.19,
+      outPrice: 1.65,
     },
   ],
   custom: [
-    { id: "llama3.1", label: "Llama 3.1 (Ollama)", inPrice: 0, outPrice: 0 },
-    { id: "qwen2.5:14b", label: "Qwen 2.5 14B", inPrice: 0, outPrice: 0 },
+    { id: "qwen3:14b", label: "Qwen 3 14B (Ollama)", inPrice: 0, outPrice: 0 },
+    { id: "gemma3:12b", label: "Gemma 3 12B (Ollama)", inPrice: 0, outPrice: 0 },
+    { id: "llama3.3", label: "Llama 3.3 (Ollama)", inPrice: 0, outPrice: 0 },
   ],
 };
 
@@ -178,6 +223,9 @@ function buildDefaultConfig(provider: ProviderId): ProviderConfig {
     maxSpendUsd: 0.5,
     inputPricePer1M: defaults.inputPricePer1M,
     outputPricePer1M: defaults.outputPricePer1M,
+    ...(defaults.defaultThinkingLevel
+      ? { geminiThinkingLevel: defaults.defaultThinkingLevel }
+      : {}),
   };
 }
 
@@ -337,6 +385,14 @@ export function ByokSettingsModal({
           300_000,
           Math.max(15_000, Math.floor(config.requestTimeoutMs ?? 60_000))
         ),
+        ...(config.geminiThinkingLevel ||
+        PROVIDER_DEFAULTS[config.provider].defaultThinkingLevel
+          ? {
+              geminiThinkingLevel:
+                config.geminiThinkingLevel ??
+                PROVIDER_DEFAULTS[config.provider].defaultThinkingLevel,
+            }
+          : {}),
       };
       saveProviderConfig(normalized);
       onConfigSaved(normalized);
@@ -705,6 +761,48 @@ export function ByokSettingsModal({
                     </button>
                   ))}
                 </div>
+
+                {(config.provider === "gemini" ||
+                  (config.provider === "openrouter" &&
+                    config.model.toLowerCase().startsWith("google/gemini-"))) && (
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-zinc-300">
+                        Gemini Thinking Level
+                      </span>
+                      <span className="text-[10px] text-zinc-500">
+                        Default: Low (fast &amp; cost-efficient for subtitles)
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {GEMINI_THINKING_LEVELS.map((lvl) => {
+                        const activeLevel =
+                          config.geminiThinkingLevel ?? "low";
+                        return (
+                          <button
+                            key={lvl.id}
+                            type="button"
+                            title={lvl.hint}
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                geminiThinkingLevel: lvl.id,
+                              }))
+                            }
+                            className={cn(
+                              "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                              activeLevel === lvl.id
+                                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                                : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                            )}
+                          >
+                            {lvl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* LLM Speed & Spend Cap */}

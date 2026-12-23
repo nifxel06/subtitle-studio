@@ -137,6 +137,11 @@ function getBrowserReferer(): string {
   return "https://subtitle-studio.local";
 }
 
+const OPENAI_REASONING_MODEL_RE = /^(?:openai\/)?(?:gpt-6|gpt-5|o1|o3|o4)\b/i;
+const GEMINI_THINKING_MODEL_RE = /^(?:google\/)?(?:gemini-helium|gemini-4-|gemini-3\.)/i;
+const GEMINI_NO_TEMPERATURE_RE = /^(?:google\/)?(?:gemini-helium|gemini-4-)/i;
+const CLAUDE_ADAPTIVE_THINKING_RE = /^claude-(?:haiku|sonnet|opus|fable|mythos)-(?:5|4)/i;
+
 async function callOpenAiCompatible(
   config: ProviderConfig,
   messages: AiMessage[],
@@ -160,17 +165,37 @@ async function callOpenAiCompatible(
     headers["X-Title"] = "Subtitle Studio";
   }
 
+  const isOpenAiReasoning =
+    (config.provider === "openai" || config.provider === "openrouter") &&
+    OPENAI_REASONING_MODEL_RE.test(config.model);
+  const isOpenRouterGeminiThinking =
+    config.provider === "openrouter" &&
+    GEMINI_THINKING_MODEL_RE.test(config.model);
+
   const body: Record<string, unknown> = {
     model: config.model,
     messages,
-    temperature: options.temperature ?? 0.2,
   };
+
+  if (!isOpenAiReasoning && !GEMINI_NO_TEMPERATURE_RE.test(config.model)) {
+    body.temperature = options.temperature ?? 0.2;
+  }
+
+  if (isOpenRouterGeminiThinking) {
+    body.reasoning = {
+      effort: config.geminiThinkingLevel ?? "low",
+    };
+  }
 
   if (options.jsonMode) {
     body.response_format = { type: "json_object" };
   }
   if (options.maxTokens !== undefined) {
-    body.max_tokens = options.maxTokens;
+    if (isOpenAiReasoning && config.provider === "openai") {
+      body.max_completion_tokens = options.maxTokens;
+    } else {
+      body.max_tokens = options.maxTokens;
+    }
   }
 
   let response: Response;
@@ -242,9 +267,16 @@ async function callGemini(
     }
   }
 
-  const generationConfig: Record<string, unknown> = {
-    temperature: options.temperature ?? 0.2,
-  };
+  const generationConfig: Record<string, unknown> = {};
+  if (!GEMINI_NO_TEMPERATURE_RE.test(model)) {
+    generationConfig.temperature = options.temperature ?? 0.2;
+  }
+  if (GEMINI_THINKING_MODEL_RE.test(model)) {
+    const level = (config.geminiThinkingLevel ?? "low").toUpperCase();
+    generationConfig.thinkingConfig = {
+      thinkingLevel: level,
+    };
+  }
   if (options.jsonMode) {
     generationConfig.responseMimeType = "application/json";
   }
@@ -288,11 +320,12 @@ async function callGemini(
 
   let data: {
     candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     }>;
     usageMetadata?: {
       promptTokenCount?: number;
       candidatesTokenCount?: number;
+      thoughtsTokenCount?: number;
     };
   };
   try {
@@ -305,13 +338,21 @@ async function callGemini(
     });
   }
 
+  // Exclude internal thought summary parts so structured JSON responses stay clean
   const parts = data.candidates?.[0]?.content?.parts ?? [];
-  const content = parts.map((part) => part.text ?? "").join("");
+  const content = parts
+    .filter((part) => part.thought !== true)
+    .map((part) => part.text ?? "")
+    .join("");
+
+  const outputTokens =
+    (data.usageMetadata?.candidatesTokenCount ?? 0) +
+    (data.usageMetadata?.thoughtsTokenCount ?? 0);
 
   return {
     content,
     inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-    outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+    outputTokens,
     rawStatus: response.status,
   };
 }
@@ -338,9 +379,12 @@ async function callAnthropic(
   const body: Record<string, unknown> = {
     model: config.model,
     max_tokens: options.maxTokens ?? 4096,
-    temperature: options.temperature ?? 0.2,
     messages: conversation,
   };
+  // Claude 5.5/5.6+ adaptive thinking models reject custom sampling parameters like temperature
+  if (!CLAUDE_ADAPTIVE_THINKING_RE.test(config.model)) {
+    body.temperature = options.temperature ?? 0.2;
+  }
   if (systemText) {
     body.system = systemText;
   }
@@ -386,8 +430,9 @@ async function callAnthropic(
     });
   }
 
+  // Strictly extract text blocks (skipping adaptive thinking blocks)
   const content = (data.content ?? [])
-    .filter((block) => block.type === "text" || typeof block.text === "string")
+    .filter((block) => block.type === "text" && typeof block.text === "string")
     .map((block) => block.text ?? "")
     .join("");
 
@@ -500,7 +545,7 @@ export async function testProviderConnection(
           content: 'Reply with JSON: {"ok": true}',
         },
       ],
-      { jsonMode: true, temperature: 0, maxTokens: 32, signal }
+      { jsonMode: true, temperature: 0, maxTokens: 256, signal }
     );
     return {
       ok: true,

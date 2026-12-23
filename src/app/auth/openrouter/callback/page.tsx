@@ -63,6 +63,8 @@ function OpenRouterCallbackInner() {
           inputPricePer1M: existing?.inputPricePer1M ?? defaults.inputPricePer1M,
           outputPricePer1M:
             existing?.outputPricePer1M ?? defaults.outputPricePer1M,
+          geminiThinkingLevel:
+            existing?.geminiThinkingLevel ?? defaults.defaultThinkingLevel,
         });
         setStatus("success");
         setMessage(

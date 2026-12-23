@@ -216,6 +216,83 @@ export function saveProviderConfig(config: ProviderConfig): void {
   writePayloadToStorage(storage, nextPayload);
 }
 
+const RETIRED_MODEL_MIGRATIONS: Record<
+  string,
+  { model: string; inPrice: number; outPrice: number; geminiThinkingLevel?: "low" }
+> = {
+  "gemini-2.5-flash": {
+    model: "gemini-helium",
+    inPrice: 1.5,
+    outPrice: 7.5,
+    geminiThinkingLevel: "low",
+  },
+  "gemini-2.5-flash-lite": {
+    model: "gemini-3.5-flash-lite",
+    inPrice: 0.3,
+    outPrice: 2.5,
+  },
+  "gemini-2.5-pro": {
+    model: "gemini-4-neon",
+    inPrice: 3.0,
+    outPrice: 15.0,
+  },
+  "google/gemini-2.5-flash": {
+    model: "google/gemini-helium",
+    inPrice: 1.5,
+    outPrice: 7.5,
+    geminiThinkingLevel: "low",
+  },
+  "claude-3-5-haiku-latest": {
+    model: "claude-haiku-5-5",
+    inPrice: 0.1,
+    outPrice: 0.5,
+  },
+  "anthropic/claude-3.5-haiku": {
+    model: "anthropic/claude-haiku-5.5",
+    inPrice: 0.1,
+    outPrice: 0.5,
+  },
+  "claude-sonnet-4-20250514": {
+    model: "claude-sonnet-5-6",
+    inPrice: 2.0,
+    outPrice: 10.0,
+  },
+  "deepseek-chat": {
+    model: "deepseek-flash",
+    inPrice: 0.15,
+    outPrice: 0.6,
+  },
+  "deepseek-reasoner": {
+    model: "deepseek-v4-pro",
+    inPrice: 0.55,
+    outPrice: 1.65,
+  },
+  "deepseek/deepseek-chat": {
+    model: "deepseek/deepseek-v4.1-flash-1214",
+    inPrice: 0.05,
+    outPrice: 0.48,
+  },
+};
+
+function migrateRetiredProviderConfig(config: ProviderConfig): ProviderConfig {
+  const migration = RETIRED_MODEL_MIGRATIONS[config.model.trim()];
+  if (migration) {
+    return {
+      ...config,
+      model: migration.model,
+      inputPricePer1M: migration.inPrice,
+      outputPricePer1M: migration.outPrice,
+      ...(migration.geminiThinkingLevel && !config.geminiThinkingLevel
+        ? { geminiThinkingLevel: migration.geminiThinkingLevel }
+        : {}),
+    };
+  }
+  if (config.provider === "gemini" && !config.geminiThinkingLevel) {
+    return { ...config, geminiThinkingLevel: "low" };
+  }
+  return { ...config };
+}
+
 /**
  * Load a saved AI/LLM provider configuration (for a specific provider or the last active provider).
  */
@@ -228,7 +305,7 @@ export function loadProviderConfig(provider?: ProviderId): ProviderConfig | null
   if (!targetProvider) return null;
 
   const found = payload.configs[targetProvider];
-  return found ? { ...found } : null;
+  return found ? migrateRetiredProviderConfig(found) : null;
 }
 
 /**

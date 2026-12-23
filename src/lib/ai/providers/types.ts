@@ -8,6 +8,8 @@ export type ProviderId =
 
 export type SpeedPreset = "free-safe" | "balanced" | "turbo";
 
+export type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
+
 export interface SpeedPresetSettings {
   concurrency: number;
   delayMs: number;
@@ -43,6 +45,7 @@ export interface ProviderConfig {
   outputPricePer1M?: number;
   batchSize?: number;
   requestTimeoutMs?: number;
+  geminiThinkingLevel?: GeminiThinkingLevel;
 }
 
 export function clampBatchSize(value?: number): number {
@@ -114,43 +117,46 @@ export interface ProviderDefaultPricing {
   outputPricePer1M: number;
   defaultModel: string;
   defaultBaseUrl: string;
+  defaultThinkingLevel?: GeminiThinkingLevel;
 }
 
 export const PROVIDER_DEFAULTS: Record<ProviderId, ProviderDefaultPricing> = {
   openrouter: {
-    inputPricePer1M: 0.15,
-    outputPricePer1M: 0.6,
-    defaultModel: "google/gemini-2.5-flash",
+    inputPricePer1M: 1.5,
+    outputPricePer1M: 7.5,
+    defaultModel: "google/gemini-helium",
     defaultBaseUrl: "https://openrouter.ai/api/v1",
+    defaultThinkingLevel: "low",
   },
   gemini: {
-    inputPricePer1M: 0.15,
-    outputPricePer1M: 0.6,
-    defaultModel: "gemini-2.5-flash",
+    inputPricePer1M: 1.5,
+    outputPricePer1M: 7.5,
+    defaultModel: "gemini-helium",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    defaultThinkingLevel: "low",
   },
   openai: {
-    inputPricePer1M: 0.15,
-    outputPricePer1M: 0.6,
-    defaultModel: "gpt-4o-mini",
+    inputPricePer1M: 0.1,
+    outputPricePer1M: 0.5,
+    defaultModel: "gpt-6-luna",
     defaultBaseUrl: "https://api.openai.com/v1",
   },
   anthropic: {
-    inputPricePer1M: 0.8,
-    outputPricePer1M: 4.0,
-    defaultModel: "claude-3-5-haiku-latest",
+    inputPricePer1M: 0.1,
+    outputPricePer1M: 0.5,
+    defaultModel: "claude-haiku-5-5",
     defaultBaseUrl: "https://api.anthropic.com/v1",
   },
   deepseek: {
-    inputPricePer1M: 0.27,
-    outputPricePer1M: 1.1,
-    defaultModel: "deepseek-chat",
+    inputPricePer1M: 0.15,
+    outputPricePer1M: 0.6,
+    defaultModel: "deepseek-flash",
     defaultBaseUrl: "https://api.deepseek.com/v1",
   },
   custom: {
     inputPricePer1M: 0.0,
     outputPricePer1M: 0.0,
-    defaultModel: "llama3.1",
+    defaultModel: "qwen3:14b",
     defaultBaseUrl: "http://localhost:11434/v1",
   },
 };
