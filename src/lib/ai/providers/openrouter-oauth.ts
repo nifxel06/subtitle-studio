@@ -1,4 +1,5 @@
 import { AiProviderError } from "@/lib/ai/providers/types";
+import { resolveSafeFetch } from "@/lib/ai/safeFetch";
 
 const PKCE_VERIFIER_STORAGE_KEY = "subtitle_studio_openrouter_pkce_verifier";
 
@@ -105,7 +106,8 @@ export async function exchangeOpenRouterPkceCode(
     );
   }
 
-  const response = await fetch("https://openrouter.ai/api/v1/auth/keys", {
+  const doFetch = resolveSafeFetch();
+  const response = await doFetch("https://openrouter.ai/api/v1/auth/keys", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

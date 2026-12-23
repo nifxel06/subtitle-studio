@@ -472,4 +472,105 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("9. A/B Test 15 Cues runs MyMemory (Engine A) and AI (Engine B) in Chromium with zero Illegal invocation errors", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    // Mock Engine A: MyMemory Free GET endpoint
+    await page.route(
+      "https://api.mymemory.translated.net/get**",
+      async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const q = reqUrl.searchParams.get("q") ?? "";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            responseStatus: 200,
+            responseData: {
+              translatedText: `[MT-MM] ${q}`,
+            },
+          }),
+        });
+      }
+    );
+
+    // Mock Engine B: OpenAI Chat Completions endpoint
+    await page.route(
+      "https://api.openai.com/v1/chat/completions",
+      async (route) => {
+        const body = route.request().postDataJSON() as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        const userMsg = body.messages?.find((m) => m.role === "user");
+        const parsedUser = userMsg
+          ? (JSON.parse(userMsg.content) as {
+              cues?: Array<{ id: string; text: string }>;
+            })
+          : { cues: [] };
+
+        const translations = (parsedUser.cues ?? []).map((cue) => ({
+          id: cue.id,
+          text: `[AI-GPT] ${cue.text}`,
+        }));
+
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ translations }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 90, completion_tokens: 45 },
+          }),
+        });
+      }
+    );
+
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+    await expect(page.getByLabel("Cue 1 target translation")).toBeVisible();
+
+    // Configure OpenAI key in BYOK Settings (default MT engine is already MyMemory Free)
+    await page.getByRole("button", { name: /BYOK/i }).click();
+    const byokDialog = page.getByRole("dialog", {
+      name: "Translation Engine & BYOK Settings",
+    });
+    await expect(byokDialog).toBeVisible();
+
+    await byokDialog.getByLabel("LLM Provider").selectOption("openai");
+    await byokDialog
+      .getByPlaceholder("Paste your API key...")
+      .fill("sk-e2e-ab-compare-key");
+    await byokDialog.getByRole("button", { name: /Turbo/i }).click();
+    await byokDialog
+      .getByRole("button", { name: "Save AI Settings" })
+      .click();
+    await expect(byokDialog).toBeHidden();
+
+    // Click "A/B 15 Cues" in Translate Panel
+    await page.getByRole("button", { name: "A/B 15 Cues" }).click();
+    const compareDialog = page.getByRole("dialog", {
+      name: /A\/B Sample Comparison/i,
+    });
+    await expect(compareDialog).toBeVisible();
+
+    // Verify both Engine A (MyMemory) and Engine B (AI) rendered translated rows cleanly
+    await expect(compareDialog.getByText(/\[MT-MM\]/).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(compareDialog.getByText(/\[AI-GPT\]/).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(compareDialog).not.toContainText(/Illegal invocation/i);
+
+    guard.assertClean();
+  });
 });

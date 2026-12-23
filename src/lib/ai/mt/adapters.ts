@@ -8,6 +8,10 @@ import {
   mapLanguageForMtProvider,
   type MtProviderConfig,
 } from "@/lib/ai/mt/types";
+import {
+  isIllegalInvocationError,
+  resolveSafeFetch,
+} from "@/lib/ai/safeFetch";
 import { unescapeXmlEntities } from "@/lib/subtitles/utils";
 
 export interface MtBatchResult {
@@ -239,6 +243,9 @@ function classifyMtHttpError(
 
 function classifyFetchError(err: unknown): AiProviderError {
   if (err instanceof AiProviderError) return err;
+  if (isIllegalInvocationError(err)) {
+    throw err;
+  }
   if (
     (err instanceof DOMException && err.name === "AbortError") ||
     (err instanceof Error && err.name === "AbortError")
@@ -260,11 +267,12 @@ async function performRequest(params: {
   body?: string;
   useProxy: boolean;
   signal?: AbortSignal;
-  fetchFn: typeof fetch;
+  fetchFn?: typeof fetch;
 }): Promise<Response> {
+  const doFetch = resolveSafeFetch(params.fetchFn);
   try {
     if (params.useProxy) {
-      return await params.fetchFn("/api/mt-proxy", {
+      return await doFetch("/api/mt-proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -277,7 +285,7 @@ async function performRequest(params: {
       });
     }
 
-    return await params.fetchFn(params.targetUrl, {
+    return await doFetch(params.targetUrl, {
       method: params.method,
       headers: params.headers,
       ...(params.method === "POST" && params.body !== undefined
@@ -338,7 +346,7 @@ async function translateGoogleV2(
     body: JSON.stringify(body),
     useProxy: Boolean(config.useProxy),
     signal: options.signal,
-    fetchFn: options.fetchFn ?? fetch,
+    fetchFn: resolveSafeFetch(options.fetchFn),
   });
 
   const rawText = await response.text();
@@ -416,7 +424,7 @@ async function translateMicrosoftV3(
     body: JSON.stringify(texts.map((text) => ({ Text: text }))),
     useProxy,
     signal: options.signal,
-    fetchFn: options.fetchFn ?? fetch,
+    fetchFn: resolveSafeFetch(options.fetchFn),
   });
 
   const rawText = await response.text();
@@ -485,7 +493,7 @@ async function translateDeepL(
     body: JSON.stringify(body),
     useProxy,
     signal: options.signal,
-    fetchFn: options.fetchFn ?? fetch,
+    fetchFn: resolveSafeFetch(options.fetchFn),
   });
 
   const rawText = await response.text();
@@ -550,7 +558,7 @@ async function translateMyMemory(
 
   const src = mapLanguageForMtProvider(sourceLang, "mymemory", "source");
   const tgt = mapLanguageForMtProvider(targetLang, "mymemory", "target");
-  const fetchFn = options.fetchFn ?? fetch;
+  const fetchFn = resolveSafeFetch(options.fetchFn);
   const email = config.email?.trim();
 
   const translations: string[] = [];
@@ -661,7 +669,7 @@ async function translateLibreTranslate(
     "libretranslate",
     "target"
   );
-  const fetchFn = options.fetchFn ?? fetch;
+  const fetchFn = resolveSafeFetch(options.fetchFn);
 
   const translations: string[] = [];
 

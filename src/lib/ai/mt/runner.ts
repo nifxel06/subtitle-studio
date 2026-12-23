@@ -4,6 +4,10 @@ import {
   type TranslateBatchMtOptions,
 } from "@/lib/ai/mt/adapters";
 import {
+  isIllegalInvocationError,
+  resolveSafeFetch,
+} from "@/lib/ai/safeFetch";
+import {
   MT_PROVIDER_META,
   type MtProviderConfig,
 } from "@/lib/ai/mt/types";
@@ -607,7 +611,7 @@ export async function translateDocumentWithMt(
           config,
           {
             signal,
-            fetchFn: params.fetchFn,
+            fetchFn: resolveSafeFetch(params.fetchFn),
             htmlMode: meta.supportsHtmlTagHandling,
           }
         );
@@ -617,6 +621,9 @@ export async function translateDocumentWithMt(
         spentUsd += result.costUsd;
         return result.translations;
       } catch (err) {
+        if (isIllegalInvocationError(err)) {
+          throw err;
+        }
         if (
           signal?.aborted ||
           (err instanceof DOMException && err.name === "AbortError") ||

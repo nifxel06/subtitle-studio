@@ -6,6 +6,7 @@ import {
   type ProviderConfig,
 } from "@/lib/ai/providers";
 import { resolveLanguagePromptName } from "@/lib/ai/languages";
+import { isIllegalInvocationError } from "@/lib/ai/safeFetch";
 import { calculateTokenCostUsd } from "@/lib/ai/pipeline/estimator";
 import { parseLlmJson, type Glossary } from "@/lib/ai/pipeline/glossary";
 import { maskInlineTags, unmaskInlineTags } from "@/lib/ai/pipeline/tags";
@@ -611,6 +612,9 @@ export async function translateDocument(
 
         return res.content;
       } catch (err) {
+        if (isIllegalInvocationError(err)) {
+          throw err;
+        }
         if (
           signal?.aborted ||
           (err instanceof DOMException && err.name === "AbortError") ||

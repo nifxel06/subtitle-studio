@@ -1,4 +1,5 @@
 import { resolveLanguagePromptName } from "@/lib/ai/languages";
+import { resolveSafeFetch } from "@/lib/ai/safeFetch";
 import {
   MT_PROVIDER_META,
   translateDocumentWithMt,
@@ -843,6 +844,12 @@ export async function compareEnginesOnSample(
   const labelA = `MT (${MT_PROVIDER_META[params.mtConfig.provider].label})`;
   const labelB = `AI (${params.aiConfig.provider} · ${params.aiConfig.model})`;
 
+  const safeFetch = resolveSafeFetch(params.fetchFn);
+  const engineBCallFn: typeof callProvider =
+    params.callFn ??
+    ((cfg, messages, opts) =>
+      callProvider(cfg, messages, { ...opts, fetchFn: safeFetch }));
+
   const runEngineA = async (): Promise<{
     outputs: Map<string, string>;
     summary: CompareEngineSummary;
@@ -862,7 +869,7 @@ export async function compareEnginesOnSample(
         resume: false,
         checkpointAdapter: createMemoryCheckpointAdapter(),
         translateBatchFn: params.translateBatchFn,
-        fetchFn: params.fetchFn,
+        fetchFn: safeFetch,
         signal: params.signal,
         batchDelayMs: 0,
         retryDelayBaseMs: 50,
@@ -915,7 +922,7 @@ export async function compareEnginesOnSample(
         batchSize: sampleSize,
         resume: false,
         checkpointAdapter: createMemoryCheckpointAdapter(),
-        callFn: params.callFn,
+        callFn: engineBCallFn,
         signal: params.signal,
         batchDelayMs: 0,
         retryDelayBaseMs: 50,

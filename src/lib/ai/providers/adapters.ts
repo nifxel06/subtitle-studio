@@ -7,12 +7,17 @@ import {
   type ProviderConfig,
   type ProviderModelInfo,
 } from "@/lib/ai/providers/types";
+import {
+  isIllegalInvocationError,
+  resolveSafeFetch,
+} from "@/lib/ai/safeFetch";
 
 export interface CallProviderOptions {
   jsonMode?: boolean;
   temperature?: number;
   signal?: AbortSignal;
   maxTokens?: number;
+  fetchFn?: typeof fetch;
 }
 
 function parseRetryAfterMs(headerValue: string | null): number | undefined {
@@ -79,6 +84,9 @@ function classifyHttpError(
 function classifyFetchException(err: unknown): AiProviderError {
   if (err instanceof AiProviderError) {
     return err;
+  }
+  if (isIllegalInvocationError(err)) {
+    throw err;
   }
   if (err instanceof DOMException && err.name === "AbortError") {
     throw err;
@@ -198,9 +206,10 @@ async function callOpenAiCompatible(
     }
   }
 
+  const doFetch = resolveSafeFetch(options.fetchFn);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await doFetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -292,9 +301,10 @@ async function callGemini(
     body.systemInstruction = { parts: systemParts };
   }
 
+  const doFetch = resolveSafeFetch(options.fetchFn);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await doFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -389,9 +399,10 @@ async function callAnthropic(
     body.system = systemText;
   }
 
+  const doFetch = resolveSafeFetch(options.fetchFn);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await doFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -574,11 +585,13 @@ export async function testProviderConnection(
  */
 export async function fetchProviderModels(
   config: ProviderConfig,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fetchFn?: typeof fetch
 ): Promise<ProviderModelInfo[]> {
+  const doFetch = resolveSafeFetch(fetchFn);
   try {
     if (config.provider === "gemini") {
-      const response = await fetch(
+      const response = await doFetch(
         "https://generativelanguage.googleapis.com/v1beta/models",
         {
           headers: {
@@ -618,7 +631,7 @@ export async function fetchProviderModels(
     }
 
     if (config.provider === "anthropic") {
-      const response = await fetch("https://api.anthropic.com/v1/models", {
+      const response = await doFetch("https://api.anthropic.com/v1/models", {
         headers: {
           "x-api-key": config.apiKey.trim(),
           "anthropic-version": "2023-06-01",
@@ -659,7 +672,7 @@ export async function fetchProviderModels(
       headers["X-Title"] = "Subtitle Studio";
     }
 
-    const response = await fetch(url, { headers, signal });
+    const response = await doFetch(url, { headers, signal });
     if (!response.ok) {
       const msg = extractErrorMessage(await response.text(), response.status);
       throw new AiProviderError(msg, {
