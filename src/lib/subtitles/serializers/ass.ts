@@ -6,11 +6,15 @@ import type {
 } from "@/lib/subtitles/types";
 import { formatAssTimestamp } from "@/lib/subtitles/utils";
 import {
-  getSourceCueText,
-  getTargetCueText,
+  resolveBilingualConfig,
+  resolveBilingualTracks,
   resolveCueText,
   sanitizeAssText,
+  type ResolvedBilingualConfig,
 } from "@/lib/subtitles/serializers/helpers";
+
+export const DEFAULT_ASS_SECONDARY_COLOR_HEX = "#FFE082";
+export const DEFAULT_ASS_SECONDARY_SIZE_SCALE = 0.8;
 
 const DEFAULT_ASS_HEADER = [
   "[Script Info]",
@@ -25,10 +29,34 @@ const DEFAULT_ASS_HEADER = [
 const DEFAULT_ASS_STYLE_FORMAT =
   "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding";
 
+/**
+ * Convert a CSS hex color (`#RRGGBB` or `#RGB`) into ASS `&HAABBGGRR` BGR format.
+ * ASS uses Blue-Green-Red byte order rather than RGB.
+ */
+export function cssHexToAssColor(hex: string, alphaHex = "00"): string {
+  const cleaned = hex.trim().replace(/^#/, "");
+  let fullHex = cleaned;
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    fullHex = `${cleaned[0]}${cleaned[0]}${cleaned[1]}${cleaned[1]}${cleaned[2]}${cleaned[2]}`;
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(fullHex)) {
+    // Fallback to default warm yellow (#FFE082 -> &H0082E0FF)
+    return "&H0082E0FF";
+  }
+  const safeAlpha = /^[0-9a-fA-F]{2}$/.test(alphaHex)
+    ? alphaHex.toUpperCase()
+    : "00";
+  const rr = fullHex.slice(0, 2).toUpperCase();
+  const gg = fullHex.slice(2, 4).toUpperCase();
+  const bb = fullHex.slice(4, 6).toUpperCase();
+  return `&H${safeAlpha}${bb}${gg}${rr}`;
+}
+
 export interface AssStylePresetDefinition {
   id: AssStylePreset;
   label: string;
   description: string;
+  primaryFontSize: number;
   defaultStyleLine: string;
   secondaryStyleLine: string;
   preview: {
@@ -45,7 +73,9 @@ export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStylePresetDefinition>
   default: {
     id: "default",
     label: "Default Studio",
-    description: "Clean Arial 52px white with 2.5px black outline; sky-tinted top secondary track.",
+    description:
+      "Clean Arial 52px white with 2.5px black outline; warm tint secondary track.",
+    primaryFontSize: 52,
     defaultStyleLine:
       "Style: Default,Arial,52,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2.5,1,2,40,40,40,1",
     secondaryStyleLine:
@@ -63,7 +93,9 @@ export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStylePresetDefinition>
   "clean-netflix": {
     id: "clean-netflix",
     label: "Clean Netflix",
-    description: "Refined sans-serif 48px white, subtle 1.8px outline & soft drop shadow, generous margins.",
+    description:
+      "Refined sans-serif 48px white, subtle 1.8px outline & soft drop shadow, generous margins.",
+    primaryFontSize: 48,
     defaultStyleLine:
       "Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00101010,&H64000000,0,0,0,0,100,100,0,0,1,1.8,1.2,2,80,80,54,1",
     secondaryStyleLine:
@@ -80,7 +112,9 @@ export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStylePresetDefinition>
   "anime-fansub": {
     id: "anime-fansub",
     label: "Anime Fansub",
-    description: "Bold Trebuchet MS 56px with heavy 3px crisp outline and warm amber secondary line.",
+    description:
+      "Bold Trebuchet MS 56px with heavy 3px crisp outline and warm amber secondary line.",
+    primaryFontSize: 56,
     defaultStyleLine:
       "Style: Default,Trebuchet MS,56,&H00FFFFFF,&H000000FF,&H00140A05,&H80000000,-1,0,0,0,100,100,0,0,1,3,1.5,2,60,60,46,1",
     secondaryStyleLine:
@@ -98,7 +132,9 @@ export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStylePresetDefinition>
   "high-contrast-dual": {
     id: "high-contrast-dual",
     label: "High-Contrast Dual",
-    description: "Bold yellow primary & crisp white secondary inside dark opaque backing boxes for bright footage.",
+    description:
+      "Bold yellow primary & crisp white secondary inside dark opaque backing boxes for bright footage.",
+    primaryFontSize: 50,
     defaultStyleLine:
       "Style: Default,Verdana,50,&H0000FFFF,&H000000FF,&H60000000,&H90000000,-1,0,0,0,100,100,0,0,3,8,0,2,50,50,48,1",
     secondaryStyleLine:
@@ -117,46 +153,190 @@ export const ASS_STYLE_PRESETS: Record<AssStylePreset, AssStylePresetDefinition>
 const DEFAULT_EVENTS_FORMAT =
   "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text";
 
+function parseAssStyleLine(styleLine: string): string[] | null {
+  const match = /^Style:\s*(.+)$/i.exec(styleLine.trim());
+  if (!match) return null;
+  const parts = match[1].split(",").map((p) => p.trim());
+  if (parts.length < 23) return null;
+  return parts;
+}
+
+function patchAssStyleLine(
+  styleLine: string,
+  overrides: {
+    name?: string;
+    fontSize?: number;
+    primaryColour?: string;
+    alignment?: number;
+    marginV?: number;
+  }
+): string {
+  const parts = parseAssStyleLine(styleLine);
+  if (!parts) return styleLine;
+  if (overrides.name !== undefined) parts[0] = overrides.name;
+  if (overrides.fontSize !== undefined) parts[2] = String(overrides.fontSize);
+  if (overrides.primaryColour !== undefined) parts[3] = overrides.primaryColour;
+  if (overrides.alignment !== undefined) parts[18] = String(overrides.alignment);
+  if (overrides.marginV !== undefined) parts[21] = String(overrides.marginV);
+  return `Style: ${parts.join(",")}`;
+}
+
+function extractStyleNumber(
+  styleLine: string,
+  columnIndex: number,
+  fallback: number
+): number {
+  const parts = parseAssStyleLine(styleLine);
+  if (!parts) return fallback;
+  const parsed = Number.parseFloat(parts[columnIndex]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function clampScale(scale: number): number {
+  if (!Number.isFinite(scale)) return DEFAULT_ASS_SECONDARY_SIZE_SCALE;
+  return Math.min(1, Math.max(0.5, scale));
+}
+
 function buildStylesSection(
   doc: SubtitleDocument,
-  isDual: boolean,
+  bilingual: ResolvedBilingualConfig,
   presetId?: AssStylePreset
 ): string {
   const effectivePreset = presetId ?? "default";
   const preset = ASS_STYLE_PRESETS[effectivePreset] ?? ASS_STYLE_PRESETS.default;
 
-  // When an explicit non-default preset is requested, always emit that preset's clean [V4+ Styles]
-  if (effectivePreset !== "default") {
-    const lines = ["[V4+ Styles]", DEFAULT_ASS_STYLE_FORMAT, preset.defaultStyleLine];
-    if (isDual || effectivePreset === "high-contrast-dual") {
+  // Single-track or legacy `ass-dual` without v1.0.6 `bilingual` options -> preserve exact legacy styles.
+  if (!bilingual.enabled || bilingual.isLegacyAssDual) {
+    const isDual = bilingual.enabled;
+
+    if (effectivePreset !== "default") {
+      const lines = [
+        "[V4+ Styles]",
+        DEFAULT_ASS_STYLE_FORMAT,
+        preset.defaultStyleLine,
+      ];
+      if (isDual || effectivePreset === "high-contrast-dual") {
+        lines.push(preset.secondaryStyleLine);
+      }
+      return lines.join("\n");
+    }
+
+    const existing = doc.rawMetadata.assStyles?.trim();
+    if (!existing) {
+      const lines = [
+        "[V4+ Styles]",
+        DEFAULT_ASS_STYLE_FORMAT,
+        preset.defaultStyleLine,
+      ];
+      if (isDual) {
+        lines.push(preset.secondaryStyleLine);
+      }
+      return lines.join("\n");
+    }
+
+    if (!isDual) {
+      return existing;
+    }
+
+    const lines = existing.split("\n");
+    const hasDefault = lines.some((l) => /^Style:\s*Default\s*,/i.test(l.trim()));
+    const hasSecondary = lines.some((l) =>
+      /^Style:\s*Secondary\s*,/i.test(l.trim())
+    );
+    if (!hasDefault) {
+      lines.push(preset.defaultStyleLine);
+    }
+    if (!hasSecondary) {
       lines.push(preset.secondaryStyleLine);
     }
     return lines.join("\n");
   }
 
-  const existing = doc.rawMetadata.assStyles?.trim();
-  if (!existing) {
-    const lines = ["[V4+ Styles]", DEFAULT_ASS_STYLE_FORMAT, preset.defaultStyleLine];
-    if (isDual) {
-      lines.push(preset.secondaryStyleLine);
-    }
-    return lines.join("\n");
+  // v1.0.6 configurable Bilingual Dual-Style ASS generation
+  const existingStyles =
+    effectivePreset === "default" ? doc.rawMetadata.assStyles?.trim() : undefined;
+  const existingLines = existingStyles ? existingStyles.split("\n") : null;
+  const existingDefaultLine = existingLines?.find((l) =>
+    /^Style:\s*Default\s*,/i.test(l.trim())
+  );
+
+  const baseDefaultLine = existingDefaultLine ?? preset.defaultStyleLine;
+  const primaryFontSize = extractStyleNumber(
+    baseDefaultLine,
+    2,
+    preset.primaryFontSize
+  );
+  const primaryMarginV = extractStyleNumber(baseDefaultLine, 21, 40);
+
+  const secondaryScale = clampScale(
+    bilingual.secondarySizeScale ?? DEFAULT_ASS_SECONDARY_SIZE_SCALE
+  );
+  const secondaryFontSize = Math.max(
+    12,
+    Math.round(primaryFontSize * secondaryScale)
+  );
+
+  // Alignments:
+  // - stacked-bottom: both Default and Secondary use Alignment=2 (bottom-center)
+  // - split-top-bottom: top track uses Alignment=8 (top-center), bottom track uses Alignment=2 (bottom-center)
+  const isSplit = bilingual.assLayout === "split-top-bottom";
+  const defaultAlignment =
+    isSplit && bilingual.lineOrder === "target-top" ? 8 : 2;
+  const secondaryAlignment =
+    isSplit && bilingual.lineOrder === "source-top" ? 8 : 2;
+
+  const secondaryAssColor = bilingual.secondaryColorHex
+    ? cssHexToAssColor(bilingual.secondaryColorHex)
+    : effectivePreset === "default"
+      ? cssHexToAssColor(DEFAULT_ASS_SECONDARY_COLOR_HEX)
+      : undefined;
+
+  const configuredDefaultLine = patchAssStyleLine(baseDefaultLine, {
+    name: "Default",
+    alignment: defaultAlignment,
+  });
+
+  // Derive Secondary from the preset secondary line (or baseDefaultLine when preserving custom doc styles)
+  const secondaryBaseLine = existingDefaultLine
+    ? baseDefaultLine
+    : preset.secondaryStyleLine;
+  const configuredSecondaryLine = patchAssStyleLine(secondaryBaseLine, {
+    name: "Secondary",
+    fontSize: secondaryFontSize,
+    ...(secondaryAssColor ? { primaryColour: secondaryAssColor } : {}),
+    alignment: secondaryAlignment,
+    marginV:
+      secondaryAlignment === 2
+        ? primaryMarginV
+        : extractStyleNumber(preset.secondaryStyleLine, 21, 32),
+  });
+
+  if (existingLines) {
+    let replacedDefault = false;
+    let replacedSecondary = false;
+    const updatedLines = existingLines.map((line) => {
+      const trimmed = line.trim();
+      if (/^Style:\s*Default\s*,/i.test(trimmed)) {
+        replacedDefault = true;
+        return configuredDefaultLine;
+      }
+      if (/^Style:\s*Secondary\s*,/i.test(trimmed)) {
+        replacedSecondary = true;
+        return configuredSecondaryLine;
+      }
+      return line;
+    });
+    if (!replacedDefault) updatedLines.push(configuredDefaultLine);
+    if (!replacedSecondary) updatedLines.push(configuredSecondaryLine);
+    return updatedLines.join("\n");
   }
 
-  if (!isDual) {
-    return existing;
-  }
-
-  const lines = existing.split("\n");
-  const hasDefault = lines.some((l) => /^Style:\s*Default\s*,/i.test(l.trim()));
-  const hasSecondary = lines.some((l) => /^Style:\s*Secondary\s*,/i.test(l.trim()));
-  if (!hasDefault) {
-    lines.push(preset.defaultStyleLine);
-  }
-  if (!hasSecondary) {
-    lines.push(preset.secondaryStyleLine);
-  }
-  return lines.join("\n");
+  return [
+    "[V4+ Styles]",
+    DEFAULT_ASS_STYLE_FORMAT,
+    configuredDefaultLine,
+    configuredSecondaryLine,
+  ].join("\n");
 }
 
 function sanitizeAssField(value: string): string {
@@ -235,10 +415,12 @@ function buildDialogueLine(
 }
 
 export function serializeAss(doc: SubtitleDocument, options: ExportOptions): string {
-  const isDual = options.bilingualMode === "ass-dual";
+  const bilingual = resolveBilingualConfig(options);
+  const isDual = bilingual.enabled;
   const header = doc.rawMetadata.assHeader?.trim() || DEFAULT_ASS_HEADER;
-  const styles = buildStylesSection(doc, isDual, options.assStylePreset);
-  const eventsFormat = doc.rawMetadata.assEventsFormat?.trim() || DEFAULT_EVENTS_FORMAT;
+  const styles = buildStylesSection(doc, bilingual, options.assStylePreset);
+  const eventsFormat =
+    doc.rawMetadata.assEventsFormat?.trim() || DEFAULT_EVENTS_FORMAT;
 
   const colonIdx = eventsFormat.indexOf(":");
   const columns =
@@ -248,7 +430,18 @@ export function serializeAss(doc: SubtitleDocument, options: ExportOptions): str
           .split(",")
           .map((c) => c.trim().toLowerCase())
           .filter(Boolean)
-      : ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"];
+      : [
+          "layer",
+          "start",
+          "end",
+          "style",
+          "name",
+          "marginl",
+          "marginr",
+          "marginv",
+          "effect",
+          "text",
+        ];
 
   const eventLines: string[] = ["[Events]", eventsFormat];
 
@@ -265,23 +458,66 @@ export function serializeAss(doc: SubtitleDocument, options: ExportOptions): str
 
   for (const cue of doc.cues) {
     if (isDual) {
-      const source = getSourceCueText(cue, doc, options);
-      const target = getTargetCueText(cue, doc, options);
+      const tracks = resolveBilingualTracks(cue, doc, options);
 
-      if (target) {
-        const bottomText = options.useTranslated === false ? source : target;
-        const topText = options.useTranslated === false ? target : source;
+      if (!tracks.isDual) {
+        // Untranslated cue, empty source, or identical source & target -> emit single Dialogue cleanly.
+        const fallbackStyle =
+          bilingual.isLegacyAssDual && !forcePresetStyle
+            ? cue.styleRef || "Default"
+            : "Default";
+        eventLines.push(
+          buildDialogueLine(columns, cue, fallbackStyle, tracks.singleText ?? "")
+        );
+      } else if (bilingual.isLegacyAssDual) {
+        // Preserve legacy ass-dual behavior (Default bottom, Secondary top).
+        const bottomText =
+          options.useTranslated === false ? tracks.source : tracks.target;
+        const topText =
+          options.useTranslated === false ? tracks.target : tracks.source;
         eventLines.push(buildDialogueLine(columns, cue, "Default", bottomText));
         eventLines.push(buildDialogueLine(columns, cue, "Secondary", topText));
+      } else if (bilingual.assLayout === "stacked-bottom") {
+        // In libass (VLC, mpv, Kodi, FFmpeg) and VSFilter under default Collisions: Normal,
+        // simultaneous Alignment=2 (bottom-center) events stack vertically from the bottom up:
+        // the FIRST Dialogue line sits at MarginV (visually bottom), and the SECOND Dialogue
+        // line collides with it and is pushed visually ABOVE the first line.
+        // Emit the bottom track first and the top track second so the player renders the
+        // exact requested visual order:
+        //   - "target-top": Secondary (Source) first [bottom], Default (Target) second [top]
+        //   - "source-top": Default (Target) first [bottom], Secondary (Source) second [top]
+        if (bilingual.lineOrder === "target-top") {
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Secondary", tracks.source)
+          );
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Default", tracks.target)
+          );
+        } else {
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Default", tracks.target)
+          );
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Secondary", tracks.source)
+          );
+        }
       } else {
-        eventLines.push(
-          buildDialogueLine(
-            columns,
-            cue,
-            forcePresetStyle ? "Default" : cue.styleRef || "Default",
-            source
-          )
-        );
+        // split-top-bottom: Default & Secondary carry opposing alignments (Alignment=8 vs Alignment=2).
+        if (bilingual.lineOrder === "target-top") {
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Default", tracks.target)
+          );
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Secondary", tracks.source)
+          );
+        } else {
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Default", tracks.target)
+          );
+          eventLines.push(
+            buildDialogueLine(columns, cue, "Secondary", tracks.source)
+          );
+        }
       }
     } else {
       const text = resolveCueText(cue, doc, options);
@@ -294,7 +530,9 @@ export function serializeAss(doc: SubtitleDocument, options: ExportOptions): str
 
   const extraSections = doc.rawMetadata.assExtraSections;
   if (extraSections && typeof extraSections === "object") {
-    for (const sectionContent of Object.values(extraSections as Record<string, unknown>)) {
+    for (const sectionContent of Object.values(
+      extraSections as Record<string, unknown>
+    )) {
       if (typeof sectionContent === "string" && sectionContent.trim()) {
         sections.push(sectionContent.trim());
       }

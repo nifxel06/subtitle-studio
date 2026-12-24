@@ -68,6 +68,28 @@ export type BilingualMode =
   | "stacked-target-top"
   | "ass-dual";
 
+export type BilingualLineOrder = "target-top" | "source-top";
+
+export type AssBilingualLayout = "stacked-bottom" | "split-top-bottom";
+
+export interface AssBilingualStyleOptions {
+  /** Dual-style ASS placement: stacked at bottom (Alignment=2) or split top/bottom (Alignment=8 & 2). */
+  layout?: AssBilingualLayout;
+  /** Secondary font size scale relative to primary font size (e.g. 0.8 = 80%, clamped to 0.5..1.0). */
+  secondarySizeScale?: number;
+  /** Secondary primary text color as CSS hex `#RRGGBB` (converted to ASS `&H00BBGGRR`). */
+  secondaryColorHex?: string;
+}
+
+export interface BilingualExportOptions {
+  /** Enable bilingual / dual-language export (supported for SRT, VTT, and ASS). */
+  enabled?: boolean;
+  /** Visual line order: translation above original ("target-top") or original above translation ("source-top"). */
+  lineOrder?: BilingualLineOrder;
+  /** Styled ASS dual-language configuration. */
+  ass?: AssBilingualStyleOptions;
+}
+
 export type AssStylePreset =
   | "default"
   | "clean-netflix"
@@ -79,6 +101,7 @@ export interface ExportOptions {
   fps?: number;
   useTranslated?: boolean;
   bilingualMode?: BilingualMode;
+  bilingual?: BilingualExportOptions;
   stripFormatting?: boolean;
   lineEnding?: "\n" | "\r\n";
   includeBom?: boolean;

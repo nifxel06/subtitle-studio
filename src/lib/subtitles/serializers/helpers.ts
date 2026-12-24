@@ -1,4 +1,6 @@
 import type {
+  AssBilingualLayout,
+  BilingualLineOrder,
   ExportOptions,
   SubtitleCue,
   SubtitleDocument,
@@ -9,6 +11,97 @@ import {
   stripAssOverrideTags,
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
+
+export const BILINGUAL_SUPPORTED_FORMATS: readonly SubtitleFormat[] = [
+  "srt",
+  "vtt",
+  "ass",
+];
+
+export function isBilingualFormatSupported(format: SubtitleFormat): boolean {
+  return format === "srt" || format === "vtt" || format === "ass";
+}
+
+export interface ResolvedBilingualConfig {
+  enabled: boolean;
+  lineOrder: BilingualLineOrder;
+  /** True when caller used legacy `bilingualMode: "ass-dual"` without the v1.0.6 `bilingual` config object. */
+  isLegacyAssDual: boolean;
+  assLayout: AssBilingualLayout;
+  secondarySizeScale?: number;
+  secondaryColorHex?: string;
+}
+
+export function resolveBilingualConfig(
+  options: ExportOptions
+): ResolvedBilingualConfig {
+  const mode = options.bilingualMode ?? "none";
+
+  if (options.bilingual?.enabled === false) {
+    return {
+      enabled: false,
+      lineOrder: "target-top",
+      isLegacyAssDual: false,
+      assLayout: "stacked-bottom",
+    };
+  }
+
+  if (options.bilingual?.enabled === true) {
+    const defaultOrder: BilingualLineOrder =
+      mode === "stacked-source-top" ? "source-top" : "target-top";
+    return {
+      enabled: true,
+      lineOrder: options.bilingual.lineOrder ?? defaultOrder,
+      isLegacyAssDual: false,
+      assLayout: options.bilingual.ass?.layout ?? "stacked-bottom",
+      secondarySizeScale: options.bilingual.ass?.secondarySizeScale,
+      secondaryColorHex: options.bilingual.ass?.secondaryColorHex,
+    };
+  }
+
+  if (mode === "stacked-source-top") {
+    return {
+      enabled: true,
+      lineOrder: options.bilingual?.lineOrder ?? "source-top",
+      isLegacyAssDual: false,
+      assLayout: options.bilingual?.ass?.layout ?? "stacked-bottom",
+      secondarySizeScale: options.bilingual?.ass?.secondarySizeScale,
+      secondaryColorHex: options.bilingual?.ass?.secondaryColorHex,
+    };
+  }
+
+  if (mode === "stacked-target-top") {
+    return {
+      enabled: true,
+      lineOrder: options.bilingual?.lineOrder ?? "target-top",
+      isLegacyAssDual: false,
+      assLayout: options.bilingual?.ass?.layout ?? "stacked-bottom",
+      secondarySizeScale: options.bilingual?.ass?.secondarySizeScale,
+      secondaryColorHex: options.bilingual?.ass?.secondaryColorHex,
+    };
+  }
+
+  if (mode === "ass-dual") {
+    const hasExplicitBilingual = options.bilingual !== undefined;
+    return {
+      enabled: true,
+      lineOrder:
+        options.bilingual?.lineOrder ??
+        (options.useTranslated === false ? "target-top" : "source-top"),
+      isLegacyAssDual: !hasExplicitBilingual,
+      assLayout: options.bilingual?.ass?.layout ?? "split-top-bottom",
+      secondarySizeScale: options.bilingual?.ass?.secondarySizeScale,
+      secondaryColorHex: options.bilingual?.ass?.secondaryColorHex,
+    };
+  }
+
+  return {
+    enabled: false,
+    lineOrder: "target-top",
+    isLegacyAssDual: false,
+    assLayout: "stacked-bottom",
+  };
+}
 
 function formatSingleTrackText(
   text: string,
@@ -27,6 +120,7 @@ function formatSingleTrackText(
     result = isSourceAss && !isTargetAss ? stripAssOverrideTags(text).trim() : text;
   }
 
+  // Apply RTL/BiDi marks independently per track so Latin tracks are never affected by RTL tracks.
   return bidiMode === "auto-rtl-marks" ? applyAutoRtlMarks(result) : result;
 }
 
@@ -63,26 +157,68 @@ export function getTargetCueText(
   );
 }
 
+export interface ResolvedBilingualTracks {
+  source: string;
+  target: string;
+  /** Non-null when only one track should be emitted (empty source, empty target, or identical tracks). */
+  singleText: string | null;
+  /** True only when both tracks are non-empty and distinct after trimming. */
+  isDual: boolean;
+}
+
+/**
+ * Format source and target tracks independently (including per-track RTL/BiDi safety)
+ * and resolve bilingual fallback / deduplication rules:
+ * - Empty target -> emit source only
+ * - Empty source -> emit target only
+ * - Identical trimmed source & target -> emit once cleanly
+ */
+export function resolveBilingualTracks(
+  cue: SubtitleCue,
+  doc: SubtitleDocument,
+  options: ExportOptions
+): ResolvedBilingualTracks {
+  const source = getSourceCueText(cue, doc, options).trim();
+  const target = (getTargetCueText(cue, doc, options) ?? "").trim();
+
+  if (!source && !target) {
+    return { source: "", target: "", singleText: "", isDual: false };
+  }
+  if (!target) {
+    return { source, target: "", singleText: source, isDual: false };
+  }
+  if (!source) {
+    return { source: "", target, singleText: target, isDual: false };
+  }
+  if (source === target) {
+    return { source, target, singleText: source, isDual: false };
+  }
+  return { source, target, singleText: null, isDual: true };
+}
+
 /**
  * Resolve final cue text for text-based formats (SRT, VTT, SBV, SUB, TTML, TXT),
- * respecting `useTranslated`, `bilingualMode`, and `stripFormatting`.
+ * respecting `useTranslated`, `bilingualMode`, `bilingual`, `bidiMode`, and `stripFormatting`.
  */
 export function resolveCueText(
   cue: SubtitleCue,
   doc: SubtitleDocument,
   options: ExportOptions
 ): string {
+  const bilingual = resolveBilingualConfig(options);
+
+  if (bilingual.enabled) {
+    const tracks = resolveBilingualTracks(cue, doc, options);
+    if (!tracks.isDual) {
+      return tracks.singleText ?? "";
+    }
+    return bilingual.lineOrder === "source-top"
+      ? `${tracks.source}\n${tracks.target}`
+      : `${tracks.target}\n${tracks.source}`;
+  }
+
   const source = getSourceCueText(cue, doc, options);
   const target = getTargetCueText(cue, doc, options);
-  const mode = options.bilingualMode ?? "none";
-
-  if (mode === "stacked-source-top") {
-    return target ? `${source}\n${target}` : source;
-  }
-
-  if (mode === "stacked-target-top" || mode === "ass-dual") {
-    return target ? `${target}\n${source}` : source;
-  }
 
   if (options.useTranslated && target) {
     return target;

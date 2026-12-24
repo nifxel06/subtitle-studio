@@ -6,6 +6,9 @@ import type {
 } from "@/lib/subtitles/types";
 import {
   ASS_STYLE_PRESETS,
+  DEFAULT_ASS_SECONDARY_COLOR_HEX,
+  DEFAULT_ASS_SECONDARY_SIZE_SCALE,
+  cssHexToAssColor,
   serializeAss,
   type AssStylePresetDefinition,
 } from "@/lib/subtitles/serializers/ass";
@@ -14,7 +17,11 @@ import {
   serializeJson,
   serializeTxt,
 } from "@/lib/subtitles/serializers/data";
-import { finalizeSerializedText } from "@/lib/subtitles/serializers/helpers";
+import {
+  BILINGUAL_SUPPORTED_FORMATS,
+  finalizeSerializedText,
+  isBilingualFormatSupported,
+} from "@/lib/subtitles/serializers/helpers";
 import { serializeLrc } from "@/lib/subtitles/serializers/lrc";
 import { serializeSbv } from "@/lib/subtitles/serializers/sbv";
 import { serializeSmi } from "@/lib/subtitles/serializers/smi";
@@ -25,6 +32,11 @@ import { serializeVtt } from "@/lib/subtitles/serializers/vtt";
 
 export {
   ASS_STYLE_PRESETS,
+  BILINGUAL_SUPPORTED_FORMATS,
+  DEFAULT_ASS_SECONDARY_COLOR_HEX,
+  DEFAULT_ASS_SECONDARY_SIZE_SCALE,
+  cssHexToAssColor,
+  isBilingualFormatSupported,
   serializeSrt,
   serializeVtt,
   serializeAss,

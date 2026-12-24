@@ -1123,4 +1123,116 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("14. Bilingual / Dual-Language Export UI, ASS secondary style controls, Live Preview, and format eligibility work cleanly", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    // Populate Cue 1 target so the Live Preview & exported file render real bilingual tracks
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await expect(cue1Target).toBeVisible();
+    await cue1Target.fill("Selamat datang ke Subtitle Studio.");
+    await cue1Target.blur();
+
+    // Open ExportModal
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const exportDialog = page.getByRole("dialog", {
+      name: "Preflight Export & Style Preview",
+    });
+    await expect(exportDialog).toBeVisible();
+
+    // Enable Bilingual mode on default SRT format
+    const bilingualRadio = exportDialog.getByRole("radio", {
+      name: "Bilingual",
+    });
+    await expect(bilingualRadio).toBeEnabled();
+    await bilingualRadio.click();
+    await expect(bilingualRadio).toBeChecked();
+    await expect(
+      exportDialog.locator('[data-bilingual-panel="true"]')
+    ).toBeVisible();
+    await expect(exportDialog).toContainText("sample-demo.bilingual.srt");
+
+    // Toggle line order and verify Live Frame Preview reflects order cleanly
+    const bottomSlot = exportDialog.locator('[data-preview-slot="bottom"]');
+    await expect(bottomSlot).toContainText(
+      "Selamat datang ke Subtitle Studio.\n[soft rain falling] Welcome to Subtitle Studio."
+    );
+    await exportDialog
+      .getByRole("radio", { name: "Original on top" })
+      .click();
+    await expect(bottomSlot).toContainText(
+      "[soft rain falling] Welcome to Subtitle Studio.\nSelamat datang ke Subtitle Studio."
+    );
+    await exportDialog
+      .getByRole("radio", { name: "Translation on top" })
+      .click();
+
+    // Switch Output Format to ASS -> verify Bilingual ASS controls & dual-track Live Preview
+    await exportDialog.getByLabel("Output Format").selectOption("ass");
+    await expect(exportDialog).toContainText("sample-demo.bilingual.ass");
+    await expect(
+      exportDialog.getByRole("radio", { name: "Stacked Bottom" })
+    ).toBeChecked();
+    await expect(
+      exportDialog.getByLabel("Secondary track color")
+    ).toBeVisible();
+    await expect(
+      exportDialog.getByLabel("Secondary font size scale")
+    ).toBeVisible();
+
+    // Stacked Bottom shows both primary & secondary tracks in bottom slot
+    await expect(
+      bottomSlot.locator('[data-preview-role="primary"]')
+    ).toHaveText("Selamat datang ke Subtitle Studio.");
+    await expect(
+      bottomSlot.locator('[data-preview-role="secondary"]')
+    ).toHaveText("[soft rain falling] Welcome to Subtitle Studio.");
+
+    // Switch to Split Top & Bottom -> primary moves to top slot, secondary stays in bottom slot
+    await exportDialog
+      .getByRole("radio", { name: "Split Top & Bottom" })
+      .click();
+    const topSlot = exportDialog.locator('[data-preview-slot="top"]');
+    await expect(topSlot.locator('[data-preview-role="primary"]')).toHaveText(
+      "Selamat datang ke Subtitle Studio."
+    );
+    await expect(
+      bottomSlot.locator('[data-preview-role="secondary"]')
+    ).toHaveText("[soft rain falling] Welcome to Subtitle Studio.");
+
+    // Select a swatch & custom size scale, then verify download emits .bilingual.ass
+    await exportDialog
+      .getByRole("button", { name: "Set secondary color to Soft Sky" })
+      .click();
+    await exportDialog
+      .getByLabel("Secondary font size scale")
+      .selectOption("0.75");
+    await expect(exportDialog).toContainText("&H00FDE6BA"); // #BAE6FD in ASS BGR
+
+    // Switch to an unsupported format (TTML) -> Bilingual disables with inline hint
+    await exportDialog.getByLabel("Output Format").selectOption("ttml");
+    await expect(bilingualRadio).toBeDisabled();
+    await expect(
+      exportDialog.locator('[data-bilingual-hint="true"]')
+    ).toContainText("Available for SRT, VTT, and ASS", { ignoreCase: true });
+
+    // Switch back to ASS, re-enable Bilingual, and verify downloaded filename is .bilingual.ass
+    await exportDialog.getByLabel("Output Format").selectOption("ass");
+    await bilingualRadio.click();
+    const downloadPromise = page.waitForEvent("download");
+    await exportDialog
+      .getByRole("button", { name: "Download Active File" })
+      .click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("sample-demo.bilingual.ass");
+
+    guard.assertClean();
+  });
 });
