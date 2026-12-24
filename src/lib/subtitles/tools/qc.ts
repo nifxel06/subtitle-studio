@@ -1,4 +1,8 @@
 import type { Glossary } from "@/lib/ai/pipeline/glossary";
+import {
+  findGlossaryViolations,
+  type GlossaryTerm as TermLockEntry,
+} from "@/lib/glossary";
 import type { SubtitleDocument } from "@/lib/subtitles/types";
 import { stripSubtitleFormatting } from "@/lib/subtitles/utils";
 
@@ -69,11 +73,19 @@ export type CueQcIssue =
   | "duration-too-short"
   | "duration-too-long"
   | "gap-too-small"
-  | "glossary-drift";
+  | "glossary-drift"
+  | "glossary-mismatch";
 
 export interface GlossaryDriftItem {
   source: string;
   expected: string;
+}
+
+export interface GlossaryMismatchItem {
+  termId: string;
+  source: string;
+  expected: string;
+  message: string;
 }
 
 export interface CueQcResult {
@@ -83,6 +95,7 @@ export interface CueQcResult {
   lineCount: number;
   issues: CueQcIssue[];
   glossaryDrifts?: GlossaryDriftItem[];
+  glossaryMismatches?: GlossaryMismatchItem[];
 }
 
 export interface DocumentQcSummary {
@@ -98,6 +111,7 @@ export interface DocumentQcSummary {
   durationTooLongCount: number;
   gapTooSmallCount: number;
   glossaryDriftCount: number;
+  glossaryMismatchCount: number;
   byCueId: Record<string, CueQcResult>;
 }
 
@@ -111,6 +125,8 @@ export interface AnalyzeQcOptions {
   minGapMs?: number;
   checkTarget?: boolean;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
 }
 
 const HTML_TAG_RE = /<\/?[a-zA-Z][^>\n]*>/g;
@@ -182,6 +198,14 @@ export function analyzeDocumentQc(
   const glossaryRules = checkTarget
     ? compileGlossaryRules(options?.glossary)
     : [];
+  const activeTermLockTerms =
+    options?.termLockEnabled !== false &&
+    options?.termLockTerms &&
+    options.termLockTerms.length > 0
+      ? options.termLockTerms.filter(
+          (t) => t.enabled && t.source.trim().length > 0 && t.target.trim().length > 0
+        )
+      : [];
 
   let invalidTimingCount = 0;
   let overlapCount = 0;
@@ -194,6 +218,7 @@ export function analyzeDocumentQc(
   let durationTooLongCount = 0;
   let gapTooSmallCount = 0;
   let glossaryDriftCount = 0;
+  let glossaryMismatchCount = 0;
 
   const byCueId: Record<string, CueQcResult> = {};
 
@@ -315,6 +340,27 @@ export function analyzeDocumentQc(
       }
     }
 
+    // Term Lock glossary verification check (runs whenever enabled terms exist and cue has both source & target)
+    let glossaryMismatches: GlossaryMismatchItem[] | undefined;
+    if (activeTermLockTerms.length > 0 && hasTarget) {
+      const sourceForMatch = cue.rawText || cue.plainText;
+      const violations = findGlossaryViolations(
+        sourceForMatch,
+        cue.translatedText ?? "",
+        activeTermLockTerms
+      );
+      if (violations.length > 0) {
+        issues.push("glossary-mismatch");
+        glossaryMismatchCount += 1;
+        glossaryMismatches = violations.map((v) => ({
+          termId: v.id,
+          source: v.source,
+          expected: v.target,
+          message: `Term Lock: expected "${v.target}" for "${v.source}"`,
+        }));
+      }
+    }
+
     byCueId[cue.id] = {
       cueId: cue.id,
       cps,
@@ -322,6 +368,7 @@ export function analyzeDocumentQc(
       lineCount,
       issues,
       ...(glossaryDrifts ? { glossaryDrifts } : {}),
+      ...(glossaryMismatches ? { glossaryMismatches } : {}),
     };
   }
 
@@ -338,6 +385,7 @@ export function analyzeDocumentQc(
     durationTooLongCount,
     gapTooSmallCount,
     glossaryDriftCount,
+    glossaryMismatchCount,
     byCueId,
   };
 }

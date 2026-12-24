@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BookMarked,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   KeyRound,
   Layers,
   Loader2,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -55,6 +57,7 @@ import {
 } from "@/lib/ai/pipeline";
 import type { ProviderConfig } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
+import type { GlossaryProfile } from "@/lib/glossary";
 import {
   listGlossaryRecords,
   saveGlossaryRecord,
@@ -87,6 +90,9 @@ export interface TranslatePanelProps {
   profiles?: StudioProfile[];
   activeProfileId?: string | null;
   onSelectProfile?: (profileId: string) => void;
+  activeTermLockGlossary?: GlossaryProfile | null;
+  termLockEnabled?: boolean;
+  onOpenGlossaryModal?: () => void;
   targetLang: string;
   onTargetLangChange: (lang: string) => void;
   onOpenByokModal: (tab?: "llm" | "mt") => void;
@@ -113,6 +119,9 @@ export function TranslatePanel({
   profiles = [],
   activeProfileId = null,
   onSelectProfile,
+  activeTermLockGlossary = null,
+  termLockEnabled = true,
+  onOpenGlossaryModal,
   targetLang,
   onTargetLangChange,
   onOpenByokModal,
@@ -212,7 +221,9 @@ export function TranslatePanel({
     let cancelled = false;
     void listGlossaryRecords()
       .then((records) => {
-        if (!cancelled) setSavedGlossaries(records);
+        if (!cancelled) {
+          setSavedGlossaries(records.filter((r) => r.kind !== "term-lock"));
+        }
       })
       .catch(() => {
         // Ignore IDB access errors
@@ -419,6 +430,8 @@ export function TranslatePanel({
         mtConfig: effectiveMtConfig,
         aiConfig: providerConfig,
         glossary: hasGlossaryContent ? glossary : undefined,
+        termLockTerms: activeTermLockGlossary?.terms,
+        termLockEnabled,
         tone: toneInstruction.trim() || undefined,
         sampleSize: 15,
         signal: controller.signal,
@@ -474,12 +487,13 @@ export function TranslatePanel({
       id: `glossary-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       name: cleanName,
       updatedAt: Date.now(),
+      kind: "show-bible",
       data: glossary,
     };
     try {
       await saveGlossaryRecord(record);
       const refreshed = await listGlossaryRecords();
-      setSavedGlossaries(refreshed);
+      setSavedGlossaries(refreshed.filter((r) => r.kind !== "term-lock"));
       setGlossaryName(cleanName);
       setGlossaryNotice(`Saved shared glossary "${cleanName}".`);
     } catch {
@@ -612,6 +626,8 @@ export function TranslatePanel({
                 safeCap > 0 ? Math.max(0, safeCap - cumulativeSpend) : 0,
             },
             glossary: hasGlossaryContent ? glossary : undefined,
+            termLockTerms: activeTermLockGlossary?.terms,
+            termLockEnabled,
             tone: toneInstruction.trim() || glossary.tone || undefined,
             batchSize: safeBatchSize,
             jobId,
@@ -691,6 +707,8 @@ export function TranslatePanel({
             runMtDraftFirst,
             stitchIncompleteSentences,
             glossary: hasGlossaryContent ? glossary : undefined,
+            termLockTerms: activeTermLockGlossary?.terms,
+            termLockEnabled,
             tone: toneInstruction.trim() || glossary.tone || undefined,
             qcProfile,
             scope: polishScope,
@@ -892,6 +910,61 @@ export function TranslatePanel({
 
       {/* Scrollable Body */}
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {/* Term Lock Status Chip */}
+        {onOpenGlossaryModal && (() => {
+          const enabledTermsCount =
+            activeTermLockGlossary?.terms.filter((t) => t.enabled).length ?? 0;
+          const isActiveLock = termLockEnabled && enabledTermsCount > 0;
+          return (
+            <div
+              data-term-lock-chip="true"
+              className={cn(
+                "rounded-xl border p-2.5 text-xs",
+                isActiveLock
+                  ? "border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50/90 dark:bg-emerald-500/10"
+                  : "border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/40"
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {isActiveLock ? (
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <BookMarked className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-zinc-400" />
+                  )}
+                  <span className="truncate font-semibold text-slate-900 dark:text-zinc-100">
+                    {activeTermLockGlossary?.name ?? "Default Glossary"}
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold",
+                      isActiveLock
+                        ? "bg-emerald-200/80 dark:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200"
+                        : "bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                    )}
+                  >
+                    {termLockEnabled
+                      ? `${enabledTermsCount} locked`
+                      : "Paused"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenGlossaryModal}
+                  className="shrink-0 rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-[11px] font-medium text-slate-800 dark:text-zinc-200 hover:border-emerald-500 dark:hover:border-emerald-500/50"
+                >
+                  Manage
+                </button>
+              </div>
+              {engineMode === "mt" && (
+                <p className="mt-1.5 text-[10px] leading-snug text-slate-600 dark:text-zinc-400">
+                  Pure MT mode: Term Lock applies to AI/Hybrid prompts and live QC verification (MT API requests remain unchanged).
+                </p>
+              )}
+            </div>
+          );
+        })()}
+
         {/* Missing Key Prompts */}
         {(engineMode === "llm" || engineMode === "hybrid") && !hasValidLlmKey && (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">

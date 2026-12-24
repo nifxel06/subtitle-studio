@@ -8,6 +8,7 @@ export {
   deleteProjects,
   saveGlossaryRecord,
   listGlossaryRecords,
+  getGlossaryRecord,
   deleteGlossaryRecord,
   type ProjectRecord,
   type CheckpointRecord,
@@ -69,3 +70,17 @@ export {
   type ParsedWorkspaceBackup,
   type WorkspaceBackupPayload,
 } from "@/lib/storage/backup";
+
+export {
+  listTermLockGlossaries,
+  ensureDefaultGlossary,
+  createTermLockGlossary,
+  saveTermLockGlossary,
+  renameTermLockGlossary,
+  deleteTermLockGlossary,
+  getActiveGlossaryId,
+  setActiveGlossaryId,
+  getTermLockEnabled,
+  setTermLockEnabled,
+  type HydratedGlossariesState,
+} from "@/lib/storage/glossaries";

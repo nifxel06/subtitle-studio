@@ -37,6 +37,7 @@ export {
   type QcProfileSettings,
   type CueQcIssue,
   type GlossaryDriftItem,
+  type GlossaryMismatchItem,
   type CueQcResult,
   type DocumentQcSummary,
   type AnalyzeQcOptions,

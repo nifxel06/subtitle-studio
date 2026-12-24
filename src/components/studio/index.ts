@@ -65,4 +65,9 @@ export {
   type TutorialModalProps,
 } from "@/components/studio/TutorialModal";
 
+export {
+  GlossaryModal,
+  type GlossaryModalProps,
+} from "@/components/studio/GlossaryModal";
+
 export { StudioWorkspace } from "@/components/studio/StudioWorkspace";

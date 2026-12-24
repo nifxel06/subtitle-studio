@@ -24,7 +24,7 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   output: "standalone",
   env: {
-    NEXT_PUBLIC_APP_VERSION: pkg.version ?? "1.0.7",
+    NEXT_PUBLIC_APP_VERSION: pkg.version ?? "1.0.8",
   },
   cacheComponents: true,
   partialPrefetching: true,

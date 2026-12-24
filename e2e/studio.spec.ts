@@ -1335,4 +1335,98 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("16. Glossary / Term Lock modal persists terms across reload, supports CSV export/import, and flags/clears live QC mismatches", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+    await expect(page.getByLabel("Cue 1 target translation")).toBeVisible();
+
+    // 1. Open Glossary modal from Studio toolbar and add a locked term
+    const glossaryToolbarBtn = page.getByRole("button", {
+      name: /^Glossary \(/,
+    });
+    await expect(glossaryToolbarBtn).toBeVisible();
+    await glossaryToolbarBtn.click();
+
+    const dialog = page.getByRole("dialog", {
+      name: "Glossary & Term Lock",
+    });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Source term").fill("Subtitle Studio");
+    await dialog.getByLabel("Locked target").fill("Studio Sarikata");
+    await dialog.getByLabel("Term note").fill("Official Malay brand");
+    await dialog.getByRole("button", { name: "Add Term" }).click();
+
+    await expect(dialog).toContainText("Studio Sarikata");
+    await expect(dialog).toContainText("1 active / 1 total");
+
+    // 2. Export CSV cleanly and verify downloaded filename
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Export CSV" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("default-glossary.glossary.csv");
+
+    // 3. Import a CSV file via file input (Merge mode) and verify feedback & merged term
+    const csvBuffer = Buffer.from(
+      "source,target,caseSensitive,wholeWord,enabled,note\r\nALICE,Alis,false,true,true,Main character\r\n",
+      "utf8"
+    );
+    await dialog
+      .locator('input[aria-label="Import glossary JSON or CSV file"]')
+      .setInputFiles({
+        name: "cast-terms.csv",
+        mimeType: "text/csv",
+        buffer: csvBuffer,
+      });
+
+    await expect(dialog.locator('[data-glossary-notice="true"]')).toContainText(
+      /Imported 1 term/i
+    );
+    await expect(dialog).toContainText("ALICE");
+    await expect(dialog).toContainText("Alis");
+    await expect(dialog).toContainText("2 active / 2 total");
+
+    // Close modal and verify toolbar badge shows 2 active terms
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Glossary (2)" })
+    ).toBeVisible();
+
+    // 4. Reload page and verify both locked terms persist cleanly via ProfileStorageAdapter/IndexedDB
+    await page.waitForTimeout(300);
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(
+      page.getByRole("button", { name: "Glossary (2)" })
+    ).toBeVisible({ timeout: 10_000 });
+
+    // 5. Type a translation on Cue 1 missing "Studio Sarikata" -> QC immediately flags Term Lock mismatch
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await expect(cue1Target).toBeVisible();
+    await cue1Target.fill("Selamat datang ke aplikasi ini.");
+    await cue1Target.blur();
+
+    const termLockBadge = page
+      .locator('[data-index="0"] [data-qc-badge="glossary-mismatch"]')
+      .first();
+    await expect(termLockBadge).toBeVisible();
+    await expect(termLockBadge).toHaveAttribute(
+      "title",
+      /Term Lock: expected "Studio Sarikata" for "Subtitle Studio"/
+    );
+
+    // 6. Update Cue 1 target to include the locked term -> Term Lock QC warning clears immediately
+    await cue1Target.fill("Selamat datang ke Studio Sarikata.");
+    await cue1Target.blur();
+    await expect(termLockBadge).toHaveCount(0);
+
+    guard.assertClean();
+  });
 });

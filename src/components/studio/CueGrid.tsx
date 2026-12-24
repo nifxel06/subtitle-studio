@@ -124,6 +124,7 @@ const CueRow = memo(function CueRow({
   const hasLongDuration = issues.includes("duration-too-long");
   const hasSmallGap = issues.includes("gap-too-small");
   const hasGlossaryDrift = issues.includes("glossary-drift");
+  const hasGlossaryMismatch = issues.includes("glossary-mismatch");
 
   const startDisplay =
     focusedField === "start" && draftDirty
@@ -397,7 +398,7 @@ const CueRow = memo(function CueRow({
             }}
             className={cn(
               "w-full rounded-md border bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-900 dark:text-emerald-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500 focus:outline-none",
-              hasTagMismatch || hasGlossaryDrift || failedReason
+              hasTagMismatch || hasGlossaryDrift || hasGlossaryMismatch || failedReason
                 ? "border-rose-400 dark:border-rose-500/50"
                 : cue.userEdited
                   ? "border-emerald-500/35"
@@ -515,6 +516,20 @@ const CueRow = memo(function CueRow({
                 className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-700 dark:text-rose-300"
               >
                 Glossary
+              </span>
+            )}
+
+            {hasGlossaryMismatch && (
+              <span
+                data-qc-badge="glossary-mismatch"
+                title={
+                  qc?.glossaryMismatches
+                    ?.map((m) => m.message)
+                    .join(" · ") || "Term Lock mismatch detected"
+                }
+                className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+              >
+                Term Lock
               </span>
             )}
 

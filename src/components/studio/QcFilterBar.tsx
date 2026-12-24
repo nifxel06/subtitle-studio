@@ -22,6 +22,7 @@ export type StudioQcFilter =
   | "invalid-timing"
   | "duration-gap"
   | "glossary-drift"
+  | "glossary-mismatch"
   | "tag-mismatch"
   | "empty-translation"
   | "locked"
@@ -264,6 +265,12 @@ export function QcFilterBar({
       id: "glossary-drift",
       label: "Glossary Drift",
       count: qc.glossaryDriftCount,
+      tone: "rose",
+    },
+    {
+      id: "glossary-mismatch",
+      label: "Term Lock",
+      count: qc.glossaryMismatchCount,
       tone: "rose",
     },
     {

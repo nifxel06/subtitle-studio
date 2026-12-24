@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Glossary } from "@/lib/ai/pipeline/glossary";
+import type { GlossaryTerm } from "@/lib/glossary/types";
 import type { SubtitleDocument } from "@/lib/subtitles/types";
 
 export interface ProjectRecord {
@@ -29,6 +30,12 @@ export interface GlossaryRecord {
   name: string;
   updatedAt: number;
   data: Glossary;
+  /** Distinguishes Term Lock glossaries from legacy Show Bible records in db.glossaries. */
+  kind?: "show-bible" | "term-lock";
+  createdAt?: number;
+  terms?: GlossaryTerm[];
+  revision?: number;
+  deletedAt?: number | null;
 }
 
 export class SubtitleStudioDB extends Dexie {
@@ -120,6 +127,12 @@ export async function saveGlossaryRecord(record: GlossaryRecord): Promise<void> 
 
 export async function listGlossaryRecords(): Promise<GlossaryRecord[]> {
   return getStudioDb().glossaries.orderBy("updatedAt").reverse().toArray();
+}
+
+export async function getGlossaryRecord(
+  id: string
+): Promise<GlossaryRecord | undefined> {
+  return getStudioDb().glossaries.get(id);
 }
 
 export async function deleteGlossaryRecord(id: string): Promise<void> {

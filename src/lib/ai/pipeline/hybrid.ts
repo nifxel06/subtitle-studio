@@ -27,6 +27,11 @@ import {
   type ProviderConfig,
 } from "@/lib/ai/providers";
 import {
+  formatGlossaryPromptBlock,
+  selectBatchGlossaryTerms,
+  type GlossaryTerm as TermLockEntry,
+} from "@/lib/glossary";
+import {
   QC_PROFILES,
   analyzeDocumentQc,
   type CueQcIssue,
@@ -47,6 +52,8 @@ export interface PolishTranslatedDocumentParams {
   runMtDraftFirst?: boolean;
   stitchIncompleteSentences?: boolean;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
   tone?: string;
   qcProfile?: QcProfileId;
   scope: PolishScope;
@@ -100,6 +107,7 @@ const POLISH_FLAGGED_ISSUES = new Set<CueQcIssue>([
   "too-long",
   "too-many-lines",
   "glossary-drift",
+  "glossary-mismatch",
   "tag-mismatch",
   "empty-translation",
 ]);
@@ -153,6 +161,8 @@ function buildPolishMessages(params: {
   sourceLang?: string;
   tone?: string;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
   profileId: QcProfileId;
   prevContext: string[];
   nextContext: string[];
@@ -160,6 +170,19 @@ function buildPolishMessages(params: {
 }): AiMessage[] {
   const profile = QC_PROFILES[params.profileId];
   const glossaryBlock = formatGlossaryBlock(params.glossary);
+  const matchedTermLocks =
+    params.termLockEnabled !== false &&
+    params.termLockTerms &&
+    params.termLockTerms.length > 0
+      ? selectBatchGlossaryTerms(
+          params.items.map((item) => ({
+            rawText: item.rawSource,
+            plainText: item.rawSource,
+          })),
+          params.termLockTerms
+        )
+      : [];
+  const termLockBlock = formatGlossaryPromptBlock(matchedTermLocks);
   const resolvedTarget =
     resolveLanguagePromptName(params.targetLang) || params.targetLang;
   const resolvedSource =
@@ -182,6 +205,9 @@ function buildPolishMessages(params: {
 
   if (glossaryBlock) {
     systemLines.push("", "Show Bible / Glossary:", glossaryBlock);
+  }
+  if (termLockBlock) {
+    systemLines.push("", termLockBlock);
   }
 
   const userPayload: Record<string, unknown> = {
@@ -394,6 +420,8 @@ export async function polishTranslatedDocument(
     profile: profileId,
     checkTarget: true,
     glossary,
+    termLockTerms: params.termLockTerms,
+    termLockEnabled: params.termLockEnabled,
   });
 
   const lockedCueIds: string[] = [];
@@ -621,6 +649,8 @@ export async function polishTranslatedDocument(
         sourceLang,
         tone,
         glossary,
+        termLockTerms: params.termLockTerms,
+        termLockEnabled: params.termLockEnabled,
         profileId,
         prevContext,
         nextContext,
@@ -797,6 +827,8 @@ export interface CompareEnginesParams {
   mtConfig: MtProviderConfig;
   aiConfig: ProviderConfig;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
   tone?: string;
   sampleSize?: number;
   signal?: AbortSignal;
@@ -922,6 +954,8 @@ export async function compareEnginesOnSample(
         config: params.aiConfig,
         sourceLang: params.sourceLang === "auto" ? undefined : params.sourceLang,
         glossary: params.glossary,
+        termLockTerms: params.termLockTerms,
+        termLockEnabled: params.termLockEnabled,
         tone: params.tone,
         batchSize: sampleSize,
         resume: false,

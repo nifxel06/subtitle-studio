@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   Compass,
@@ -38,6 +39,7 @@ import {
   type CueScrollRequest,
 } from "@/components/studio/CueGrid";
 import { ExportModal } from "@/components/studio/ExportModal";
+import { GlossaryModal } from "@/components/studio/GlossaryModal";
 import {
   QcFilterBar,
   type StudioQcFilter,
@@ -51,8 +53,10 @@ import type { MtProviderConfig } from "@/lib/ai/mt";
 import type { ProviderConfig } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
 import { triggerTextDownload } from "@/lib/download";
+import type { GlossaryProfile } from "@/lib/glossary";
 import {
   applyProfile,
+  ensureDefaultGlossary,
   exportWorkspaceBackup,
   getActiveProfileId,
   hasCompletedSetup,
@@ -139,10 +143,16 @@ export function StudioWorkspace() {
   const [byokOpen, setByokOpen] = useState(false);
   const [byokInitialTab, setByokInitialTab] = useState<"llm" | "mt">("llm");
   const [exportOpen, setExportOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [setupGuideOpen, setSetupGuideOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [termLockGlossaries, setTermLockGlossaries] = useState<
+    GlossaryProfile[]
+  >([]);
+  const [activeGlossaryId, setActiveGlossaryIdState] = useState<string>("");
+  const [termLockEnabled, setTermLockEnabledState] = useState<boolean>(true);
   const [focusedCueId, setFocusedCueId] = useState<string | null>(null);
   const [scrollRequest, setScrollRequest] = useState<CueScrollRequest | null>(
     null
@@ -168,7 +178,7 @@ export function StudioWorkspace() {
     void hydrateFromIndexedDb();
   }, [hydrateFromIndexedDb]);
 
-  // Hydrate browser-only storage configs, mobile drawer default, and saved profiles after mount
+  // Hydrate browser-only storage configs, mobile drawer default, saved profiles, and Term Lock glossaries after mount
   // so SSR HTML and initial client render match cleanly with zero hydration warnings.
   useEffect(() => {
     let cancelled = false;
@@ -180,18 +190,23 @@ export function StudioWorkspace() {
         setShowTranslatePanel(false);
       }
     });
-    void Promise.all([listProfiles(), getActiveProfileId()]).then(
-      ([list, activeId]) => {
-        if (cancelled) return;
-        const validActiveId =
-          activeId && list.some((p) => p.id === activeId) ? activeId : null;
-        setProfiles(list);
-        setActiveProfileIdState(validActiveId);
-        if (!hasCompletedSetup() && list.length === 0) {
-          setSetupGuideOpen(true);
-        }
+    void Promise.all([
+      listProfiles(),
+      getActiveProfileId(),
+      ensureDefaultGlossary(),
+    ]).then(([list, activeId, glossaryState]) => {
+      if (cancelled) return;
+      const validActiveId =
+        activeId && list.some((p) => p.id === activeId) ? activeId : null;
+      setProfiles(list);
+      setActiveProfileIdState(validActiveId);
+      setTermLockGlossaries(glossaryState.glossaries);
+      setActiveGlossaryIdState(glossaryState.activeGlossaryId);
+      setTermLockEnabledState(glossaryState.termLockEnabled);
+      if (!hasCompletedSetup() && list.length === 0) {
+        setSetupGuideOpen(true);
       }
-    );
+    });
     return () => {
       cancelled = true;
     };
@@ -218,6 +233,20 @@ export function StudioWorkspace() {
 
   const activeDocKey = activeDoc?.id ?? "";
   const activeGlossary = activeDocKey ? glossariesByDocId[activeDocKey] : undefined;
+  const activeTermLockGlossary = useMemo(
+    () =>
+      termLockGlossaries.find((g) => g.id === activeGlossaryId) ??
+      termLockGlossaries[0] ??
+      null,
+    [termLockGlossaries, activeGlossaryId]
+  );
+  const enabledTermLockCount = useMemo(
+    () =>
+      activeTermLockGlossary
+        ? activeTermLockGlossary.terms.filter((t) => t.enabled).length
+        : 0,
+    [activeTermLockGlossary]
+  );
   const activeSnapshotCount = activeDocKey
     ? (snapshotsByDocId[activeDocKey]?.length ?? 0)
     : 0;
@@ -254,9 +283,18 @@ export function StudioWorkspace() {
             profile: qcProfile,
             checkTarget: hasAnyTranslation,
             glossary: activeGlossary,
+            termLockTerms: activeTermLockGlossary?.terms,
+            termLockEnabled,
           })
         : null,
-    [activeDoc, qcProfile, hasAnyTranslation, activeGlossary]
+    [
+      activeDoc,
+      qcProfile,
+      hasAnyTranslation,
+      activeGlossary,
+      activeTermLockGlossary,
+      termLockEnabled,
+    ]
   );
 
   const activeFailed = useMemo(
@@ -292,6 +330,8 @@ export function StudioWorkspace() {
           );
         case "glossary-drift":
           return Boolean(cueQc?.issues.includes("glossary-drift"));
+        case "glossary-mismatch":
+          return Boolean(cueQc?.issues.includes("glossary-mismatch"));
         case "tag-mismatch":
           return Boolean(cueQc?.issues.includes("tag-mismatch"));
         case "empty-translation":
@@ -377,11 +417,16 @@ export function StudioWorkspace() {
           setSetupGuideOpen(false);
           return;
         }
+        if (glossaryOpen) {
+          setGlossaryOpen(false);
+          return;
+        }
       }
 
       const hasOpenModal =
         byokOpen ||
         exportOpen ||
+        glossaryOpen ||
         snapshotsOpen ||
         shortcutsOpen ||
         setupGuideOpen ||
@@ -486,6 +531,7 @@ export function StudioWorkspace() {
     flashToast,
     byokOpen,
     exportOpen,
+    glossaryOpen,
     shortcutsOpen,
     snapshotsOpen,
     tutorialOpen,
@@ -703,6 +749,15 @@ export function StudioWorkspace() {
 
             <button
               type="button"
+              onClick={() => setGlossaryOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-800 dark:hover:text-emerald-200"
+            >
+              <BookMarked className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Glossary ({enabledTermLockCount})</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setTutorialOpen(true)}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-sky-400 dark:hover:border-sky-500/40 hover:text-sky-800 dark:hover:text-sky-200"
             >
@@ -710,6 +765,19 @@ export function StudioWorkspace() {
               <span>Tutorial</span>
             </button>
           </div>
+
+          <GlossaryModal
+            open={glossaryOpen}
+            glossaries={termLockGlossaries}
+            activeGlossaryId={activeGlossaryId}
+            termLockEnabled={termLockEnabled}
+            onClose={() => setGlossaryOpen(false)}
+            onStateChanged={(next) => {
+              setTermLockGlossaries(next.glossaries);
+              setActiveGlossaryIdState(next.activeGlossaryId);
+              setTermLockEnabledState(next.termLockEnabled);
+            }}
+          />
 
           <ByokSettingsModal
             key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
@@ -972,6 +1040,29 @@ export function StudioWorkspace() {
 
           <button
             type="button"
+            onClick={() => setGlossaryOpen(true)}
+            aria-label={`Glossary (${enabledTermLockCount})`}
+            title={
+              termLockEnabled
+                ? `Glossary & Term Lock (${enabledTermLockCount} active term${enabledTermLockCount === 1 ? "" : "s"})`
+                : "Glossary & Term Lock (paused)"
+            }
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+              termLockEnabled && enabledTermLockCount > 0
+                ? "border-emerald-300/80 dark:border-emerald-500/40 bg-emerald-50/90 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:border-emerald-400 dark:hover:border-emerald-500/60"
+                : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
+            )}
+          >
+            <BookMarked className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Glossary</span>
+            <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
+              {enabledTermLockCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSnapshotsOpen(true)}
             title="Save named snapshots and inspect side-by-side cue diffs"
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
@@ -1172,6 +1263,9 @@ export function StudioWorkspace() {
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}
+          activeTermLockGlossary={activeTermLockGlossary}
+          termLockEnabled={termLockEnabled}
+          onOpenGlossaryModal={() => setGlossaryOpen(true)}
           targetLang={targetLang}
           onTargetLangChange={setTargetLang}
           onOpenByokModal={(tab = "llm") => {
@@ -1186,6 +1280,18 @@ export function StudioWorkspace() {
       <SiteFooter variant="compact" />
 
       {/* Modals */}
+      <GlossaryModal
+        open={glossaryOpen}
+        glossaries={termLockGlossaries}
+        activeGlossaryId={activeGlossaryId}
+        termLockEnabled={termLockEnabled}
+        onClose={() => setGlossaryOpen(false)}
+        onStateChanged={(next) => {
+          setTermLockGlossaries(next.glossaries);
+          setActiveGlossaryIdState(next.activeGlossaryId);
+          setTermLockEnabledState(next.termLockEnabled);
+        }}
+      />
       <ByokSettingsModal
         key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
         open={byokOpen}

@@ -383,6 +383,24 @@ describe("Step 12: Sync-Ready ProfileStorageAdapter, Tombstones, Merge & Key Iso
       async mergeRemoteProfiles() {
         return { merged: [...stored], updatedCount: 0, conflictCount: 0 };
       },
+      async listGlossaries() {
+        return [];
+      },
+      async getGlossary() {
+        return null;
+      },
+      async upsertGlossary(g) {
+        return g;
+      },
+      async deleteGlossary() {},
+      async getActiveGlossaryId() {
+        return null;
+      },
+      async setActiveGlossaryId() {},
+      async getTermLockEnabled() {
+        return true;
+      },
+      async setTermLockEnabled() {},
     };
 
     setProfileStorageAdapter(mockCloudAdapter);

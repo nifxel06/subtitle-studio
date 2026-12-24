@@ -11,6 +11,11 @@ import { calculateTokenCostUsd } from "@/lib/ai/pipeline/estimator";
 import { parseLlmJson, type Glossary } from "@/lib/ai/pipeline/glossary";
 import { maskInlineTags, unmaskInlineTags } from "@/lib/ai/pipeline/tags";
 import {
+  formatGlossaryPromptBlock,
+  selectBatchGlossaryTerms,
+  type GlossaryTerm as TermLockEntry,
+} from "@/lib/glossary";
+import {
   getStudioDb,
   type CheckpointRecord,
 } from "@/lib/storage/db";
@@ -88,6 +93,8 @@ export interface TranslateDocumentParams {
   config: ProviderConfig;
   sourceLang?: string;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
   tone?: string;
   batchSize?: number;
   jobId?: string;
@@ -204,11 +211,26 @@ function buildBatchMessages(params: {
   sourceLang?: string;
   tone?: string;
   glossary?: Glossary;
+  termLockTerms?: TermLockEntry[];
+  termLockEnabled?: boolean;
   prevContext: string[];
   nextContext: string[];
   retryHint?: string;
 }): AiMessage[] {
   const glossaryBlock = formatGlossaryForPrompt(params.glossary);
+  const matchedTermLocks =
+    params.termLockEnabled !== false &&
+    params.termLockTerms &&
+    params.termLockTerms.length > 0
+      ? selectBatchGlossaryTerms(
+          params.items.map((item) => ({
+            rawText: item.rawSource,
+            plainText: item.rawSource,
+          })),
+          params.termLockTerms
+        )
+      : [];
+  const termLockBlock = formatGlossaryPromptBlock(matchedTermLocks);
 
   const resolvedTarget =
     resolveLanguagePromptName(params.targetLang) || params.targetLang;
@@ -230,6 +252,9 @@ function buildBatchMessages(params: {
 
   if (glossaryBlock) {
     systemLines.push("", "Reference glossary:", glossaryBlock);
+  }
+  if (termLockBlock) {
+    systemLines.push("", termLockBlock);
   }
 
   const userPayload: Record<string, unknown> = {
@@ -735,6 +760,8 @@ export async function translateDocument(
         sourceLang,
         tone,
         glossary,
+        termLockTerms: params.termLockTerms,
+        termLockEnabled: params.termLockEnabled,
         prevContext,
         nextContext,
         retryHint: attempt === 1 ? lastFailureReason : undefined,
