@@ -12,7 +12,7 @@ export default function ToolsPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-16 text-sm text-zinc-400">
+        <div className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-16 text-sm text-slate-600 dark:text-zinc-400">
           Loading toolkit...
         </div>
       }

@@ -261,23 +261,23 @@ export function SetupGuideModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="First-Run Setup Guide"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <Wand2 className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                 Welcome to Subtitle Studio — Quick Setup
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-600 dark:text-zinc-400">
                 Step {step} of 3 · Keys stay in your browser and never touch a database
               </p>
             </div>
@@ -286,7 +286,7 @@ export function SetupGuideModal({
           <button
             type="button"
             onClick={handleSkip}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            className="rounded-md p-1.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-zinc-100"
             aria-label="Close setup guide"
           >
             <X className="h-4 w-4" />
@@ -294,7 +294,7 @@ export function SetupGuideModal({
         </div>
 
         {/* Step Progress Strip */}
-        <div className="grid grid-cols-3 border-b border-zinc-800 bg-zinc-900/50 text-[11px]">
+        <div className="grid grid-cols-3 border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 text-[11px]">
           {[
             { num: 1 as const, label: "1. Choose Track" },
             { num: 2 as const, label: "2. Connect & Get Key" },
@@ -305,10 +305,10 @@ export function SetupGuideModal({
               className={cn(
                 "px-4 py-2 text-center font-medium transition-colors",
                 step === item.num
-                  ? "border-b-2 border-emerald-400 bg-emerald-500/5 text-emerald-300"
+                  ? "border-b-2 border-emerald-400 bg-emerald-50/70 dark:bg-emerald-500/5 text-emerald-700 dark:text-emerald-300"
                   : step > item.num
-                    ? "text-zinc-300"
-                    : "text-zinc-500"
+                    ? "text-slate-700 dark:text-zinc-300"
+                    : "text-slate-500 dark:text-zinc-500"
               )}
             >
               {item.label}
@@ -321,10 +321,10 @@ export function SetupGuideModal({
           {step === 1 && (
             <div className="space-y-3">
               <div>
-                <h3 className="text-sm font-semibold text-zinc-100">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   How would you like to use Subtitle Studio?
                 </h3>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
                   Pick a starting setup — you can switch engines or save multiple
                   named profiles anytime.
                 </p>
@@ -337,20 +337,20 @@ export function SetupGuideModal({
                   className={cn(
                     "flex flex-col items-start rounded-xl border p-4 text-left transition-colors",
                     track === "free-mt"
-                      ? "border-sky-500/60 bg-sky-500/10"
-                      : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      ? "border-sky-500 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/10"
+                      : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                      <Cpu className="h-4 w-4 text-sky-400" />
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                       <span>Free · No API Key Needed</span>
                     </span>
-                    <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+                    <span className="rounded-full border border-sky-300/80 dark:border-sky-500/30 bg-sky-100/75 dark:bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
                       Instant
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
                     Start translating immediately with MyMemory Free or Chrome
                     Built-in on-device translation. Zero signup required.
                   </p>
@@ -362,20 +362,20 @@ export function SetupGuideModal({
                   className={cn(
                     "flex flex-col items-start rounded-xl border p-4 text-left transition-colors",
                     track === "ai"
-                      ? "border-emerald-500/60 bg-emerald-500/10"
-                      : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      ? "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10"
+                      : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                      <Sparkles className="h-4 w-4 text-emerald-400" />
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                       <span>Best Quality · AI / LLM (BYOK)</span>
                     </span>
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    <span className="rounded-full border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-100/75 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                       Recommended
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
                     Context-aware dialogue, Show Bible glossaries, and CPS
                     rewrites via Gemini Helium, OpenRouter, OpenAI, Claude,
                     DeepSeek, or local Ollama.
@@ -388,20 +388,20 @@ export function SetupGuideModal({
                   className={cn(
                     "flex flex-col items-start rounded-xl border p-4 text-left transition-colors",
                     track === "official-mt"
-                      ? "border-sky-500/60 bg-sky-500/10"
-                      : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      ? "border-sky-500 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/10"
+                      : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                      <Globe className="h-4 w-4 text-sky-400" />
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <Globe className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                       <span>Fast & Exact · Official MT</span>
                     </span>
-                    <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-300">
+                    <span className="rounded-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-0.5 text-[10px] text-slate-700 dark:text-zinc-300">
                       2M free/mo
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
                     Connect Azure/Bing Translator, Google Cloud Translation,
                     DeepL Free/Pro, or self-hosted LibreTranslate.
                   </p>
@@ -413,20 +413,20 @@ export function SetupGuideModal({
                   className={cn(
                     "flex flex-col items-start rounded-xl border p-4 text-left transition-colors",
                     track === "editor-only"
-                      ? "border-zinc-500 bg-zinc-800/60"
-                      : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      ? "border-slate-400 dark:border-zinc-500 bg-slate-100/80 dark:bg-zinc-800/60"
+                      : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                      <FileText className="h-4 w-4 text-zinc-300" />
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <FileText className="h-4 w-4 text-slate-700 dark:text-zinc-300" />
                       <span>Editor & Converter Only</span>
                     </span>
-                    <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-400">
+                    <span className="rounded-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-0.5 text-[10px] text-slate-600 dark:text-zinc-400">
                       Offline
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
                     Skip translation setup and jump straight into editing,
                     syncing, QC checks, SDH cleaning, and format conversion.
                   </p>
@@ -442,7 +442,7 @@ export function SetupGuideModal({
                   <div className="space-y-2">
                     <label
                       htmlFor="wizard-ai-provider"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       Select AI Provider
                     </label>
@@ -454,7 +454,7 @@ export function SetupGuideModal({
                         setAiConfig(buildFreshAiConfig(next));
                         setTestResult(null);
                       }}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                     >
                       {AI_PROVIDERS.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -465,15 +465,15 @@ export function SetupGuideModal({
                   </div>
 
                   {aiConfig.provider === "openrouter" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5">
-                      <span className="text-xs text-emerald-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/5 px-3.5 py-2.5">
+                      <span className="text-xs text-emerald-800 dark:text-emerald-200">
                         Prefer 1-click sign-in without copying a key?
                       </span>
                       <button
                         type="button"
                         disabled={isStartingPkce}
                         onClick={() => void handleStartOpenRouterPkce()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50"
                       >
                         {isStartingPkce ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -489,7 +489,7 @@ export function SetupGuideModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="wizard-custom-url"
-                        className="text-xs font-medium text-zinc-300"
+                        className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                       >
                         OpenAI-Compatible Base URL
                       </label>
@@ -505,7 +505,7 @@ export function SetupGuideModal({
                             }))
                           }
                           placeholder={PROVIDER_DEFAULTS.custom.defaultBaseUrl}
-                          className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                         />
                         <ExternalGetButton
                           href={activeAiLinks.keyUrl}
@@ -518,7 +518,7 @@ export function SetupGuideModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="wizard-ai-key"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       {aiConfig.provider === "custom"
                         ? "API Key (Optional for local Ollama)"
@@ -543,12 +543,12 @@ export function SetupGuideModal({
                           }
                           autoComplete="off"
                           spellCheck={false}
-                          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                          className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowKey((s) => !s)}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                           aria-label={showKey ? "Hide API key" : "Show API key"}
                         >
                           {showKey ? (
@@ -564,7 +564,7 @@ export function SetupGuideModal({
                         variant="emerald"
                       />
                     </div>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                       {activeAiLinks.hint}
                     </p>
                   </div>
@@ -589,19 +589,19 @@ export function SetupGuideModal({
                           className={cn(
                             "flex flex-col items-start rounded-xl border p-3 text-left transition-colors",
                             selected
-                              ? "border-sky-500/60 bg-sky-500/10"
-                              : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                              ? "border-sky-500 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/10"
+                              : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                           )}
                         >
                           <div className="flex w-full items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-zinc-100">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                               {meta.label}
                             </span>
-                            <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                            <span className="rounded-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                               {meta.badge}
                             </span>
                           </div>
-                          <p className="mt-1 text-[11px] text-zinc-400">
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-zinc-400">
                             {meta.description}
                           </p>
                         </button>
@@ -610,9 +610,9 @@ export function SetupGuideModal({
                   </div>
 
                   {mtConfig.provider === "chrome-builtin" && (
-                    <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+                    <div className="space-y-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-medium text-zinc-200">
+                        <span className="font-medium text-slate-800 dark:text-zinc-200">
                           {chromeAvailable
                             ? "Chrome Built-in Translator is ready on this browser!"
                             : "Not detected on this browser (requires Chrome 138+ Desktop)."}
@@ -624,7 +624,7 @@ export function SetupGuideModal({
                           className="py-1"
                         />
                       </div>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                         {activeMtLinks.hint}
                       </p>
                     </div>
@@ -634,7 +634,7 @@ export function SetupGuideModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="wizard-mymemory-email"
-                        className="text-xs font-medium text-zinc-300"
+                        className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                       >
                         Optional Email (lifts free quota ~5k → ~50k chars/day)
                       </label>
@@ -650,7 +650,7 @@ export function SetupGuideModal({
                             }))
                           }
                           placeholder="you@example.com (optional — leave blank to start right away)"
-                          className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                         />
                         <ExternalGetButton
                           href={activeMtLinks.keyUrl}
@@ -658,7 +658,7 @@ export function SetupGuideModal({
                           variant="sky"
                         />
                       </div>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                         {activeMtLinks.hint}
                       </p>
                     </div>
@@ -668,7 +668,7 @@ export function SetupGuideModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="wizard-lt-url"
-                        className="text-xs font-medium text-zinc-300"
+                        className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                       >
                         LibreTranslate Server Base URL
                       </label>
@@ -684,7 +684,7 @@ export function SetupGuideModal({
                             }))
                           }
                           placeholder="http://localhost:5000"
-                          className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 focus:border-sky-500 focus:outline-none"
                         />
                         <ExternalGetButton
                           href={activeMtLinks.docsUrl ?? activeMtLinks.keyUrl}
@@ -699,7 +699,7 @@ export function SetupGuideModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="wizard-mt-key"
-                        className="text-xs font-medium text-zinc-300"
+                        className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                       >
                         {mtConfig.provider === "microsoft-translator"
                           ? "Azure Subscription Key"
@@ -722,12 +722,12 @@ export function SetupGuideModal({
                             placeholder="Paste API key..."
                             autoComplete="off"
                             spellCheck={false}
-                            className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                            className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => setShowKey((s) => !s)}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                             aria-label={showKey ? "Hide API key" : "Show API key"}
                           >
                             {showKey ? (
@@ -743,7 +743,7 @@ export function SetupGuideModal({
                           variant="sky"
                         />
                       </div>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                         {activeMtLinks.hint}
                       </p>
                     </div>
@@ -753,7 +753,7 @@ export function SetupGuideModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="wizard-azure-region"
-                        className="text-xs font-medium text-zinc-300"
+                        className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                       >
                         Azure Resource Region (Optional for Global)
                       </label>
@@ -769,7 +769,7 @@ export function SetupGuideModal({
                             }))
                           }
                           placeholder="e.g. southeastasia, eastus"
-                          className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                         />
                         {activeMtLinks.regionUrl && (
                           <ExternalGetButton
@@ -784,9 +784,9 @@ export function SetupGuideModal({
               )}
 
               {/* Key Storage Mode */}
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Where should your API key be stored?</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -796,8 +796,8 @@ export function SetupGuideModal({
                     className={cn(
                       "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                       storageMode === "session"
-                        ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
-                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                        ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                        : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700"
                     )}
                   >
                     <div className="font-semibold">Session Only (Default)</div>
@@ -811,8 +811,8 @@ export function SetupGuideModal({
                     className={cn(
                       "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                       storageMode === "local"
-                        ? "border-amber-500/50 bg-amber-500/10 text-amber-200"
-                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                        ? "border-amber-400 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                        : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700"
                     )}
                   >
                     <div className="font-semibold">Remember on This Device</div>
@@ -829,16 +829,16 @@ export function SetupGuideModal({
                   type="button"
                   disabled={isTesting}
                   onClick={() => void handleTestConnection()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-50"
                 >
                   {isTesting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                    <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   )}
                   <span>Test Connection</span>
                 </button>
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-[11px] text-slate-500 dark:text-zinc-500">
                   Optional — you can also continue and paste a key later.
                 </span>
               </div>
@@ -848,14 +848,14 @@ export function SetupGuideModal({
                   className={cn(
                     "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs",
                     testResult.ok
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                      : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                      ? "border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                      : "border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-800 dark:text-rose-200"
                   )}
                 >
                   {testResult.ok ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                   )}
                   <span>{testResult.message}</span>
                 </div>
@@ -866,10 +866,10 @@ export function SetupGuideModal({
           {step === 3 && (
             <div className="space-y-4">
               <div>
-                <h3 className="text-sm font-semibold text-zinc-100">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Set Your Defaults & Name This Profile
                 </h3>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
                   Save this setup as a reusable profile so you can switch between
                   Free MT, Gemini, OpenAI, or DeepL in one click.
                 </p>
@@ -910,7 +910,7 @@ export function SetupGuideModal({
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-zinc-300">
+                <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                   QC Style Profile
                 </span>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -924,8 +924,8 @@ export function SetupGuideModal({
                         className={cn(
                           "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                           qcProfile === pid
-                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
-                            : "border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700"
+                            ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                            : "border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700"
                         )}
                       >
                         <div className="font-semibold">{spec.label}</div>
@@ -939,7 +939,7 @@ export function SetupGuideModal({
               </div>
 
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-zinc-300">
+                <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                   Profile Name
                 </span>
                 <input
@@ -947,15 +947,15 @@ export function SetupGuideModal({
                   value={displayedProfileName}
                   onChange={(e) => setCustomName(e.target.value)}
                   placeholder={suggestedName}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                 />
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-[11px] text-slate-500 dark:text-zinc-500">
                   Saved with a sync-ready UUID locally; API keys are stored
                   separately and never included in backups.
                 </span>
               </label>
 
-              <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/40 px-3.5 py-2.5 text-xs text-zinc-400">
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 px-3.5 py-2.5 text-xs text-slate-600 dark:text-zinc-400">
                 <span>New to Subtitle Studio? Take a quick visual tour.</span>
                 <button
                   type="button"
@@ -964,7 +964,7 @@ export function SetupGuideModal({
                     onClose();
                     onOpenTutorial();
                   }}
-                  className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:text-emerald-200"
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-200"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
                   <span>View 1-min Tutorial</span>
@@ -975,13 +975,13 @@ export function SetupGuideModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900/50 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-5 py-3.5">
           <div className="flex items-center gap-2">
             {step > 1 ? (
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200/80 dark:hover:bg-zinc-800"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Back</span>
@@ -990,7 +990,7 @@ export function SetupGuideModal({
               <button
                 type="button"
                 onClick={handleSkip}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
               >
                 Skip for now
               </button>
@@ -1002,7 +1002,7 @@ export function SetupGuideModal({
               <button
                 type="button"
                 onClick={handleSkip}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
               >
                 Skip for now
               </button>
@@ -1012,7 +1012,7 @@ export function SetupGuideModal({
               <button
                 type="button"
                 onClick={handleContinueFromStep1}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <span>
                   {track === "editor-only" ? "Start Editing" : "Continue"}
@@ -1025,7 +1025,7 @@ export function SetupGuideModal({
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <span>Next: Defaults & Profile</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -1037,7 +1037,7 @@ export function SetupGuideModal({
                 type="button"
                 disabled={isSaving}
                 onClick={() => void handleSaveAndStart()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50"
               >
                 {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Save Profile & Start</span>

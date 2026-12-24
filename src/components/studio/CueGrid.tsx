@@ -194,14 +194,14 @@ const CueRow = memo(function CueRow({
     <div
       data-cue-id={cue.id}
       className={cn(
-        "border-b border-zinc-800/80 px-3 py-2.5 transition-colors",
+        "border-b border-slate-200/80 dark:border-zinc-800/80 px-3 py-2.5 transition-colors",
         selected
-          ? "bg-emerald-500/5"
+          ? "bg-emerald-50/70 dark:bg-emerald-500/5"
           : failedReason
-            ? "bg-rose-500/5"
+            ? "bg-rose-50/70 dark:bg-rose-500/5"
             : focused
-              ? "bg-zinc-900/70 ring-1 ring-inset ring-emerald-500/35"
-              : "bg-zinc-950 hover:bg-zinc-900/40"
+              ? "bg-slate-100/85 dark:bg-zinc-900/70 ring-1 ring-inset ring-emerald-500/35"
+              : "bg-white dark:bg-zinc-950 hover:bg-slate-50/90 dark:hover:bg-zinc-900/40"
       )}
     >
       <div className="grid items-start gap-2.5 lg:grid-cols-[56px_144px_1fr_1fr_144px]">
@@ -212,9 +212,9 @@ const CueRow = memo(function CueRow({
             checked={selected}
             onChange={() => onToggleSelect(cue.id)}
             aria-label={`Select cue ${cue.index}`}
-            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-500"
+            className="h-3.5 w-3.5 rounded border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 accent-emerald-500"
           />
-          <span className="font-mono text-xs font-semibold text-zinc-400">
+          <span className="font-mono text-xs font-semibold text-slate-600 dark:text-zinc-400">
             {cue.index}
           </span>
         </div>
@@ -240,8 +240,8 @@ const CueRow = memo(function CueRow({
               }
             }}
             className={cn(
-              "w-full rounded border bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-zinc-200 focus:border-emerald-500 focus:outline-none",
-              hasInvalidTiming ? "border-rose-500/60" : "border-zinc-800"
+              "w-full rounded border bg-white/95 dark:bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none",
+              hasInvalidTiming ? "border-rose-500/60" : "border-slate-200 dark:border-zinc-800"
             )}
           />
           <input
@@ -263,16 +263,16 @@ const CueRow = memo(function CueRow({
               }
             }}
             className={cn(
-              "w-full rounded border bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-zinc-200 focus:border-emerald-500 focus:outline-none",
+              "w-full rounded border bg-white/95 dark:bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none",
               hasInvalidTiming || hasOverlap
                 ? "border-rose-500/60"
-                : "border-zinc-800"
+                : "border-slate-200 dark:border-zinc-800"
             )}
           />
-          <div className="flex items-center justify-between px-0.5 font-mono text-[10px] text-zinc-500">
+          <div className="flex items-center justify-between px-0.5 font-mono text-[10px] text-slate-500 dark:text-zinc-500">
             <span>{durationSec.toFixed(2)}s</span>
             {cue.styleRef && (
-              <span className="max-w-[76px] truncate text-zinc-500">
+              <span className="max-w-[76px] truncate text-slate-500 dark:text-zinc-500">
                 {cue.styleRef}
               </span>
             )}
@@ -311,7 +311,7 @@ const CueRow = memo(function CueRow({
                 onToggleLock(cue.id);
               }
             }}
-            className="w-full resize-y rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500/70 focus:outline-none"
+            className="w-full resize-y rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500/70 focus:outline-none"
           />
         </div>
 
@@ -350,24 +350,24 @@ const CueRow = memo(function CueRow({
               }
             }}
             className={cn(
-              "w-full resize-y rounded-md border bg-zinc-900/70 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-100 placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500 focus:outline-none",
+              "w-full resize-y rounded-md border bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-900 dark:text-emerald-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500 focus:outline-none",
               hasTagMismatch || hasGlossaryDrift || failedReason
-                ? "border-rose-500/50"
+                ? "border-rose-400 dark:border-rose-500/50"
                 : cue.userEdited
                   ? "border-emerald-500/35"
-                  : "border-zinc-800"
+                  : "border-slate-200 dark:border-zinc-800"
             )}
           />
 
           {/* 3-Tone Rephrase Popover */}
           {rephraseOptions && (
-            <div className="mt-1 rounded-lg border border-zinc-700 bg-zinc-900 p-2.5 shadow-xl">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-zinc-300">
+            <div className="mt-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 p-2.5 shadow-xl">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
                 <span>Pick a Rephrase</span>
                 <button
                   type="button"
                   onClick={() => setRephraseOptions(null)}
-                  className="text-zinc-500 hover:text-zinc-200"
+                  className="text-slate-500 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-zinc-200"
                   aria-label="Close rephrase options"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -388,12 +388,12 @@ const CueRow = memo(function CueRow({
                       onCommitTarget(cue.id, opt.val);
                       setRephraseOptions(null);
                     }}
-                    className="flex w-full items-start gap-2 rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-left text-xs hover:border-emerald-500/50 hover:bg-zinc-800/60"
+                    className="flex w-full items-start gap-2 rounded border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1.5 text-left text-xs hover:border-emerald-500 dark:hover:border-emerald-500/50 hover:bg-slate-100 dark:hover:bg-zinc-800/60"
                   >
-                    <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-emerald-300">
+                    <span className="shrink-0 rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-emerald-700 dark:text-emerald-300">
                       {opt.label}
                     </span>
-                    <span dir="auto" className="whitespace-pre-wrap text-zinc-200 [unicode-bidi:isolate]">
+                    <span dir="auto" className="whitespace-pre-wrap text-slate-800 dark:text-zinc-200 [unicode-bidi:isolate]">
                       {opt.val}
                     </span>
                   </button>
@@ -403,10 +403,10 @@ const CueRow = memo(function CueRow({
           )}
 
           {microError && (
-            <p className="text-[11px] text-rose-400">{microError}</p>
+            <p className="text-[11px] text-rose-600 dark:text-rose-400">{microError}</p>
           )}
           {failedReason && (
-            <p className="text-[11px] text-rose-300">AI failed: {failedReason}</p>
+            <p className="text-[11px] text-rose-700 dark:text-rose-300">AI failed: {failedReason}</p>
           )}
         </div>
 
@@ -419,10 +419,10 @@ const CueRow = memo(function CueRow({
               className={cn(
                 "rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold",
                 hasHighCps
-                  ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                  ? "border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300"
                   : cps > 17
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    ? "border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    : "border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
               )}
             >
               {cps.toFixed(1)} cps
@@ -431,7 +431,7 @@ const CueRow = memo(function CueRow({
             {hasTooLong && qc && (
               <span
                 title="Exceeds max chars per line"
-                className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
+                className="rounded border border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
               >
                 {qc.maxLineLength}ch
               </span>
@@ -444,7 +444,7 @@ const CueRow = memo(function CueRow({
                     ? "Duration shorter than profile minimum"
                     : "Duration longer than profile maximum"
                 }
-                className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
+                className="rounded border border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
               >
                 {hasShortDuration ? "Short" : "Long"}
               </span>
@@ -453,7 +453,7 @@ const CueRow = memo(function CueRow({
             {hasSmallGap && (
               <span
                 title="Gap to next cue smaller than profile minimum"
-                className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
+                className="rounded border border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
               >
                 Gap
               </span>
@@ -466,7 +466,7 @@ const CueRow = memo(function CueRow({
                     ?.map((d) => `${d.source} → ${d.expected}`)
                     .join(", ") || "Glossary term drift detected"
                 }
-                className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-300"
+                className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-700 dark:text-rose-300"
               >
                 Glossary
               </span>
@@ -479,7 +479,7 @@ const CueRow = memo(function CueRow({
                     ? "Invalid timing (end <= start)"
                     : "Overlaps next cue"
                 }
-                className="inline-flex items-center rounded border border-rose-500/40 bg-rose-500/15 p-0.5 text-rose-300"
+                className="inline-flex items-center rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 p-0.5 text-rose-700 dark:text-rose-300"
               >
                 <AlertTriangle className="h-3 w-3" />
               </span>
@@ -488,7 +488,7 @@ const CueRow = memo(function CueRow({
             {hasTagMismatch && (
               <span
                 title="Inline HTML/ASS tag mismatch between source and target"
-                className="inline-flex items-center rounded border border-rose-500/40 bg-rose-500/15 p-0.5 text-rose-300"
+                className="inline-flex items-center rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 p-0.5 text-rose-700 dark:text-rose-300"
               >
                 <Code2 className="h-3 w-3" />
               </span>
@@ -506,8 +506,8 @@ const CueRow = memo(function CueRow({
               className={cn(
                 "ml-auto rounded border p-1 transition-colors",
                 cue.userEdited
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-zinc-200"
+                  ? "border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-slate-500 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-zinc-200"
               )}
             >
               {cue.userEdited ? (
@@ -524,7 +524,7 @@ const CueRow = memo(function CueRow({
               type="button"
               onClick={() => onAddBelow(cue.id)}
               title="Add cue below"
-              className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
             >
               <Plus className="h-3 w-3" />
             </button>
@@ -532,7 +532,7 @@ const CueRow = memo(function CueRow({
               type="button"
               onClick={() => onSplitCue(cue.id)}
               title="Split cue in half"
-              className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
             >
               <Scissors className="h-3 w-3" />
             </button>
@@ -541,7 +541,7 @@ const CueRow = memo(function CueRow({
               disabled={isLast}
               onClick={() => onMergeNext(cue.id)}
               title="Merge with next cue"
-              className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-30"
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 disabled:opacity-30"
             >
               <GitMerge className="h-3 w-3" />
             </button>
@@ -549,7 +549,7 @@ const CueRow = memo(function CueRow({
               type="button"
               onClick={() => onDeleteCue(cue.id)}
               title="Delete cue"
-              className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400"
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-rose-400 dark:hover:border-rose-500/40 hover:text-rose-600 dark:hover:text-rose-400"
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -561,7 +561,7 @@ const CueRow = memo(function CueRow({
                   disabled={isRephrasing}
                   onClick={() => void handleRephrase()}
                   title="AI 3-Tone Rephrase (Literal / Natural / Short)"
-                  className="rounded border border-zinc-700 bg-zinc-800 p-1 text-emerald-300 hover:border-emerald-500/50 hover:bg-zinc-700 disabled:opacity-40"
+                  className="rounded border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 p-1 text-emerald-700 dark:text-emerald-300 hover:border-emerald-500 dark:hover:border-emerald-500/50 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40"
                 >
                   {isRephrasing ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -577,8 +577,8 @@ const CueRow = memo(function CueRow({
                   className={cn(
                     "inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-medium disabled:opacity-40",
                     hasHighCps || hasTooLong
-                      ? "border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
-                      : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                      ? "border-amber-400 dark:border-amber-500/50 bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200 hover:bg-amber-500/30"
+                      : "border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-900 dark:hover:text-zinc-200"
                   )}
                 >
                   {isShortening ? (
@@ -951,39 +951,39 @@ export function CueGrid({
   const lastDocCueId = doc.cues[doc.cues.length - 1]?.id;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-zinc-950">
+    <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-950">
       {/* Multi-row Selection Bar */}
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs">
-          <span className="font-mono font-semibold text-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-1.5 text-xs">
+          <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-200">
             {selectedIds.size} cue{selectedIds.size === 1 ? "" : "s"} selected
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => handleBulkLock(true)}
-              className="rounded border border-emerald-500/40 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-zinc-900"
+              className="rounded border border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-zinc-900"
             >
               Lock Selected
             </button>
             <button
               type="button"
               onClick={() => handleBulkLock(false)}
-              className="rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-900"
+              className="rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900"
             >
               Unlock Selected
             </button>
             <button
               type="button"
               onClick={handleBulkDelete}
-              className="rounded border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/25"
+              className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/25"
             >
               Delete Selected
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="text-[11px] text-zinc-400 hover:text-zinc-200"
+              className="text-[11px] text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
             >
               Clear
             </button>
@@ -992,7 +992,7 @@ export function CueGrid({
       )}
 
       {/* Sticky Column Header */}
-      <div className="hidden border-b border-zinc-800 bg-zinc-900/70 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 lg:grid lg:grid-cols-[56px_144px_1fr_1fr_144px] lg:gap-2.5">
+      <div className="hidden border-b border-slate-200 dark:border-zinc-800 bg-slate-100/85 dark:bg-zinc-900/70 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500 lg:grid lg:grid-cols-[56px_144px_1fr_1fr_144px] lg:gap-2.5">
         <div className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -1011,7 +1011,7 @@ export function CueGrid({
 
       {/* Virtualized Scroll Viewport */}
       {visibleCues.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-sm text-zinc-500">
+        <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-sm text-slate-500 dark:text-zinc-500">
           No cues match the active filter.
         </div>
       ) : (

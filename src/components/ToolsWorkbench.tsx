@@ -315,10 +315,10 @@ export function ToolsWorkbench() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Subtitle Utility & Repair Toolkit
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Pure, immutable AST transformations with live before/after previews and instant
             download.
           </p>
@@ -330,7 +330,7 @@ export function ToolsWorkbench() {
               aria-label="Select active subtitle document"
               value={activeDoc?.id ?? ""}
               onChange={(e) => setActiveDoc(e.target.value)}
-              className="max-w-xs rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              className="max-w-xs rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
             >
               {documents.map((doc) => (
                 <option key={doc.id} value={doc.id}>
@@ -341,7 +341,7 @@ export function ToolsWorkbench() {
           )}
           <Link
             href="/studio"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-200/80 dark:hover:bg-emerald-500/25"
           >
             <span>Open in Studio</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -351,8 +351,8 @@ export function ToolsWorkbench() {
 
       {/* Status toast */}
       {notice && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{notice}</span>
         </div>
       )}
@@ -361,7 +361,7 @@ export function ToolsWorkbench() {
       <div
         role="tablist"
         aria-label="Subtitle tools"
-        className="flex flex-wrap gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-1.5"
+        className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-1.5"
       >
         {(
           [
@@ -380,8 +380,8 @@ export function ToolsWorkbench() {
             className={cn(
               "inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors sm:flex-none sm:px-4",
               activeTab === id
-                ? "bg-zinc-800 text-zinc-50 shadow-sm"
-                : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
+                ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-50 shadow-sm"
+                : "text-slate-600 dark:text-zinc-400 hover:bg-slate-200/70 dark:hover:bg-zinc-800/40 hover:text-slate-900 dark:hover:text-zinc-200"
             )}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -402,11 +402,11 @@ export function ToolsWorkbench() {
       {activeTab === "sync" && activeDoc && (
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Global Time Shift */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Global Time Shift (± ms)
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Shift all timestamps forward or backward (clamps cleanly at 00:00:00,000).
             </p>
 
@@ -415,14 +415,14 @@ export function ToolsWorkbench() {
                 type="number"
                 value={shiftMs}
                 onChange={(e) => setShiftMs(Number(e.target.value) || 0)}
-                className="w-32 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-32 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               />
               {[-1000, -500, -100, 100, 500, 1000].map((delta) => (
                 <button
                   key={delta}
                   type="button"
                   onClick={() => setShiftMs((prev) => prev + delta)}
-                  className="rounded-md border border-zinc-700 bg-zinc-800/80 px-2 py-1 font-mono text-xs text-zinc-300 hover:bg-zinc-700"
+                  className="rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800/80 px-2 py-1 font-mono text-xs text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700"
                 >
                   {delta > 0 ? `+${delta}` : delta}
                 </button>
@@ -430,22 +430,22 @@ export function ToolsWorkbench() {
             </div>
 
             {shiftPreviewDoc && activeDoc.cues.length > 0 && (
-              <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs">
-                <div className="mb-1.5 text-[11px] uppercase tracking-wider text-zinc-500">
+              <div className="mt-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 font-mono text-xs">
+                <div className="mb-1.5 text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                   Preview (first 3 cues)
                 </div>
                 {activeDoc.cues.slice(0, 3).map((cue, i) => (
                   <div
                     key={cue.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-1 text-zinc-400"
+                    className="flex flex-wrap items-center justify-between gap-2 py-1 text-slate-600 dark:text-zinc-400"
                   >
                     <span>
                       #{cue.index} {formatSrtTimestamp(cue.startMs)} →{" "}
-                      <span className="text-emerald-300">
+                      <span className="text-emerald-700 dark:text-emerald-300">
                         {formatSrtTimestamp(shiftPreviewDoc.cues[i].startMs)}
                       </span>
                     </span>
-                    <span className="truncate text-zinc-500">
+                    <span className="truncate text-slate-500 dark:text-zinc-500">
                       {cue.plainText.split("\n")[0]}
                     </span>
                   </div>
@@ -460,7 +460,7 @@ export function ToolsWorkbench() {
                   shiftPreviewDoc &&
                   applyToActive(shiftPreviewDoc, `Shift (${shiftMs}ms)`, true)
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Apply & Download</span>
@@ -471,7 +471,7 @@ export function ToolsWorkbench() {
                   shiftPreviewDoc &&
                   applyToActive(shiftPreviewDoc, `Shift (${shiftMs}ms)`, false)
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
               >
                 Apply to Workspace
               </button>
@@ -479,22 +479,22 @@ export function ToolsWorkbench() {
           </section>
 
           {/* FPS Conversion */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Frame-Rate (FPS) Conversion
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Fix PAL/NTSC speed mismatch by scaling timestamps by{" "}
-              <code className="font-mono text-zinc-300">fromFps / toFps</code>.
+              <code className="font-mono text-slate-700 dark:text-zinc-300">fromFps / toFps</code>.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">From FPS</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">From FPS</span>
                 <select
                   value={String(fromFps)}
                   onChange={(e) => setFromFps(Number(e.target.value))}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                 >
                   {FPS_OPTIONS.map((v) => (
                     <option key={v} value={v}>
@@ -505,11 +505,11 @@ export function ToolsWorkbench() {
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">To FPS</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">To FPS</span>
                 <select
                   value={String(toFps)}
                   onChange={(e) => setToFps(Number(e.target.value))}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                 >
                   {FPS_OPTIONS.map((v) => (
                     <option key={v} value={v}>
@@ -521,8 +521,8 @@ export function ToolsWorkbench() {
             </div>
 
             {fpsPreviewDoc && activeDoc.cues.length > 0 && (
-              <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-zinc-400">
-                <div className="mb-1 text-[11px] uppercase tracking-wider text-zinc-500">
+              <div className="mt-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 font-mono text-xs text-slate-600 dark:text-zinc-400">
+                <div className="mb-1 text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                   Last Cue Timing Preview
                 </div>
                 <div>
@@ -530,7 +530,7 @@ export function ToolsWorkbench() {
                     activeDoc.cues[activeDoc.cues.length - 1].startMs
                   )}{" "}
                   →{" "}
-                  <span className="text-emerald-300">
+                  <span className="text-emerald-700 dark:text-emerald-300">
                     {formatSrtTimestamp(
                       fpsPreviewDoc.cues[fpsPreviewDoc.cues.length - 1].startMs
                     )}
@@ -550,7 +550,7 @@ export function ToolsWorkbench() {
                     true
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Apply & Download</span>
@@ -565,7 +565,7 @@ export function ToolsWorkbench() {
                     false
                   )
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
               >
                 Apply to Workspace
               </button>
@@ -573,52 +573,52 @@ export function ToolsWorkbench() {
           </section>
 
           {/* Two-Point Drift Sync */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Two-Point Drift Sync
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Provide two anchor points (early & late cue) to linearly correct both
               offset and drift.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Anchor 1 Current</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Anchor 1 Current</span>
                 <input
                   value={p1Current}
                   onChange={(e) => setP1Current(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Anchor 1 Target</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Anchor 1 Target</span>
                 <input
                   value={p1Target}
                   onChange={(e) => setP1Target(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Anchor 2 Current</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Anchor 2 Current</span>
                 <input
                   value={p2Current}
                   onChange={(e) => setP2Current(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Anchor 2 Target</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Anchor 2 Target</span>
                 <input
                   value={p2Target}
                   onChange={(e) => setP2Target(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 />
               </label>
             </div>
 
             {twoPointResult.error && (
-              <p className="mt-3 text-xs text-rose-400">{twoPointResult.error}</p>
+              <p className="mt-3 text-xs text-rose-600 dark:text-rose-400">{twoPointResult.error}</p>
             )}
 
             <div className="mt-4 flex flex-wrap gap-2">
@@ -629,7 +629,7 @@ export function ToolsWorkbench() {
                   twoPointResult.doc &&
                   applyToActive(twoPointResult.doc, "Two-Point Sync", true)
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Apply & Download</span>
@@ -641,7 +641,7 @@ export function ToolsWorkbench() {
                   twoPointResult.doc &&
                   applyToActive(twoPointResult.doc, "Two-Point Sync", false)
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40"
               >
                 Apply to Workspace
               </button>
@@ -649,24 +649,24 @@ export function ToolsWorkbench() {
           </section>
 
           {/* Merge & Split */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <Scissors className="h-4 w-4 text-zinc-400" />
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+              <Scissors className="h-4 w-4 text-slate-600 dark:text-zinc-400" />
               <span>Split or Merge Files</span>
             </h2>
 
             {/* Split */}
-            <div className="mt-3 border-b border-zinc-800 pb-4">
-              <div className="text-xs font-medium text-zinc-300">
+            <div className="mt-3 border-b border-slate-200 dark:border-zinc-800 pb-4">
+              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 Split Active File at Timestamp
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <input
                   value={splitTimeStr}
                   onChange={(e) => setSplitTimeStr(e.target.value)}
-                  className="w-36 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                  className="w-36 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 />
-                <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 dark:text-zinc-300">
                   <input
                     type="checkbox"
                     checked={resetPart2ToZero}
@@ -678,7 +678,7 @@ export function ToolsWorkbench() {
                 <button
                   type="button"
                   onClick={() => void handleSplitAndDownload()}
-                  className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 hover:bg-slate-200 dark:hover:bg-zinc-700"
                 >
                   Split & Download (.zip)
                 </button>
@@ -687,7 +687,7 @@ export function ToolsWorkbench() {
 
             {/* Merge */}
             <div className="mt-4">
-              <div className="text-xs font-medium text-zinc-300">
+              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 Append Part 2 File
               </div>
               <div className="mt-2 flex flex-col gap-3">
@@ -703,7 +703,7 @@ export function ToolsWorkbench() {
                   subtitle="Appends Part 2 shifted by the offset below"
                 />
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 text-xs text-zinc-400">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400">
                     <span>Part 2 Offset (ms):</span>
                     <input
                       type="number"
@@ -711,14 +711,14 @@ export function ToolsWorkbench() {
                       onChange={(e) =>
                         setMergeOffsetMs(Number(e.target.value) || 0)
                       }
-                      className="w-32 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                      className="w-32 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-slate-900 dark:text-zinc-100"
                     />
                   </label>
                   <button
                     type="button"
                     disabled={!mergePart2Doc}
                     onClick={handleMergeAndDownload}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>Merge & Download</span>
@@ -734,28 +734,28 @@ export function ToolsWorkbench() {
       {activeTab === "repair" && activeDoc && repairPreview && balancePreview && (
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Auto-Repair */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               1-Click Auto-Repair
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Sort out-of-order cues, drop empty/duplicate entries, fix reversed timings,
               and clamp overlaps.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Min Overlap Gap (ms)</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Min Overlap Gap (ms)</span>
                 <input
                   type="number"
                   min={0}
                   value={minGapMs}
                   onChange={(e) => setMinGapMs(Math.max(0, Number(e.target.value) || 0))}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs text-zinc-400">Min Reversed Duration (ms)</span>
+                <span className="text-xs text-slate-600 dark:text-zinc-400">Min Reversed Duration (ms)</span>
                 <input
                   type="number"
                   min={100}
@@ -763,13 +763,13 @@ export function ToolsWorkbench() {
                   onChange={(e) =>
                     setMinDurationMs(Math.max(100, Number(e.target.value) || 1000))
                   }
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                 />
               </label>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-4">
-              <label className="inline-flex items-center gap-2 text-xs text-zinc-200">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-800 dark:text-zinc-200">
                 <input
                   type="checkbox"
                   checked={removeEmpty}
@@ -778,7 +778,7 @@ export function ToolsWorkbench() {
                 />
                 <span>Remove empty cues</span>
               </label>
-              <label className="inline-flex items-center gap-2 text-xs text-zinc-200">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-800 dark:text-zinc-200">
                 <input
                   type="checkbox"
                   checked={dedupeExact}
@@ -804,10 +804,10 @@ export function ToolsWorkbench() {
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2"
+                  className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2"
                 >
-                  <div className="text-[11px] text-zinc-500">{stat.label}</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-100">
+                  <div className="text-[11px] text-slate-500 dark:text-zinc-500">{stat.label}</div>
+                  <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 dark:text-zinc-100">
                     {stat.value}
                   </div>
                 </div>
@@ -820,7 +820,7 @@ export function ToolsWorkbench() {
                 onClick={() =>
                   applyToActive(repairPreview.doc, "Auto-Repair", true)
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Apply & Download</span>
@@ -830,7 +830,7 @@ export function ToolsWorkbench() {
                 onClick={() =>
                   applyToActive(repairPreview.doc, "Auto-Repair", false)
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
               >
                 Apply to Workspace
               </button>
@@ -838,16 +838,16 @@ export function ToolsWorkbench() {
           </section>
 
           {/* Line Balancing */}
-          <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
+          <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Smart Line Balancing
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Wrap long single-line cues into balanced 2-line breaks at word boundaries.
             </p>
 
             <div className="mt-4 flex items-center gap-4">
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300">
                 <span>Max chars per line:</span>
                 <input
                   type="number"
@@ -859,32 +859,32 @@ export function ToolsWorkbench() {
                       Math.min(80, Math.max(20, Number(e.target.value) || 42))
                     )
                   }
-                  className="w-20 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-sm text-zinc-100"
+                  className="w-20 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                 />
               </label>
-              <span className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-emerald-300">
+              <span className="rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-emerald-700 dark:text-emerald-300">
                 {balancePreview.changed.length} cue(s) wrapped
               </span>
             </div>
 
-            <div className="mt-4 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
-              <div className="text-[11px] uppercase tracking-wider text-zinc-500">
+            <div className="mt-4 space-y-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3">
+              <div className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                 Preview (first 3 wrapped cues)
               </div>
               {balancePreview.changed.length === 0 ? (
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-slate-500 dark:text-zinc-500">
                   All cues already fit within {maxCharsPerLine} characters per line.
                 </p>
               ) : (
                 balancePreview.changed.slice(0, 3).map(({ before, after }) => (
                   <div
                     key={before.id}
-                    className="grid gap-2 border-t border-zinc-800/80 pt-2 text-xs first:border-t-0 first:pt-0 sm:grid-cols-2"
+                    className="grid gap-2 border-t border-slate-200/80 dark:border-zinc-800/80 pt-2 text-xs first:border-t-0 first:pt-0 sm:grid-cols-2"
                   >
-                    <pre className="whitespace-pre-wrap font-mono text-zinc-500">
+                    <pre className="whitespace-pre-wrap font-mono text-slate-500 dark:text-zinc-500">
                       {before.rawText}
                     </pre>
-                    <pre className="whitespace-pre-wrap font-mono text-emerald-300">
+                    <pre className="whitespace-pre-wrap font-mono text-emerald-700 dark:text-emerald-300">
                       {after.rawText}
                     </pre>
                   </div>
@@ -898,7 +898,7 @@ export function ToolsWorkbench() {
                 onClick={() =>
                   applyToActive(balancePreview.doc, "Line Balancing", true)
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Apply & Download</span>
@@ -908,7 +908,7 @@ export function ToolsWorkbench() {
                 onClick={() =>
                   applyToActive(balancePreview.doc, "Line Balancing", false)
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
               >
                 Apply to Workspace
               </button>
@@ -919,22 +919,22 @@ export function ToolsWorkbench() {
 
       {/* TAB 3: SDH & TAG CLEANER */}
       {activeTab === "clean" && activeDoc && sdhPreview && (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <section className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                 SDH & Formatting Tag Cleaner
               </h2>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
                 Remove hearing-impaired sound cues, speaker prefixes, and formatting tags
                 with live side-by-side preview.
               </p>
             </div>
             <div className="flex items-center gap-2 font-mono text-xs">
-              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+              <span className="rounded-md border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
                 {sdhPreview.affectedCues} affected
               </span>
-              <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300">
+              <span className="rounded-md border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-amber-800 dark:text-amber-300">
                 {sdhPreview.removedCues} removed
               </span>
             </div>
@@ -975,7 +975,7 @@ export function ToolsWorkbench() {
             ].map((opt) => (
               <label
                 key={opt.label}
-                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2.5 text-xs text-zinc-200 hover:border-zinc-700"
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-950/70 px-3 py-2.5 text-xs text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700"
               >
                 <input
                   type="checkbox"
@@ -989,39 +989,39 @@ export function ToolsWorkbench() {
           </div>
 
           {/* Side-by-side preview of first 5 modified cues */}
-          <div className="mt-5 rounded-lg border border-zinc-800 bg-zinc-950 p-4">
-            <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="mt-5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4">
+            <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
               Live Before / After Preview (first 5 modified cues)
             </div>
             {sdhPreview.previewPairs.length === 0 ? (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-500">
                 No cues match the currently selected cleaning rules.
               </p>
             ) : (
-              <div className="divide-y divide-zinc-800/80">
+              <div className="divide-y divide-slate-200/80 dark:divide-zinc-800/80">
                 {sdhPreview.previewPairs.map(({ before, after }) => (
                   <div
                     key={before.id}
                     className="grid gap-3 py-2.5 text-xs first:pt-0 last:pb-0 sm:grid-cols-2"
                   >
                     <div>
-                      <span className="font-mono text-[11px] text-zinc-500">
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-500">
                         #{before.index} Before
                       </span>
-                      <pre className="mt-1 whitespace-pre-wrap font-mono text-rose-300/90">
+                      <pre className="mt-1 whitespace-pre-wrap font-mono text-rose-700 dark:text-rose-300/90">
                         {before.rawText}
                       </pre>
                     </div>
                     <div>
-                      <span className="font-mono text-[11px] text-zinc-500">
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-500">
                         After
                       </span>
                       {after ? (
-                        <pre className="mt-1 whitespace-pre-wrap font-mono text-emerald-300">
+                        <pre className="mt-1 whitespace-pre-wrap font-mono text-emerald-700 dark:text-emerald-300">
                           {after.rawText}
                         </pre>
                       ) : (
-                        <p className="mt-1 font-mono italic text-amber-400">
+                        <p className="mt-1 font-mono italic text-amber-600 dark:text-amber-400">
                           (cue dropped)
                         </p>
                       )}
@@ -1038,7 +1038,7 @@ export function ToolsWorkbench() {
               onClick={() =>
                 applyToActive(sdhPreview.doc, "SDH & Tag Cleaner", true)
               }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Apply & Download</span>
@@ -1048,7 +1048,7 @@ export function ToolsWorkbench() {
               onClick={() =>
                 applyToActive(sdhPreview.doc, "SDH & Tag Cleaner", false)
               }
-              className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+              className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
             >
               Apply to Workspace
             </button>
@@ -1058,12 +1058,12 @@ export function ToolsWorkbench() {
 
       {/* TAB 4: DUAL-SUBTITLE MERGER */}
       {activeTab === "dual" && (
-        <section className="flex flex-col gap-5 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <section className="flex flex-col gap-5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-5">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Dual-Subtitle Merger
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
               Align a secondary language track onto a primary subtitle file by timestamp
               overlap and export stacked SRT or dual-style ASS (bottom + top styles).
             </p>
@@ -1071,7 +1071,7 @@ export function ToolsWorkbench() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <div className="text-xs font-medium text-zinc-300">
+              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 1. Primary Track (Source)
               </div>
               <Dropzone
@@ -1098,7 +1098,7 @@ export function ToolsWorkbench() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <div className="text-xs font-medium text-zinc-300">
+              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 2. Secondary Track (Translation)
               </div>
               <Dropzone
@@ -1125,8 +1125,8 @@ export function ToolsWorkbench() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800 pt-4">
-            <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 dark:border-zinc-800 pt-4">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300">
               <span>Midpoint Tolerance (ms):</span>
               <input
                 type="number"
@@ -1137,16 +1137,16 @@ export function ToolsWorkbench() {
                 onChange={(e) =>
                   setDualToleranceMs(Math.max(0, Number(e.target.value) || 0))
                 }
-                className="w-24 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                className="w-24 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
               />
             </label>
 
             {dualPreview && (
               <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                <span className="rounded-md border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
                   {dualPreview.matchedCount} matched
                 </span>
-                <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300">
+                <span className="rounded-md border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-amber-800 dark:text-amber-300">
                   {dualPreview.unmatchedSecondaryCount} unmatched secondary
                 </span>
               </div>
@@ -1155,23 +1155,23 @@ export function ToolsWorkbench() {
 
           {dualPreview && (
             <>
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-4">
-                <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4">
+                <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                   Merged Bilingual Preview (first 5 cues)
                 </div>
-                <div className="divide-y divide-zinc-800/80 text-xs">
+                <div className="divide-y divide-slate-200/80 dark:divide-zinc-800/80 text-xs">
                   {dualPreview.doc.cues.slice(0, 5).map((cue) => (
                     <div
                       key={cue.id}
                       className="grid gap-2 py-2 first:pt-0 last:pb-0 sm:grid-cols-[120px_1fr_1fr]"
                     >
-                      <span className="font-mono text-zinc-500">
+                      <span className="font-mono text-slate-500 dark:text-zinc-500">
                         {formatSrtTimestamp(cue.startMs)}
                       </span>
-                      <span className="whitespace-pre-wrap text-zinc-200">
+                      <span className="whitespace-pre-wrap text-slate-800 dark:text-zinc-200">
                         {cue.plainText}
                       </span>
-                      <span className="whitespace-pre-wrap text-emerald-300">
+                      <span className="whitespace-pre-wrap text-emerald-700 dark:text-emerald-300">
                         {cue.translatedText || "—"}
                       </span>
                     </div>
@@ -1190,7 +1190,7 @@ export function ToolsWorkbench() {
                       ".bilingual"
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Export Stacked SRT</span>
@@ -1205,7 +1205,7 @@ export function ToolsWorkbench() {
                       ".bilingual"
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200/80 dark:hover:bg-emerald-500/25"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Export Dual-Style ASS</span>
@@ -1216,7 +1216,7 @@ export function ToolsWorkbench() {
                     addParsedDocument(dualPreview.doc);
                     router.push("/studio");
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3.5 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100 hover:bg-slate-200 dark:hover:bg-zinc-700"
                 >
                   <span>Open in Studio</span>
                   <ArrowRight className="h-3.5 w-3.5" />

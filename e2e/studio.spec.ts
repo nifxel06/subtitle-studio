@@ -694,4 +694,117 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("11. Light/Dark theme toggle switches computed colors, persists across reload, and works on desktop & 390x844 mobile with zero hydration warnings", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    // 1. Desktop `/` defaults to Dark Mode
+    await page.goto("/", { waitUntil: "networkidle" });
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    const toggleBtn = page.locator('[data-theme-toggle="true"]');
+    await expect(toggleBtn).toBeVisible();
+
+    // Switch to Light Mode
+    await toggleBtn.click();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+
+    const lightHomeStyles = await page.evaluate(() => {
+      const bodyCs = window.getComputedStyle(document.body);
+      const themeMeta = document
+        .querySelector('meta[name="theme-color"]')
+        ?.getAttribute("content");
+      return {
+        bg: bodyCs.backgroundColor,
+        color: bodyCs.color,
+        stored: window.localStorage.getItem("subtitle-studio-theme"),
+        themeMeta,
+      };
+    });
+    expect(lightHomeStyles.stored).toBe("light");
+    expect(lightHomeStyles.bg).toBe("rgb(248, 250, 252)"); // #F8FAFC (slate-50)
+    expect(lightHomeStyles.color).toBe("rgb(15, 23, 42)"); // #0F172A (slate-900)
+    expect(lightHomeStyles.themeMeta).toBe("#F8FAFC");
+
+    // Reload `/` and verify Light Mode persists with zero flash/revert
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    const persistedBg = await page.evaluate(
+      () => window.getComputedStyle(document.body).backgroundColor
+    );
+    expect(persistedBg).toBe("rgb(248, 250, 252)");
+
+    // 2. Navigate to `/studio`, load sample SRT, and verify light canvas + readable cue inputs
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await expect(cue1Target).toBeVisible();
+
+    const studioLightColors = await page.evaluate(() => {
+      const toRgb = (cssColor: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return [0, 0, 0];
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.fillStyle = cssColor;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r, g, b];
+      };
+      const rootDiv = document.querySelector("main > div");
+      const targetInput = document.querySelector(
+        'textarea[aria-label="Cue 1 target translation"]'
+      );
+      const rootBg = rootDiv
+        ? toRgb(window.getComputedStyle(rootDiv).backgroundColor)
+        : [0, 0, 0];
+      const inputCs = targetInput ? window.getComputedStyle(targetInput) : null;
+      return {
+        rootBg,
+        inputBg: inputCs ? toRgb(inputCs.backgroundColor) : [0, 0, 0],
+        inputText: inputCs ? toRgb(inputCs.color) : [255, 255, 255],
+      };
+    });
+    // Light Studio canvas (#F8FAFC / slate-50) -> bright off-white sRGB
+    expect(studioLightColors.rootBg[0]).toBeGreaterThanOrEqual(244);
+    expect(studioLightColors.rootBg[1]).toBeGreaterThanOrEqual(246);
+    expect(studioLightColors.rootBg[2]).toBeGreaterThanOrEqual(250);
+    // Light cue textarea -> bright surface with dark readable text
+    expect(studioLightColors.inputBg[0]).toBeGreaterThanOrEqual(245);
+    expect(studioLightColors.inputText[0]).toBeLessThan(60);
+
+    // 3. Verify 390x844 mobile viewport toggle stays visible and switches cleanly back to Dark Mode
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(toggleBtn).toBeVisible();
+    const toggleBox = await toggleBtn.boundingBox();
+    expect(toggleBox).not.toBeNull();
+    if (toggleBox) {
+      expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(392);
+    }
+
+    await toggleBtn.click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    const darkAfterReload = await page.evaluate(() => ({
+      bg: window.getComputedStyle(document.body).backgroundColor,
+      stored: window.localStorage.getItem("subtitle-studio-theme"),
+      themeMeta: document
+        .querySelector('meta[name="theme-color"]')
+        ?.getAttribute("content"),
+    }));
+    expect(darkAfterReload.stored).toBe("dark");
+    expect(darkAfterReload.bg).toBe("rgb(9, 9, 11)"); // #09090B (zinc-950)
+    expect(darkAfterReload.themeMeta).toBe("#090D16");
+
+    guard.assertClean();
+  });
 });

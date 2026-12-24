@@ -230,26 +230,26 @@ export function ExportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/75 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div>
             <h2
               id="export-modal-title"
-              className="text-sm font-semibold text-zinc-100"
+              className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
             >
               Preflight Export & Style Preview
             </h2>
-            <p className="mt-0.5 truncate text-xs text-zinc-400">
+            <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-zinc-400">
               {activeDoc.fileName}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            className="rounded-md p-1.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-zinc-100"
             aria-label="Close export modal"
           >
             <X className="h-4 w-4" />
@@ -262,28 +262,28 @@ export function ExportModal({
           <div
             className={
               hasIssues
-                ? "rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5"
-                : "rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5"
+                ? "rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3.5"
+                : "rounded-xl border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 p-3.5"
             }
           >
             <div className="flex items-center gap-2 text-xs font-semibold">
               {hasIssues ? (
                 <>
-                  <AlertTriangle className="h-4 w-4 text-amber-400" />
-                  <span className="text-amber-200">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <span className="text-amber-900 dark:text-amber-200">
                     Preflight QC Review Recommended
                   </span>
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  <span className="text-emerald-200">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-emerald-800 dark:text-emerald-200">
                     Preflight QC Clean — Ready to Export
                   </span>
                 </>
               )}
             </div>
-            <p className="mt-1.5 font-mono text-xs text-zinc-300">
+            <p className="mt-1.5 font-mono text-xs text-slate-700 dark:text-zinc-300">
               {qc.totalCues} cues · {qc.invalidTimingCount} invalid timings ·{" "}
               {qc.missingTranslationCount} missing translations ·{" "}
               {qc.tagMismatchCount} tag warnings · {qc.highCpsCount} high-CPS cues
@@ -293,14 +293,14 @@ export function ExportModal({
           {/* Controls */}
           <div className="grid gap-3.5 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">
+              <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 Output Format
               </span>
               <select
                 value={effectiveFormat}
                 disabled={contentMode === "ass-dual"}
                 onChange={(e) => setFormat(e.target.value as SubtitleFormat)}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-100 disabled:opacity-60"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100 disabled:opacity-60"
               >
                 {OUTPUT_FORMATS.map((f) => (
                   <option key={f.value} value={f.value}>
@@ -311,13 +311,13 @@ export function ExportModal({
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">
+              <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 Content Mode
               </span>
               <select
                 value={contentMode}
                 onChange={(e) => setContentMode(e.target.value as ContentMode)}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-100"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100"
               >
                 <option value="translated">Translated (Target)</option>
                 <option value="source">Source Only</option>
@@ -335,7 +335,7 @@ export function ExportModal({
 
             {isAssFamily && (
               <label className="flex flex-col gap-1.5 sm:col-span-2">
-                <span className="text-xs font-medium text-zinc-300">
+                <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                   ASS Style Preset ([V4+ Styles])
                 </span>
                 <select
@@ -343,7 +343,7 @@ export function ExportModal({
                   onChange={(e) =>
                     setAssStylePreset(e.target.value as AssStylePreset)
                   }
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100"
                 >
                   {ASS_PRESET_ORDER.map((presetId) => {
                     const p = ASS_STYLE_PRESETS[presetId];
@@ -358,7 +358,7 @@ export function ExportModal({
             )}
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-zinc-300">
+              <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 Line Endings
               </span>
               <select
@@ -366,7 +366,7 @@ export function ExportModal({
                 onChange={(e) =>
                   setLineEnding(e.target.value === "crlf" ? "\r\n" : "\n")
                 }
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100"
               >
                 <option value="lf">LF (\n)</option>
                 <option value="crlf">CRLF (\r\n)</option>
@@ -375,13 +375,13 @@ export function ExportModal({
 
             {effectiveFormat === "sub" && (
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-zinc-300">
+                <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                   MicroDVD FPS
                 </span>
                 <select
                   value={String(fps)}
                   onChange={(e) => setFps(Number(e.target.value))}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100"
                 >
                   {[23.976, 24, 25, 29.97, 30].map((v) => (
                     <option key={v} value={v}>
@@ -394,7 +394,7 @@ export function ExportModal({
           </div>
 
           <div className="flex flex-wrap gap-5 pt-1">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-800 dark:text-zinc-200">
               <input
                 type="checkbox"
                 checked={stripFormatting}
@@ -403,7 +403,7 @@ export function ExportModal({
               />
               <span>Strip HTML / ASS formatting</span>
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-800 dark:text-zinc-200">
               <input
                 type="checkbox"
                 checked={includeBom}
@@ -413,7 +413,7 @@ export function ExportModal({
               <span>Include UTF-8 BOM</span>
             </label>
             <label
-              className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-200"
+              className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-800 dark:text-zinc-200"
               title="Prefixes mixed Arabic/Hebrew + Latin/digit lines with Unicode RLM (U+200F) so video players keep punctuation and numbers ordered cleanly"
             >
               <input
@@ -427,13 +427,13 @@ export function ExportModal({
           </div>
 
           {/* Live Text-Only Style Preview Box (zero video needed) */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
+          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-3.5">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-zinc-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                   Live Frame Preview
                 </span>
-                <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-zinc-400">
                   {isAssFamily ? presetDef.label : effectiveFormat.toUpperCase()}
                 </span>
               </div>
@@ -441,23 +441,23 @@ export function ExportModal({
               <div className="flex items-center gap-2">
                 {/* Cue switcher */}
                 {previewableCues.length > 0 && (
-                  <div className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-1 py-0.5">
+                  <div className="flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-1 py-0.5">
                     <button
                       type="button"
                       onClick={() => setPreviewCueOffset((n) => n - 1)}
-                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      className="rounded p-0.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-950 dark:hover:text-zinc-100"
                       aria-label="Previous preview cue"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
-                    <span className="px-1 font-mono text-[10px] text-zinc-300">
+                    <span className="px-1 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                       Cue #{previewCue?.index ?? 1} ({safePreviewIndex + 1}/
                       {previewableCues.length})
                     </span>
                     <button
                       type="button"
                       onClick={() => setPreviewCueOffset((n) => n + 1)}
-                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      className="rounded p-0.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-950 dark:hover:text-zinc-100"
                       aria-label="Next preview cue"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -466,15 +466,15 @@ export function ExportModal({
                 )}
 
                 {/* Aspect ratio toggle */}
-                <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
+                <div className="inline-flex rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-0.5">
                   <button
                     type="button"
                     onClick={() => setPreviewAspect("16:9")}
                     className={cn(
                       "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
                       previewAspect === "16:9"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                     )}
                   >
                     <Monitor className="h-3 w-3" />
@@ -486,8 +486,8 @@ export function ExportModal({
                     className={cn(
                       "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
                       previewAspect === "9:16"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                     )}
                   >
                     <Smartphone className="h-3 w-3" />
@@ -558,11 +558,11 @@ export function ExportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-900/50 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-5 py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
           >
             Cancel
           </button>
@@ -573,7 +573,7 @@ export function ExportModal({
                 type="button"
                 disabled={isZipping}
                 onClick={() => void handleDownloadAllZip()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3.5 py-2 text-xs font-medium text-slate-900 dark:text-zinc-100 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-50"
               >
                 <Archive className="h-3.5 w-3.5" />
                 <span>
@@ -587,7 +587,7 @@ export function ExportModal({
             <button
               type="button"
               onClick={handleDownloadActive}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download Active File</span>

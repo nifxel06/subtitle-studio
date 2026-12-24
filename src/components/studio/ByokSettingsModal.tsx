@@ -657,23 +657,23 @@ export function ByokSettingsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="byok-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/75 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <KeyRound className="h-4 w-4" />
             </span>
             <div>
               <h2
                 id="byok-modal-title"
-                className="text-sm font-semibold text-zinc-100"
+                className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
               >
                 Translation Engine & BYOK Settings
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-600 dark:text-zinc-400">
                 Keys stay in your browser (sessionStorage or opt-in localStorage). Never logged.
               </p>
             </div>
@@ -681,7 +681,7 @@ export function ByokSettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            className="rounded-md p-1.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-zinc-100"
             aria-label="Close BYOK settings"
           >
             <X className="h-4 w-4" />
@@ -689,10 +689,10 @@ export function ByokSettingsModal({
         </div>
 
         {/* Top Engine Mode Tabs */}
-        <div className="border-b border-zinc-800 bg-zinc-900/50 px-5 py-2.5">
+        <div className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-5 py-2.5">
           <div
             role="tablist"
-            className="grid grid-cols-2 gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-1"
+            className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1"
           >
             <button
               role="tab"
@@ -705,8 +705,8 @@ export function ByokSettingsModal({
               className={cn(
                 "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                 activeTab === "llm"
-                  ? "bg-emerald-500/20 text-emerald-200"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
               )}
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -723,8 +723,8 @@ export function ByokSettingsModal({
               className={cn(
                 "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                 activeTab === "mt"
-                  ? "bg-sky-500/20 text-sky-200"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
               )}
             >
               <Globe className="h-3.5 w-3.5" />
@@ -738,13 +738,13 @@ export function ByokSettingsModal({
           {activeTab === "llm" ? (
             <>
               {/* Quick-Connect Bar */}
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
+              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     disabled={isStartingPkce}
                     onClick={() => void handleStartOpenRouterPkce()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 transition-colors hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50"
                   >
                     {isStartingPkce ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -755,17 +755,17 @@ export function ByokSettingsModal({
                   </button>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-zinc-500">Get API keys:</span>
+                    <span className="text-slate-500 dark:text-zinc-500">Get API keys:</span>
                     {KEY_PORTAL_LINKS.map((link) => (
                       <a
                         key={link.label}
                         href={link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700 hover:text-white"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1 text-[11px] text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
                       >
                         <span>{link.label}</span>
-                        <ExternalLink className="h-2.5 w-2.5 text-zinc-500" />
+                        <ExternalLink className="h-2.5 w-2.5 text-slate-500 dark:text-zinc-500" />
                       </a>
                     ))}
                   </div>
@@ -775,7 +775,7 @@ export function ByokSettingsModal({
               {/* Provider & Key */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-zinc-300">
+                  <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                     LLM Provider
                   </span>
                   <select
@@ -783,7 +783,7 @@ export function ByokSettingsModal({
                     onChange={(e) =>
                       handleProviderChange(e.target.value as ProviderId)
                     }
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                    className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                   >
                     {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map((pid) => (
                       <option key={pid} value={pid}>
@@ -796,7 +796,7 @@ export function ByokSettingsModal({
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="byok-ai-api-key"
-                    className="text-xs font-medium text-zinc-300"
+                    className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                   >
                     API Key
                   </label>
@@ -819,12 +819,12 @@ export function ByokSettingsModal({
                         }
                         autoComplete="off"
                         spellCheck={false}
-                        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 py-2 pl-3 pr-9 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowKey((s) => !s)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                         aria-label={showKey ? "Hide API key" : "Show API key"}
                       >
                         {showKey ? (
@@ -840,15 +840,15 @@ export function ByokSettingsModal({
                       variant="emerald"
                     />
                   </div>
-                  <p className="text-[11px] leading-snug text-zinc-500">
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-500">
                     {activeAiLinks.hint}
                   </p>
                 </div>
               </div>
 
               {config.provider === "gemini" && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <div className="flex items-start gap-2 rounded-lg border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>
                     Note: Google&apos;s free Gemini API tier may use submitted prompts to
                     improve Google products, whereas paid Gemini API billing does not.
@@ -864,7 +864,7 @@ export function ByokSettingsModal({
                   <button
                     type="button"
                     onClick={() => setShowCustomBaseUrl(true)}
-                    className="text-xs text-zinc-500 hover:text-zinc-300"
+                    className="text-xs text-slate-500 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-300"
                   >
                     + Override custom base URL (optional)
                   </button>
@@ -872,7 +872,7 @@ export function ByokSettingsModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="byok-ai-base-url"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       Base URL{" "}
                       {config.provider === "custom"
@@ -893,7 +893,7 @@ export function ByokSettingsModal({
                         placeholder={
                           PROVIDER_DEFAULTS[config.provider].defaultBaseUrl
                         }
-                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                       />
                       {activeAiLinks.docsUrl && (
                         <ExternalGetButton
@@ -910,7 +910,7 @@ export function ByokSettingsModal({
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                       Model ID
                     </span>
                     <input
@@ -925,7 +925,7 @@ export function ByokSettingsModal({
                       placeholder={
                         PROVIDER_DEFAULTS[config.provider].defaultModel
                       }
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                      className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                     />
                   </label>
 
@@ -933,7 +933,7 @@ export function ByokSettingsModal({
                     type="button"
                     disabled={isFetchingModels}
                     onClick={() => void handleFetchModels()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-50"
                   >
                     {isFetchingModels ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -952,7 +952,7 @@ export function ByokSettingsModal({
                 </div>
 
                 {modelsError && (
-                  <p className="text-xs text-rose-400">{modelsError}</p>
+                  <p className="text-xs text-rose-600 dark:text-rose-400">{modelsError}</p>
                 )}
 
                 {fetchedModels.length > 0 && (
@@ -974,7 +974,7 @@ export function ByokSettingsModal({
                           : {}),
                       }));
                     }}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-xs text-zinc-200"
+                    className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-1.5 font-mono text-xs text-slate-800 dark:text-zinc-200"
                   >
                     <option value={config.model}>
                       Fetched ({fetchedModels.length} models) — pick one...
@@ -988,7 +988,7 @@ export function ByokSettingsModal({
                 )}
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-500">
                     Fast presets:
                   </span>
                   {curated.map((preset) => (
@@ -1006,8 +1006,8 @@ export function ByokSettingsModal({
                       className={cn(
                         "rounded-md border px-2 py-1 text-[11px] transition-colors",
                         config.model === preset.id
-                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                          : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
+                          ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700"
                       )}
                     >
                       {preset.label}
@@ -1018,12 +1018,12 @@ export function ByokSettingsModal({
                 {(config.provider === "gemini" ||
                   (config.provider === "openrouter" &&
                     config.model.toLowerCase().startsWith("google/gemini-"))) && (
-                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2.5">
+                  <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 p-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-zinc-300">
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-zinc-300">
                         Gemini Thinking Level
                       </span>
-                      <span className="text-[10px] text-zinc-500">
+                      <span className="text-[10px] text-slate-500 dark:text-zinc-500">
                         Default: Low (fast &amp; cost-efficient for subtitles)
                       </span>
                     </div>
@@ -1045,8 +1045,8 @@ export function ByokSettingsModal({
                             className={cn(
                               "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
                               activeLevel === lvl.id
-                                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                                : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                                ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-900 dark:hover:text-zinc-200"
                             )}
                           >
                             {lvl.label}
@@ -1059,9 +1059,9 @@ export function ByokSettingsModal({
               </div>
 
               {/* LLM Speed & Spend Cap */}
-              <div className="grid gap-4 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 sm:grid-cols-2">
+              <div className="grid gap-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <span className="text-xs font-medium text-zinc-300">
+                  <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                     Speed & Rate-Limit Preset
                   </span>
                   <div className="flex flex-col gap-1.5">
@@ -1081,8 +1081,8 @@ export function ByokSettingsModal({
                             className={cn(
                               "flex items-center justify-between rounded-lg border px-3 py-1.5 text-left text-xs transition-colors",
                               config.speedPreset === key
-                                ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
-                                : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700"
+                                ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                                : "border-slate-200 dark:border-zinc-800 bg-slate-50/90 dark:bg-zinc-950/70 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700"
                             )}
                           >
                             <span className="font-medium capitalize">{key}</span>
@@ -1098,7 +1098,7 @@ export function ByokSettingsModal({
 
                 <div className="space-y-3">
                   <label className="flex flex-col gap-1">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                       Max Spend Cap ($ USD)
                     </span>
                     <input
@@ -1128,13 +1128,13 @@ export function ByokSettingsModal({
                             : 0.5,
                         }))
                       }
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
+                      className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-sm text-slate-900 dark:text-zinc-100"
                     />
                   </label>
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-slate-600 dark:text-zinc-400">
                         Input $/1M tok
                       </span>
                       <input
@@ -1157,11 +1157,11 @@ export function ByokSettingsModal({
                               : prev.inputPricePer1M ?? 0,
                           }));
                         }}
-                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                        className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-slate-900 dark:text-zinc-100"
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-slate-600 dark:text-zinc-400">
                         Output $/1M tok
                       </span>
                       <input
@@ -1184,14 +1184,14 @@ export function ByokSettingsModal({
                               : prev.outputPricePer1M ?? 0,
                           }));
                         }}
-                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                        className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-slate-900 dark:text-zinc-100"
                       />
                     </label>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-slate-600 dark:text-zinc-400">
                         Batch Size (5–50)
                       </span>
                       <input
@@ -1222,11 +1222,11 @@ export function ByokSettingsModal({
                                 : 25,
                           }))
                         }
-                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                        className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-slate-900 dark:text-zinc-100"
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-slate-600 dark:text-zinc-400">
                         Timeout (15s–300s)
                       </span>
                       <input
@@ -1262,11 +1262,11 @@ export function ByokSettingsModal({
                             };
                           })
                         }
-                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
+                        className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 font-mono text-xs text-slate-900 dark:text-zinc-100"
                       />
                     </label>
                   </div>
-                  <p className="text-[10px] leading-snug text-zinc-500">
+                  <p className="text-[10px] leading-snug text-slate-500 dark:text-zinc-500">
                     Tip: Lower batch size (e.g. 8–10) and raise timeout (180–300s) for
                     slower CPU-hosted local models like Ollama.
                   </p>
@@ -1288,19 +1288,19 @@ export function ByokSettingsModal({
                       className={cn(
                         "flex flex-col items-start rounded-xl border p-3 text-left transition-colors",
                         selected
-                          ? "border-sky-500/60 bg-sky-500/10"
-                          : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                          ? "border-sky-500 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/10"
+                          : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-slate-300 dark:hover:border-zinc-700"
                       )}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-zinc-100">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                           {meta.label}
                         </span>
-                        <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                        <span className="rounded-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                           {meta.badge}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
                         {meta.description}
                       </p>
                     </button>
@@ -1309,12 +1309,12 @@ export function ByokSettingsModal({
               </div>
 
               {/* Provider-specific MT configuration */}
-              <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+              <div className="space-y-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-4">
                 {mtConfig.provider === "chrome-builtin" && (
                   <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs">
-                      <span className="flex items-center gap-2 text-zinc-300">
-                        <Cpu className="h-4 w-4 text-sky-400" />
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2.5 text-xs">
+                      <span className="flex items-center gap-2 text-slate-700 dark:text-zinc-300">
+                        <Cpu className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                         <span>Browser On-Device Translator API</span>
                       </span>
                       <div className="flex items-center gap-2">
@@ -1322,8 +1322,8 @@ export function ByokSettingsModal({
                           className={cn(
                             "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
                             chromeAvailable
-                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                              : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                              ? "border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300"
                           )}
                         >
                           {chromeAvailable
@@ -1338,7 +1338,7 @@ export function ByokSettingsModal({
                         />
                       </div>
                     </div>
-                    <p className="text-[11px] leading-snug text-zinc-500">
+                    <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-500">
                       {activeMtLinks.hint}
                     </p>
                   </div>
@@ -1348,7 +1348,7 @@ export function ByokSettingsModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="byok-mt-mymemory-email"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       Optional Contact Email (lifts daily free limit ~5k → ~50k chars)
                     </label>
@@ -1364,7 +1364,7 @@ export function ByokSettingsModal({
                           }))
                         }
                         placeholder="you@example.com (optional)"
-                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                       />
                       <ExternalGetButton
                         href={activeMtLinks.keyUrl}
@@ -1372,7 +1372,7 @@ export function ByokSettingsModal({
                         variant="sky"
                       />
                     </div>
-                    <p className="text-[11px] leading-snug text-zinc-500">
+                    <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-500">
                       {activeMtLinks.hint}
                     </p>
                   </div>
@@ -1382,7 +1382,7 @@ export function ByokSettingsModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="byok-mt-lt-url"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       LibreTranslate Server Base URL
                     </label>
@@ -1398,7 +1398,7 @@ export function ByokSettingsModal({
                           }))
                         }
                         placeholder="http://localhost:5000"
-                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 focus:border-sky-500 focus:outline-none"
                       />
                       <ExternalGetButton
                         href={activeMtLinks.docsUrl ?? activeMtLinks.keyUrl}
@@ -1413,7 +1413,7 @@ export function ByokSettingsModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="byok-mt-api-key"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       {mtConfig.provider === "microsoft-translator"
                         ? "Azure Subscription Key"
@@ -1436,12 +1436,12 @@ export function ByokSettingsModal({
                           placeholder="Paste API key..."
                           autoComplete="off"
                           spellCheck={false}
-                          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pl-3 pr-9 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                          className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 py-2 pl-3 pr-9 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowMtKey((s) => !s)}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                           aria-label={showMtKey ? "Hide MT key" : "Show MT key"}
                         >
                           {showMtKey ? (
@@ -1457,7 +1457,7 @@ export function ByokSettingsModal({
                         variant="sky"
                       />
                     </div>
-                    <p className="text-[11px] leading-snug text-zinc-500">
+                    <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-500">
                       {activeMtLinks.hint}
                     </p>
                   </div>
@@ -1467,7 +1467,7 @@ export function ByokSettingsModal({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="byok-mt-azure-region"
-                      className="text-xs font-medium text-zinc-300"
+                      className="text-xs font-medium text-slate-700 dark:text-zinc-300"
                     >
                       Azure Resource Region (Optional for Global resources)
                     </label>
@@ -1483,7 +1483,7 @@ export function ByokSettingsModal({
                           }))
                         }
                         placeholder="e.g. southeastasia, eastus"
-                        className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
                       />
                       {activeMtLinks.regionUrl && (
                         <ExternalGetButton
@@ -1497,7 +1497,7 @@ export function ByokSettingsModal({
 
                 {mtConfig.provider === "deepl" && (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                       DeepL API Tier:
                     </span>
                     {(["free", "pro"] as const).map((tier) => (
@@ -1513,8 +1513,8 @@ export function ByokSettingsModal({
                         className={cn(
                           "rounded-md border px-2.5 py-1 text-xs font-medium capitalize",
                           (mtConfig.deepLApiTier ?? "free") === tier
-                            ? "border-sky-500/50 bg-sky-500/15 text-sky-200"
-                            : "border-zinc-800 bg-zinc-950 text-zinc-400"
+                            ? "border-sky-400 dark:border-sky-500/50 bg-sky-100/75 dark:bg-sky-500/15 text-sky-800 dark:text-sky-200"
+                            : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400"
                         )}
                       >
                         {tier === "free"
@@ -1529,7 +1529,7 @@ export function ByokSettingsModal({
                 {(mtConfig.provider === "deepl" ||
                   mtConfig.provider === "microsoft-translator" ||
                   mtConfig.provider === "google-translate") && (
-                  <label className="flex items-start gap-2 pt-1 text-xs text-zinc-300">
+                  <label className="flex items-start gap-2 pt-1 text-xs text-slate-700 dark:text-zinc-300">
                     <input
                       type="checkbox"
                       disabled={activeMtMeta.proxyRequiredInBrowser}
@@ -1550,7 +1550,7 @@ export function ByokSettingsModal({
                       <code className="font-mono text-[11px]">/api/mt-proxy</code>
                       )
                       {activeMtMeta.proxyRequiredInBrowser && (
-                        <span className="ml-1 text-amber-300">
+                        <span className="ml-1 text-amber-800 dark:text-amber-300">
                           — required for DeepL in browser
                         </span>
                       )}
@@ -1561,7 +1561,7 @@ export function ByokSettingsModal({
                 {/* MT Speed & Max Spend */}
                 <div className="grid gap-3 pt-2 sm:grid-cols-2">
                   <label className="flex flex-col gap-1">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                       Speed Preset
                     </span>
                     <select
@@ -1572,7 +1572,7 @@ export function ByokSettingsModal({
                           speedPreset: e.target.value as SpeedPreset,
                         }))
                       }
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+                      className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs text-slate-900 dark:text-zinc-100"
                     >
                       {(Object.keys(SPEED_PRESET_MAP) as SpeedPreset[]).map(
                         (k) => (
@@ -1585,7 +1585,7 @@ export function ByokSettingsModal({
                   </label>
 
                   <label className="flex flex-col gap-1">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                       Max Spend Cap ($ USD)
                     </span>
                     <input
@@ -1618,7 +1618,7 @@ export function ByokSettingsModal({
                               : 1.0,
                         }))
                       }
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+                      className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-zinc-100"
                     />
                   </label>
                 </div>
@@ -1627,14 +1627,14 @@ export function ByokSettingsModal({
           )}
 
           {/* Named Profile Manager / Save as Profile */}
-          <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+          <div className="space-y-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-                <Layers className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300">
+                <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Saved Profiles (Sync-Ready · Keys Stored Separately)</span>
               </div>
               {profiles.length > 0 && (
-                <span className="font-mono text-[10px] text-zinc-500">
+                <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-500">
                   {profiles.length} saved
                 </span>
               )}
@@ -1648,7 +1648,7 @@ export function ByokSettingsModal({
                   onChange={(e) =>
                     void handleLoadProfileIntoModal(e.target.value)
                   }
-                  className="min-w-[180px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                  className="min-w-[180px] flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                 >
                   <option value="">Load existing profile...</option>
                   {profiles.map((p) => (
@@ -1663,7 +1663,7 @@ export function ByokSettingsModal({
                   disabled={!selectedProfileId || !profileName.trim()}
                   onClick={() => void handleRenameSelectedProfile()}
                   title="Rename selected profile to the name entered below"
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-950 dark:hover:text-white disabled:opacity-40"
                 >
                   <Pencil className="h-3 w-3" />
                   <span>Rename</span>
@@ -1674,7 +1674,7 @@ export function ByokSettingsModal({
                   disabled={!selectedProfileId}
                   onClick={() => void handleDeleteSelectedProfile()}
                   title="Delete selected profile"
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-40"
                 >
                   <Trash2 className="h-3 w-3" />
                   <span>Delete</span>
@@ -1693,12 +1693,12 @@ export function ByokSettingsModal({
                     ? `Profile name (e.g. ${PROVIDER_LABELS[config.provider]} · ${defaultTargetLang})`
                     : `Profile name (e.g. ${MT_PROVIDER_META[mtConfig.provider].label} · Free)`
                 }
-                className="min-w-[200px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                className="min-w-[200px] flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleSaveAsProfile()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200/80 dark:hover:bg-emerald-500/25"
               >
                 <BookmarkPlus className="h-3.5 w-3.5" />
                 <span>Save Profile</span>
@@ -1706,14 +1706,14 @@ export function ByokSettingsModal({
             </div>
 
             {profileNotice && (
-              <p className="text-[11px] text-emerald-300">{profileNotice}</p>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-300">{profileNotice}</p>
             )}
           </div>
 
           {/* Shared Storage Mode */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
-            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-3.5">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Key Storage Mode</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -1723,8 +1723,8 @@ export function ByokSettingsModal({
                 className={cn(
                   "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                   storageMode === "session"
-                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                    ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                    : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >
                 <div className="font-semibold">Session Only (Default)</div>
@@ -1738,8 +1738,8 @@ export function ByokSettingsModal({
                 className={cn(
                   "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                   storageMode === "local"
-                    ? "border-amber-500/50 bg-amber-500/10 text-amber-200"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                    ? "border-amber-400 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                    : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700"
                 )}
               >
                 <div className="font-semibold">Remember on This Device</div>
@@ -1756,14 +1756,14 @@ export function ByokSettingsModal({
               className={cn(
                 "flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs",
                 testResult.ok
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                  : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                  ? "border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                  : "border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-800 dark:text-rose-200"
               )}
             >
               {testResult.ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               )}
               <div>
                 <div className="font-semibold">
@@ -1776,13 +1776,13 @@ export function ByokSettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900/50 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={isTesting}
               onClick={() => void handleTestConnection()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-50"
             >
               {isTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Test Connection</span>
@@ -1790,7 +1790,7 @@ export function ByokSettingsModal({
             <button
               type="button"
               onClick={handleClearAllKeys}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Clear All Keys</span>
@@ -1801,14 +1801,14 @@ export function ByokSettingsModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
             >
               {activeTab === "llm" ? "Save AI Settings" : "Save MT Settings"}
             </button>

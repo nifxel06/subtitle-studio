@@ -1,4 +1,4 @@
-const CACHE_NAME = "subtitle-studio-shell-v1.0.2";
+const CACHE_NAME = "subtitle-studio-shell-v1.0.3";
 const PRECACHE_URLS = [
   "/manifest.json",
   "/icons/icon.svg",

@@ -334,7 +334,7 @@ export function LanguageCombobox({
 
   return (
     <div ref={containerRef} className={cn("relative flex flex-col gap-1", className)}>
-      <span className="text-[11px] font-medium text-zinc-400">{label}</span>
+      <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">{label}</span>
 
       <button
         id={controlId}
@@ -348,67 +348,67 @@ export function LanguageCombobox({
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleKeyDown}
         className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-left text-xs text-zinc-100 transition-colors hover:border-zinc-600 focus:border-emerald-500 focus:outline-none disabled:opacity-50",
+          "flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-left text-xs text-slate-900 dark:text-zinc-100 transition-colors hover:border-slate-400 dark:hover:border-zinc-600 focus:border-emerald-500 focus:outline-none disabled:opacity-50",
           open && "border-emerald-500"
         )}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
           {isSelectedAuto ? (
             <>
-              <span className="truncate font-medium text-zinc-100">
+              <span className="truncate font-medium text-slate-900 dark:text-zinc-100">
                 Auto-Detect
               </span>
-              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              <span className="shrink-0 rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-zinc-400">
                 auto
               </span>
             </>
           ) : selectedCatalogOption ? (
             <>
-              <span className="truncate font-medium text-zinc-100">
+              <span className="truncate font-medium text-slate-900 dark:text-zinc-100">
                 {selectedCatalogOption.name}
               </span>
               {selectedCatalogOption.nativeName !==
                 selectedCatalogOption.name && (
-                <span className="hidden truncate text-[11px] text-zinc-400 sm:inline">
+                <span className="hidden truncate text-[11px] text-slate-600 dark:text-zinc-400 sm:inline">
                   {selectedCatalogOption.nativeName}
                 </span>
               )}
-              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              <span className="shrink-0 rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                 {selectedCatalogOption.code}
               </span>
               {selectedCatalogOption.rtl && (
-                <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
+                <span className="shrink-0 rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-800 dark:text-amber-300">
                   RTL
                 </span>
               )}
             </>
           ) : isSelectedCustom ? (
             <>
-              <span className="truncate font-medium text-emerald-200">
+              <span className="truncate font-medium text-emerald-800 dark:text-emerald-200">
                 {value}
               </span>
-              <span className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-300">
+              <span className="shrink-0 rounded border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
                 Custom
               </span>
             </>
           ) : (
-            <span className="truncate text-zinc-500">{placeholder}</span>
+            <span className="truncate text-slate-500 dark:text-zinc-500">{placeholder}</span>
           )}
         </span>
         <ChevronDown
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform",
+            "h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-zinc-400 transition-transform",
             open && "rotate-180"
           )}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl">
+        <div className="absolute left-0 right-0 top-full z-50 mt-1 flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 shadow-2xl">
           {/* Sticky Search Input */}
-          <div className="border-b border-zinc-800 bg-zinc-900/80 p-2">
+          <div className="border-b border-slate-200 dark:border-zinc-800 bg-slate-100/90 dark:bg-zinc-900/80 p-2">
             <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-zinc-500" />
+              <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500 dark:text-zinc-500" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -424,7 +424,7 @@ export function LanguageCombobox({
                     : "Search 100+ languages (name, native, ISO)..."
                 }
                 aria-label={`Search ${label}`}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-1.5 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 py-1.5 pl-8 pr-7 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
               />
               {query && (
                 <button
@@ -435,7 +435,7 @@ export function LanguageCombobox({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Clear language search"
-                  className="absolute right-2 rounded p-0.5 text-zinc-400 hover:text-zinc-100"
+                  className="absolute right-2 rounded p-0.5 text-slate-600 dark:text-zinc-400 hover:text-slate-950 dark:hover:text-zinc-100"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -444,10 +444,10 @@ export function LanguageCombobox({
 
             {mtProvider && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                <span className="truncate text-zinc-400">
+                <span className="truncate text-slate-600 dark:text-zinc-400">
                   {mtProviderLabel}
                 </span>
-                <div className="inline-flex shrink-0 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
+                <div className="inline-flex shrink-0 overflow-hidden rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
                   <button
                     type="button"
                     onClick={() => {
@@ -457,8 +457,8 @@ export function LanguageCombobox({
                     className={cn(
                       "px-2 py-0.5 font-medium transition-colors",
                       !showAllInMt
-                        ? "bg-sky-500/20 text-sky-200"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                     )}
                   >
                     Supported ({supportedCount})
@@ -472,8 +472,8 @@ export function LanguageCombobox({
                     className={cn(
                       "px-2 py-0.5 font-medium transition-colors",
                       showAllInMt
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:text-zinc-200"
+                        ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100"
+                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                     )}
                   >
                     Show all {LANGUAGE_CATALOG.length}
@@ -503,24 +503,24 @@ export function LanguageCombobox({
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
                   clampedActiveIndex === indexByKey.get(autoItem.key)
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-200 hover:bg-zinc-900"
+                    ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white"
+                    : "text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900"
                 )}
               >
                 <span className="flex items-center gap-2">
                   <span className="font-medium">Auto-Detect</span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                  <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-zinc-400">
                     auto
                   </span>
                 </span>
                 {isSelectedItem(autoItem) && (
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 )}
               </button>
             )}
 
             {!allowAuto && autoDisabledReason && !trimmedQuery && (
-              <div className="mb-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-1 text-[10px] text-zinc-500">
+              <div className="mb-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-2.5 py-1 text-[10px] text-slate-500 dark:text-zinc-500">
                 Auto-Detect unavailable: {autoDisabledReason}
               </div>
             )}
@@ -536,22 +536,22 @@ export function LanguageCombobox({
                 }
                 onClick={() => selectValue(customItem.value)}
                 className={cn(
-                  "mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-left text-xs text-emerald-200 transition-colors",
+                  "mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-2 text-left text-xs text-emerald-800 dark:text-emerald-200 transition-colors",
                   clampedActiveIndex === indexByKey.get(customItem.key)
-                    ? "bg-emerald-500/20 text-emerald-100"
-                    : "hover:bg-emerald-500/15"
+                    ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-100"
+                    : "hover:bg-emerald-100/80 dark:hover:bg-emerald-500/15"
                 )}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span className="truncate">
                     Use custom language / dialect:{" "}
-                    <strong className="font-semibold text-white">
+                    <strong className="font-semibold text-slate-900 dark:text-white">
                       &ldquo;{customItem.value}&rdquo;
                     </strong>
                   </span>
                 </span>
-                <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                <span className="shrink-0 rounded bg-emerald-100 dark:bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
                   Custom
                 </span>
               </button>
@@ -559,8 +559,8 @@ export function LanguageCombobox({
 
             {/* Pinned Recent Section */}
             {recentItems.length > 0 && (
-              <div className="mb-1.5 border-b border-zinc-800/80 pb-1.5">
-                <div className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="mb-1.5 border-b border-slate-200/80 dark:border-zinc-800/80 pb-1.5">
+                <div className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                   <Clock className="h-2.5 w-2.5" />
                   <span>Recent</span>
                 </div>
@@ -578,8 +578,8 @@ export function LanguageCombobox({
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
                         clampedActiveIndex === idx
-                          ? "bg-zinc-800 text-white"
-                          : "text-zinc-200 hover:bg-zinc-900"
+                          ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white"
+                          : "text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900"
                       )}
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
@@ -588,28 +588,28 @@ export function LanguageCombobox({
                         </span>
                         {item.option &&
                           item.option.nativeName !== item.option.name && (
-                            <span className="truncate text-[11px] text-zinc-400">
+                            <span className="truncate text-[11px] text-slate-600 dark:text-zinc-400">
                               {item.option.nativeName}
                             </span>
                           )}
                       </span>
                       <span className="flex shrink-0 items-center gap-1">
                         {item.option ? (
-                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                          <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                             {item.option.code}
                           </span>
                         ) : (
-                          <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                          <span className="rounded border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
                             Custom
                           </span>
                         )}
                         {item.option?.rtl && (
-                          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] text-amber-300">
+                          <span className="rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] text-amber-800 dark:text-amber-300">
                             RTL
                           </span>
                         )}
                         {selected && (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                         )}
                       </span>
                     </button>
@@ -622,7 +622,7 @@ export function LanguageCombobox({
             {catalogItems.length > 0 ? (
               <div>
                 {!trimmedQuery && (
-                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
                     All Languages ({catalogItems.length})
                   </div>
                 )}
@@ -645,8 +645,8 @@ export function LanguageCombobox({
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
                         clampedActiveIndex === idx
-                          ? "bg-zinc-800 text-white"
-                          : "text-zinc-200 hover:bg-zinc-900"
+                          ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white"
+                          : "text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900"
                       )}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -655,13 +655,13 @@ export function LanguageCombobox({
                             {lang.name}
                           </span>
                           {lang.nativeName !== lang.name && (
-                            <span className="truncate text-[11px] text-zinc-400">
+                            <span className="truncate text-[11px] text-slate-600 dark:text-zinc-400">
                               {lang.nativeName}
                             </span>
                           )}
                         </span>
                         {unsupportedWarning && mtProviderLabel && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-amber-300">
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-amber-800 dark:text-amber-300">
                             <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
                             <span>
                               May not be supported by {mtProviderLabel}
@@ -672,15 +672,15 @@ export function LanguageCombobox({
 
                       <span className="flex shrink-0 items-center gap-1">
                         {lang.rtl && (
-                          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
+                          <span className="rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-800 dark:text-amber-300">
                             RTL
                           </span>
                         )}
-                        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                        <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                           {lang.code}
                         </span>
                         {selected && (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                         )}
                       </span>
                     </button>
@@ -689,13 +689,13 @@ export function LanguageCombobox({
               </div>
             ) : (
               !customItem && (
-                <div className="px-3 py-4 text-center text-xs text-zinc-500">
+                <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
                   No matching languages found.
                   {mtProvider && !showAllInMt && (
                     <button
                       type="button"
                       onClick={() => setShowAllInMt(true)}
-                      className="ml-1.5 text-sky-400 underline hover:text-sky-300"
+                      className="ml-1.5 text-sky-600 dark:text-sky-400 underline hover:text-sky-700 dark:hover:text-sky-300"
                     >
                       Show all {LANGUAGE_CATALOG.length}
                     </button>

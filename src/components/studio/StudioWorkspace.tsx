@@ -580,14 +580,14 @@ export function StudioWorkspace() {
           />
 
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" />
               Text-First Subtitle Studio
             </span>
-            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-3xl">
               Drop subtitle files to start editing & translating
             </h1>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
               Virtualized for 3,000+ cues with live QC health badges, regex Find &
               Replace, Show Bible glossary extraction, and BYOK AI translation.
             </p>
@@ -596,14 +596,14 @@ export function StudioWorkspace() {
           <Dropzone onFilesLoaded={(files) => void addDocumentsAsync(files)} />
 
           {profiles.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-2 text-xs">
-              <Layers className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="text-zinc-400">Active Profile:</span>
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-3.5 py-2 text-xs">
+              <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-slate-600 dark:text-zinc-400">Active Profile:</span>
               <select
                 aria-label="Studio profile switcher"
                 value={activeProfileId ?? ""}
                 onChange={(e) => void handleSelectProfile(e.target.value)}
-                className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Select saved profile...</option>
                 {profiles.map((p) => (
@@ -619,27 +619,27 @@ export function StudioWorkspace() {
             <button
               type="button"
               onClick={handleLoadSample}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-emerald-500/50 hover:bg-zinc-800"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-4 py-2 text-xs font-semibold text-slate-900 dark:text-zinc-100 hover:border-emerald-500 dark:hover:border-emerald-500/50 hover:bg-slate-200/80 dark:hover:bg-zinc-800"
             >
-              <FileText className="h-3.5 w-3.5 text-emerald-400" />
+              <FileText className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Load Sample SRT</span>
             </button>
 
             <button
               type="button"
               onClick={() => backupInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
             >
-              <FolderUp className="h-3.5 w-3.5 text-zinc-400" />
+              <FolderUp className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <span>Restore .subproj.json</span>
             </button>
 
             <button
               type="button"
               onClick={() => setByokOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
             >
-              <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
+              <KeyRound className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <span>
                 {isKeyConfigured
                   ? `BYOK Ready (${providerConfig?.provider})`
@@ -650,18 +650,18 @@ export function StudioWorkspace() {
             <button
               type="button"
               onClick={() => setSetupGuideOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-200"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-800 dark:hover:text-emerald-200"
             >
-              <Compass className="h-3.5 w-3.5 text-emerald-400" />
+              <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Setup Guide</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTutorialOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-sky-500/40 hover:text-sky-200"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-sky-400 dark:hover:border-sky-500/40 hover:text-sky-800 dark:hover:text-sky-200"
             >
-              <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+              <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
               <span>Tutorial</span>
             </button>
           </div>
@@ -710,7 +710,7 @@ export function StudioWorkspace() {
   const hasRawBytes = Boolean(rawBytesByDocId[activeDoc.id]);
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] w-full flex-col overflow-hidden bg-zinc-950">
+    <div className="flex h-[calc(100vh-3.5rem)] w-full flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Hidden multi-file picker for "+ Add Files" */}
       <input
         ref={fileInputRef}
@@ -734,16 +734,16 @@ export function StudioWorkspace() {
 
       {/* IndexedDB Quota / Storage Recovery Banner */}
       {storageError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs text-rose-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-4 py-2 text-xs text-rose-800 dark:text-rose-200">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>{storageError}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleDownloadWorkspaceBackup}
-              className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+              className="inline-flex items-center gap-1 rounded border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100 dark:bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200/90 dark:hover:bg-emerald-500/30"
             >
               <HardDriveDownload className="h-3 w-3" />
               <span>Download .subproj.json</span>
@@ -751,7 +751,7 @@ export function StudioWorkspace() {
             <button
               type="button"
               onClick={() => void clearAllDrafts()}
-              className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30"
+              className="inline-flex items-center gap-1 rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100 dark:bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-200/80 dark:hover:bg-rose-500/30"
             >
               <Trash2 className="h-3 w-3" />
               <span>Clear Drafts</span>
@@ -759,7 +759,7 @@ export function StudioWorkspace() {
             <button
               type="button"
               onClick={clearStorageError}
-              className="rounded p-1 text-rose-300 hover:bg-rose-500/20"
+              className="rounded p-1 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20"
               aria-label="Dismiss storage warning"
             >
               <X className="h-3.5 w-3.5" />
@@ -769,7 +769,7 @@ export function StudioWorkspace() {
       )}
 
       {/* Multi-File Tab Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-zinc-800 bg-zinc-950 px-3 py-1.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 dark:border-zinc-800 bg-slate-100/80 dark:bg-zinc-950 px-3 py-1.5">
         {documents.map((doc) => {
           const isActive = doc.id === activeDoc.id;
           return (
@@ -778,8 +778,8 @@ export function StudioWorkspace() {
               className={cn(
                 "group flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors",
                 isActive
-                  ? "border-zinc-700 bg-zinc-800/90 text-zinc-50"
-                  : "border-transparent bg-zinc-900/60 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                  ? "border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/90 text-slate-900 dark:text-zinc-50 shadow-xs dark:shadow-none"
+                  : "border-transparent bg-transparent dark:bg-zinc-900/60 text-slate-600 dark:text-zinc-400 hover:bg-white/70 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-zinc-200"
               )}
             >
               <button
@@ -794,12 +794,12 @@ export function StudioWorkspace() {
                 <span className="max-w-[180px] truncate font-medium">
                   {doc.fileName}
                 </span>
-                <span className="font-mono text-[10px] uppercase text-zinc-500">
+                <span className="font-mono text-[10px] uppercase text-slate-500 dark:text-zinc-500">
                   {doc.sourceFormat}
                 </span>
                 {doc.encodingNeedsReview && (
                   <AlertTriangle
-                    className="h-3 w-3 text-amber-400"
+                    className="h-3 w-3 text-amber-600 dark:text-amber-400"
                     aria-label="Encoding needs review"
                   />
                 )}
@@ -807,7 +807,7 @@ export function StudioWorkspace() {
               <button
                 type="button"
                 onClick={() => removeDoc(doc.id)}
-                className="rounded p-0.5 text-zinc-500 opacity-70 hover:bg-zinc-700 hover:text-zinc-100 hover:opacity-100"
+                className="rounded p-0.5 text-slate-500 dark:text-zinc-500 opacity-70 hover:bg-slate-200 dark:hover:bg-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 hover:opacity-100"
                 aria-label={`Close ${doc.fileName}`}
               >
                 <X className="h-3 w-3" />
@@ -819,7 +819,7 @@ export function StudioWorkspace() {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:border-slate-400 dark:hover:border-zinc-500 hover:text-slate-900 dark:hover:text-zinc-200"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
           <span>Add Files</span>
@@ -829,7 +829,7 @@ export function StudioWorkspace() {
         {hasRawBytes && (
           <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-3">
             {activeDoc.encodingNeedsReview && (
-              <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300">
+              <span className="inline-flex items-center gap-1 rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
                 Encoding
               </span>
@@ -838,7 +838,7 @@ export function StudioWorkspace() {
               aria-label="Re-decode active file with encoding"
               value={activeDoc.detectedEncoding}
               onChange={(e) => redecodeDoc(activeDoc.id, e.target.value)}
-              className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300 focus:border-emerald-500 focus:outline-none"
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:text-zinc-300 focus:border-emerald-500 focus:outline-none"
             >
               {Array.from(
                 new Set([
@@ -856,14 +856,14 @@ export function StudioWorkspace() {
       </div>
 
       {/* Top Action Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/60 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             disabled={!canUndo}
             onClick={() => undo(activeDoc.id)}
             title="Undo (Ctrl+Z)"
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-35"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-35"
           >
             <Undo2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Undo</span>
@@ -874,20 +874,20 @@ export function StudioWorkspace() {
             disabled={!canRedo}
             onClick={() => redo(activeDoc.id)}
             title="Redo (Ctrl+Shift+Z)"
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-35"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-35"
           >
             <Redo2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Redo</span>
           </button>
 
-          <span className="mx-1 h-4 w-px bg-zinc-800" />
+          <span className="mx-1 h-4 w-px bg-slate-100 dark:bg-zinc-800" />
 
           <button
             type="button"
             onClick={handleQuickAutoRepair}
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
           >
-            <Wand2 className="h-3.5 w-3.5 text-amber-400" />
+            <Wand2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
             <span>Auto-Repair</span>
           </button>
 
@@ -897,8 +897,8 @@ export function StudioWorkspace() {
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
               showFindReplace
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                : "border-zinc-800 bg-zinc-950 text-zinc-200 hover:border-zinc-700"
+                ? "border-emerald-300 dark:border-emerald-500/40 bg-emerald-100/75 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700"
             )}
           >
             <Search className="h-3.5 w-3.5" />
@@ -909,35 +909,35 @@ export function StudioWorkspace() {
             type="button"
             onClick={() => setSnapshotsOpen(true)}
             title="Save named snapshots and inspect side-by-side cue diffs"
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
           >
-            <History className="h-3.5 w-3.5 text-sky-400" />
+            <History className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
             <span className="hidden md:inline">Snapshots</span>
             {activeSnapshotCount > 0 && (
-              <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              <span className="rounded bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300">
                 {activeSnapshotCount}
               </span>
             )}
           </button>
 
-          <div className="inline-flex items-center overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
+          <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
             <button
               type="button"
               onClick={handleDownloadWorkspaceBackup}
               title="Export portable .subproj.json backup (zero API keys)"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white"
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-white"
             >
-              <HardDriveDownload className="h-3.5 w-3.5 text-zinc-400" />
+              <HardDriveDownload className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <span className="hidden xl:inline">Backup</span>
             </button>
-            <span className="h-4 w-px bg-zinc-800" />
+            <span className="h-4 w-px bg-slate-100 dark:bg-zinc-800" />
             <button
               type="button"
               onClick={() => backupInputRef.current?.click()}
               title="Restore workspace from .subproj.json backup"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-900 hover:text-white"
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-white"
             >
-              <FolderUp className="h-3.5 w-3.5 text-zinc-400" />
+              <FolderUp className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <span className="hidden xl:inline">Restore</span>
             </button>
           </div>
@@ -945,32 +945,39 @@ export function StudioWorkspace() {
 
         <div className="flex flex-wrap items-center gap-1.5">
           {pendingPersistCount > 0 && (
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-[10px] text-zinc-400">
+            <span className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2 py-1 font-mono text-[10px] text-slate-600 dark:text-zinc-400">
               Saving…
             </span>
           )}
 
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300/80 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{toast}</span>
             </span>
           )}
 
           {profiles.length > 0 && (
-            <div className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs">
-              <Layers className="h-3 w-3 shrink-0 text-emerald-400" />
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1 text-xs">
+              <Layers className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <select
                 aria-label="Studio profile switcher"
                 value={activeProfileId ?? ""}
                 onChange={(e) => void handleSelectProfile(e.target.value)}
-                className="max-w-[150px] truncate bg-transparent text-xs font-medium text-zinc-200 focus:outline-none"
+                className="max-w-[150px] truncate bg-transparent text-xs font-medium text-slate-800 dark:text-zinc-200 focus:outline-none"
               >
-                <option value="" className="bg-zinc-950">
+                <option
+                  value=""
+                  className="bg-white text-slate-900 dark:bg-zinc-950 dark:text-zinc-100"
+                >
                   Profile...
                 </option>
                 {profiles.map((p) => (
-                  <option key={p.id} value={p.id} className="bg-zinc-950">
+                  <option
+                    key={p.id}
+                    value={p.id}
+                    className="bg-white text-slate-900 dark:bg-zinc-950 dark:text-zinc-100"
+                  >
                     {p.name}
                   </option>
                 ))}
@@ -982,9 +989,9 @@ export function StudioWorkspace() {
             type="button"
             onClick={() => setSetupGuideOpen(true)}
             title="Open Setup Guide wizard"
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
           >
-            <Compass className="h-3.5 w-3.5 text-emerald-400" />
+            <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden lg:inline">Setup Guide</span>
           </button>
 
@@ -992,9 +999,9 @@ export function StudioWorkspace() {
             type="button"
             onClick={() => setTutorialOpen(true)}
             title="Open 1-minute interactive tutorial"
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
           >
-            <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+            <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
             <span className="hidden xl:inline">Tutorial</span>
           </button>
 
@@ -1003,7 +1010,7 @@ export function StudioWorkspace() {
             onClick={() => setShortcutsOpen(true)}
             title="Keyboard shortcuts (?)"
             aria-label="Open keyboard shortcuts cheat sheet"
-            className="inline-flex items-center justify-center rounded-md border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+            className="inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
           >
             <Keyboard className="h-3.5 w-3.5" />
           </button>
@@ -1011,7 +1018,7 @@ export function StudioWorkspace() {
           <button
             type="button"
             onClick={() => setByokOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-600 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-400 dark:hover:border-zinc-600 hover:text-slate-950 dark:hover:text-white"
           >
             <span
               className={cn(
@@ -1033,8 +1040,8 @@ export function StudioWorkspace() {
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors",
               showTranslatePanel
-                ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200"
-                : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-600"
+                ? "border-emerald-400 dark:border-emerald-500/50 bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+                : "border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 hover:border-slate-400 dark:hover:border-zinc-600"
             )}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -1044,7 +1051,7 @@ export function StudioWorkspace() {
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export</span>

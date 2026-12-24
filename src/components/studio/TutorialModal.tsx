@@ -31,7 +31,7 @@ const TUTORIAL_STEPS = [
     badge: "Step 1 · Load",
     title: "Load Any Subtitle File",
     icon: Upload,
-    accent: "text-emerald-400",
+    accent: "text-emerald-600 dark:text-emerald-400",
     summary:
       "Drop single files or entire TV seasons — Subtitle Studio parses 9 formats off the main thread in a Web Worker.",
     bullets: [
@@ -47,7 +47,7 @@ const TUTORIAL_STEPS = [
     badge: "Step 2 · Profiles",
     title: "Set Up & Switch Profiles in One Click",
     icon: Layers,
-    accent: "text-sky-400",
+    accent: "text-sky-600 dark:text-sky-400",
     summary:
       "Mix free Machine Translation, context-aware AI LLMs, or Hybrid MT → AI Polish — and save each setup as a named profile.",
     bullets: [
@@ -68,7 +68,7 @@ const TUTORIAL_STEPS = [
     badge: "Step 3 · Translate",
     title: "Safe AI & Machine Translation",
     icon: Sparkles,
-    accent: "text-emerald-400",
+    accent: "text-emerald-600 dark:text-emerald-400",
     summary:
       "Built for full-length movies and series: timestamps are never sent to LLMs, tags are masked, and every batch checkpoints locally.",
     bullets: [
@@ -89,7 +89,7 @@ const TUTORIAL_STEPS = [
     badge: "Step 4 · QC & Edit",
     title: "Pro QC Profiles, Shortcuts & Snapshots",
     icon: Gauge,
-    accent: "text-amber-400",
+    accent: "text-amber-600 dark:text-amber-400",
     summary:
       "Spot reading-speed spikes, overlaps, and glossary drift instantly across 3,000+ virtualized cues.",
     bullets: [
@@ -105,7 +105,7 @@ const TUTORIAL_STEPS = [
     badge: "Step 5 · Export",
     title: "Live Style Preview & Portable Export",
     icon: Download,
-    accent: "text-emerald-400",
+    accent: "text-emerald-600 dark:text-emerald-400",
     summary:
       "Verify preflight QC, preview ASS styling in 16:9 or 9:16 safe zones, and export to 12 formats or a portable backup.",
     bullets: [
@@ -139,23 +139,23 @@ export function TutorialModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Subtitle Studio Quick Tutorial"
     >
-      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/15 text-sky-400">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-300/80 dark:border-sky-500/30 bg-sky-100/75 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400">
               <BookOpen className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                 Subtitle Studio — 1-Minute Tutorial
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-600 dark:text-zinc-400">
                 {current.badge} ({stepIdx + 1} of {TUTORIAL_STEPS.length})
               </p>
             </div>
@@ -164,7 +164,7 @@ export function TutorialModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+            className="rounded-md p-1.5 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-950 dark:hover:text-zinc-100"
             aria-label="Close tutorial"
           >
             <X className="h-4 w-4" />
@@ -174,47 +174,47 @@ export function TutorialModal({
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           {/* Mini visual hero card */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-950">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
                 <Icon className={cn("h-5 w-5", current.accent)} />
               </span>
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                   {current.badge}
                 </span>
-                <h3 className="mt-0.5 text-base font-semibold text-zinc-50">
+                <h3 className="mt-0.5 text-base font-semibold text-slate-900 dark:text-zinc-50">
                   {current.title}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
                   {current.summary}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 rounded-lg border border-zinc-800/90 bg-zinc-950/90 p-3">
-              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+            <div className="mt-4 rounded-lg border border-slate-200/90 dark:border-zinc-800/90 bg-white/95 dark:bg-zinc-950/90 p-3">
+              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-500">
                 <span>{current.previewTitle}</span>
                 {stepIdx === 2 && (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                     <Lock className="h-3 w-3" />
                     Protected
                   </span>
                 )}
                 {stepIdx === 1 && (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                     <ShieldCheck className="h-3 w-3" />
                     Keys Local Only
                   </span>
                 )}
                 {stepIdx === 3 && (
-                  <span className="inline-flex items-center gap-1 text-sky-400">
+                  <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
                     <History className="h-3 w-3" />
                     Undo + Diffs
                   </span>
                 )}
                 {stepIdx === 0 && (
-                  <span className="inline-flex items-center gap-1 text-zinc-400">
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-zinc-400">
                     <KeyRound className="h-3 w-3" />
                     Zero Uploads
                   </span>
@@ -224,7 +224,7 @@ export function TutorialModal({
                 {current.previewTags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-[11px] text-zinc-200"
+                    className="rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2 py-1 font-mono text-[11px] text-slate-800 dark:text-zinc-200"
                   >
                     {tag}
                   </span>
@@ -234,7 +234,7 @@ export function TutorialModal({
           </div>
 
           {/* Bullet points */}
-          <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-300">
+          <ul className="space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
             {current.bullets.map((bullet) => (
               <li key={bullet} className="flex items-start gap-2.5">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
@@ -255,7 +255,7 @@ export function TutorialModal({
                   "h-2 rounded-full transition-all",
                   idx === stepIdx
                     ? "w-6 bg-emerald-400"
-                    : "w-2 bg-zinc-700 hover:bg-zinc-500"
+                    : "w-2 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-500"
                 )}
               />
             ))}
@@ -263,12 +263,12 @@ export function TutorialModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-900/50 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 px-5 py-3.5">
           <button
             type="button"
             disabled={isFirst}
             onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200/80 dark:hover:bg-zinc-800 disabled:opacity-40"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back</span>
@@ -281,7 +281,7 @@ export function TutorialModal({
                 onClick={() =>
                   setStepIdx((i) => Math.min(TUTORIAL_STEPS.length - 1, i + 1))
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <span>Next</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -291,7 +291,7 @@ export function TutorialModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200/80 dark:hover:bg-zinc-800"
                 >
                   Done
                 </button>
@@ -299,7 +299,7 @@ export function TutorialModal({
                   <button
                     type="button"
                     onClick={onLoadSampleAndClose}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 dark:bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     <span>Load Sample SRT & Start Editing</span>

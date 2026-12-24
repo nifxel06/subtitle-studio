@@ -36,24 +36,24 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
     return (
       <footer
         className={cn(
-          "shrink-0 border-t border-zinc-800/80 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-400",
+          "shrink-0 border-t border-slate-200 bg-slate-100/90 px-3 py-1.5 text-xs text-slate-600 dark:border-zinc-800/80 dark:bg-zinc-950 dark:text-zinc-400",
           className
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-zinc-500">
             <BrandLogo size={16} className="shrink-0" />
             <span>
               &copy; {COPYRIGHT_YEAR} {APP_NAME}
             </span>
-            <span aria-hidden="true" className="text-zinc-700">
+            <span aria-hidden="true" className="text-slate-300 dark:text-zinc-700">
               &middot;
             </span>
             <a
               href={GITHUB_LICENSE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="transition-colors hover:text-zinc-200"
+              className="transition-colors hover:text-slate-900 dark:hover:text-zinc-200"
             >
               MIT License
             </a>
@@ -64,7 +64,7 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
               href={GITHUB_RELEASES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+              className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700 transition-colors hover:border-sky-400 hover:text-sky-700 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
               title="View releases on GitHub"
             >
               v{APP_VERSION}
@@ -73,7 +73,7 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-zinc-400 transition-colors hover:text-zinc-100"
+              className="inline-flex items-center gap-1 text-slate-600 transition-colors hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
               <span>GitHub</span>
@@ -87,24 +87,24 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
   return (
     <footer
       className={cn(
-        "mt-auto w-full border-t border-zinc-800/80 bg-zinc-950/60",
+        "mt-auto w-full border-t border-slate-200 bg-white/80 dark:border-zinc-800/80 dark:bg-zinc-950/60",
         className
       )}
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-zinc-400 sm:flex-row sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-600 sm:flex-row sm:px-6 dark:text-zinc-400">
         <div className="flex flex-wrap items-center justify-center gap-2 text-center sm:justify-start">
           <BrandLogo size={16} className="shrink-0" />
           <span>
             &copy; {COPYRIGHT_YEAR} {APP_NAME}
           </span>
-          <span aria-hidden="true" className="text-zinc-700">
+          <span aria-hidden="true" className="text-slate-300 dark:text-zinc-700">
             &middot;
           </span>
           <a
             href={GITHUB_LICENSE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-zinc-300 transition-colors hover:text-emerald-300"
+            className="text-slate-700 transition-colors hover:text-sky-700 dark:text-zinc-300 dark:hover:text-emerald-300"
           >
             MIT License
           </a>
@@ -115,7 +115,7 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
             href={GITHUB_RELEASES_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+            className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-sky-400 hover:text-sky-700 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300"
             title="View release notes on GitHub"
           >
             v{APP_VERSION}
@@ -124,7 +124,7 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-900 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:hover:text-white"
           >
             <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
             <span>GitHub</span>

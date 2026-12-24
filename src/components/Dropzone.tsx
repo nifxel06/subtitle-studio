@@ -147,8 +147,8 @@ export function Dropzone({
           "group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70",
           compact ? "px-4 py-6" : "px-6 py-11",
           isDragging
-            ? "border-emerald-400 bg-emerald-500/10"
-            : "border-zinc-700/80 bg-zinc-900/50 hover:border-zinc-500 hover:bg-zinc-900/80"
+            ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-500/10"
+            : "border-slate-300/90 dark:border-zinc-700/80 bg-slate-50 dark:bg-zinc-900/50 hover:border-slate-400 dark:hover:border-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-900/80"
         )}
       >
         <input
@@ -166,8 +166,8 @@ export function Dropzone({
             "mb-3 flex items-center justify-center rounded-lg border transition-colors",
             compact ? "h-9 w-9" : "h-12 w-12",
             isDragging
-              ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-300"
-              : "border-zinc-800 bg-zinc-950 text-zinc-400 group-hover:border-zinc-700 group-hover:text-zinc-200"
+              ? "border-emerald-400 dark:border-emerald-400/50 bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+              : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 group-hover:border-slate-300 dark:group-hover:border-zinc-700 group-hover:text-slate-900 dark:group-hover:text-zinc-200"
           )}
         >
           {isDragging ? (
@@ -179,23 +179,23 @@ export function Dropzone({
 
         <p
           className={cn(
-            "font-medium text-zinc-100",
+            "font-medium text-slate-900 dark:text-zinc-100",
             compact ? "text-sm" : "text-base"
           )}
         >
           {title}
         </p>
-        <p className="mt-1 max-w-xl text-xs text-zinc-400">{subtitle}</p>
+        <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-zinc-400">{subtitle}</p>
       </div>
 
       {errorMessage && (
-        <p className="mt-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
+        <p className="mt-2 rounded-md border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
           {errorMessage}
         </p>
       )}
 
       {warningMessage && (
-        <p className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+        <p className="mt-2 rounded-md border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-200">
           {warningMessage}
         </p>
       )}
