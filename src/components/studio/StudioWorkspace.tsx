@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { ACCEPT_ATTRIBUTE, Dropzone } from "@/components/Dropzone";
+import { SiteFooter } from "@/components/SiteFooter";
 import { ByokSettingsModal } from "@/components/studio/ByokSettingsModal";
 import {
   CueGrid,
@@ -567,137 +568,141 @@ export function StudioWorkspace() {
   // Empty state
   if (!activeDoc || !qc) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 px-4 py-14 text-center">
-        <input
-          ref={backupInputRef}
-          type="file"
-          accept=".json,.subproj.json"
-          onChange={(e) => void handleRestoreWorkspaceBackup(e)}
-          className="hidden"
-          aria-label="Restore .subproj.json workspace backup"
-        />
+      <div className="flex min-h-[calc(100vh-3.5rem)] w-full flex-col">
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 px-4 py-14 text-center">
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json,.subproj.json"
+            onChange={(e) => void handleRestoreWorkspaceBackup(e)}
+            className="hidden"
+            aria-label="Restore .subproj.json workspace backup"
+          />
 
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            Text-First Subtitle Studio
-          </span>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">
-            Drop subtitle files to start editing & translating
-          </h1>
-          <p className="mt-2 text-sm text-zinc-400">
-            Virtualized for 3,000+ cues with live QC health badges, regex Find &
-            Replace, Show Bible glossary extraction, and BYOK AI translation.
-          </p>
-        </div>
-
-        <Dropzone onFilesLoaded={(files) => void addDocumentsAsync(files)} />
-
-        {profiles.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-2 text-xs">
-            <Layers className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="text-zinc-400">Active Profile:</span>
-            <select
-              aria-label="Studio profile switcher"
-              value={activeProfileId ?? ""}
-              onChange={(e) => void handleSelectProfile(e.target.value)}
-              className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-100 focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">Select saved profile...</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={handleLoadSample}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-emerald-500/50 hover:bg-zinc-800"
-          >
-            <FileText className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Load Sample SRT</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => backupInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
-          >
-            <FolderUp className="h-3.5 w-3.5 text-zinc-400" />
-            <span>Restore .subproj.json</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setByokOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
-            <span>
-              {isKeyConfigured
-                ? `BYOK Ready (${providerConfig?.provider})`
-                : "Configure BYOK AI Key"}
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              Text-First Subtitle Studio
             </span>
-          </button>
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">
+              Drop subtitle files to start editing & translating
+            </h1>
+            <p className="mt-2 text-sm text-zinc-400">
+              Virtualized for 3,000+ cues with live QC health badges, regex Find &
+              Replace, Show Bible glossary extraction, and BYOK AI translation.
+            </p>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setSetupGuideOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-200"
-          >
-            <Compass className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Setup Guide</span>
-          </button>
+          <Dropzone onFilesLoaded={(files) => void addDocumentsAsync(files)} />
 
-          <button
-            type="button"
-            onClick={() => setTutorialOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-sky-500/40 hover:text-sky-200"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-sky-400" />
-            <span>Tutorial</span>
-          </button>
+          {profiles.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-2 text-xs">
+              <Layers className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="text-zinc-400">Active Profile:</span>
+              <select
+                aria-label="Studio profile switcher"
+                value={activeProfileId ?? ""}
+                onChange={(e) => void handleSelectProfile(e.target.value)}
+                className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">Select saved profile...</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-emerald-500/50 hover:bg-zinc-800"
+            >
+              <FileText className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Load Sample SRT</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
+            >
+              <FolderUp className="h-3.5 w-3.5 text-zinc-400" />
+              <span>Restore .subproj.json</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setByokOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
+              <span>
+                {isKeyConfigured
+                  ? `BYOK Ready (${providerConfig?.provider})`
+                  : "Configure BYOK AI Key"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSetupGuideOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-200"
+            >
+              <Compass className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Setup Guide</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTutorialOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:border-sky-500/40 hover:text-sky-200"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+              <span>Tutorial</span>
+            </button>
+          </div>
+
+          <ByokSettingsModal
+            key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
+            open={byokOpen}
+            initialTab={byokInitialTab}
+            defaultSourceLang={sourceLang}
+            defaultTargetLang={targetLang}
+            qcProfile={qcProfile}
+            onClose={() => setByokOpen(false)}
+            onConfigSaved={(cfg) => setProviderConfig(cfg)}
+            onMtConfigSaved={(cfg) => setMtConfig(cfg)}
+            onProfileApplied={handleApplyProfileResult}
+            onProfilesChanged={() => void refreshProfiles()}
+          />
+
+          <SetupGuideModal
+            key={setupGuideOpen ? "setup-empty-open" : "setup-empty-closed"}
+            open={setupGuideOpen}
+            onClose={() => setSetupGuideOpen(false)}
+            onCompleted={(applied) => {
+              handleApplyProfileResult(applied);
+              void refreshProfiles();
+            }}
+            onOpenTutorial={() => setTutorialOpen(true)}
+          />
+
+          <TutorialModal
+            key={tutorialOpen ? "tut-empty-open" : "tut-empty-closed"}
+            open={tutorialOpen}
+            onClose={() => setTutorialOpen(false)}
+            onLoadSampleAndClose={() => {
+              setTutorialOpen(false);
+              handleLoadSample();
+            }}
+          />
         </div>
 
-        <ByokSettingsModal
-          key={byokOpen ? `byok-open-${byokInitialTab}` : "byok-closed"}
-          open={byokOpen}
-          initialTab={byokInitialTab}
-          defaultSourceLang={sourceLang}
-          defaultTargetLang={targetLang}
-          qcProfile={qcProfile}
-          onClose={() => setByokOpen(false)}
-          onConfigSaved={(cfg) => setProviderConfig(cfg)}
-          onMtConfigSaved={(cfg) => setMtConfig(cfg)}
-          onProfileApplied={handleApplyProfileResult}
-          onProfilesChanged={() => void refreshProfiles()}
-        />
-
-        <SetupGuideModal
-          key={setupGuideOpen ? "setup-empty-open" : "setup-empty-closed"}
-          open={setupGuideOpen}
-          onClose={() => setSetupGuideOpen(false)}
-          onCompleted={(applied) => {
-            handleApplyProfileResult(applied);
-            void refreshProfiles();
-          }}
-          onOpenTutorial={() => setTutorialOpen(true)}
-        />
-
-        <TutorialModal
-          key={tutorialOpen ? "tut-empty-open" : "tut-empty-closed"}
-          open={tutorialOpen}
-          onClose={() => setTutorialOpen(false)}
-          onLoadSampleAndClose={() => {
-            setTutorialOpen(false);
-            handleLoadSample();
-          }}
-        />
+        <SiteFooter variant="compact" />
       </div>
     );
   }
@@ -1105,6 +1110,8 @@ export function StudioWorkspace() {
           onFilterFailedCues={() => setActiveFilter("failed")}
         />
       </div>
+
+      <SiteFooter variant="compact" />
 
       {/* Modals */}
       <ByokSettingsModal

@@ -79,6 +79,15 @@ test.describe("Subtitle Studio E2E", () => {
       const response = await page.goto(route, { waitUntil: "domcontentloaded" });
       expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
       await expect(page.locator("body")).toBeVisible();
+      if (route === "/" || route === "/studio") {
+        const footer = page.locator("footer");
+        await expect(footer).toBeVisible();
+        await expect(footer).toContainText("2026");
+        await expect(footer).toContainText("v1.0.1");
+        await expect(
+          footer.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
+        ).toBeVisible();
+      }
     }
 
     guard.assertClean();
@@ -583,15 +592,29 @@ test.describe("Subtitle Studio E2E", () => {
     // Skip first-run modal to inspect main mobile workspace directly
     await bypassFirstRunSetup(page);
 
-    // 1. Landing page on mobile
+    // 1. Landing page on mobile + full SiteFooter verification
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const homeFooter = page.locator("footer");
+    await expect(homeFooter).toBeVisible();
+    await expect(homeFooter).toContainText("2026");
+    await expect(homeFooter).toContainText("v1.0.1");
+    await expect(
+      homeFooter.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
+    ).toBeVisible();
 
-    // 2. Studio on mobile -> CueGrid should be visible (TranslatePanel starts collapsed on <1024px)
+    // 2. Studio on mobile -> CueGrid & compact SiteFooter visible (TranslatePanel starts collapsed on <1024px)
     await page.goto("/studio", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Load Sample SRT" }).click();
     const cue1Target = page.getByLabel("Cue 1 target translation");
     await expect(cue1Target).toBeVisible();
+    const studioFooter = page.locator("footer");
+    await expect(studioFooter).toBeVisible();
+    await expect(studioFooter).toContainText("2026");
+    await expect(studioFooter).toContainText("v1.0.1");
+    await expect(
+      studioFooter.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
+    ).toBeVisible();
 
     // 3. Open AI Translate mobile overlay drawer & test LanguageCombobox bounds + Escape close
     await page.getByRole("button", { name: "AI Translate" }).click();
