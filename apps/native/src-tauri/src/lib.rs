@@ -1,3 +1,5 @@
+mod storage;
+
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -28,7 +30,16 @@ fn get_app_runtime_info(app: tauri::AppHandle) -> AppRuntimeInfo {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_app_runtime_info])
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
+        .invoke_handler(tauri::generate_handler![
+            get_app_runtime_info,
+            storage::storage_read_json,
+            storage::storage_write_json,
+            storage::storage_delete_json,
+            storage::storage_list_keys,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Subtitle Studio");
 }

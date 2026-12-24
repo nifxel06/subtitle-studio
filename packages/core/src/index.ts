@@ -1,5 +1,6 @@
 export * from "./subtitles";
 export * from "./glossary";
+export * from "./storage";
 
 export * from "./ai/languages";
 export * from "./ai/provider-links";

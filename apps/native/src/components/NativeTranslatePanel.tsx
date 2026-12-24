@@ -1,0 +1,752 @@
+import { useMemo, useRef, useState } from "react";
+import {
+  LANGUAGE_CATALOG,
+  MT_PROVIDER_META,
+  PROVIDER_DEFAULTS,
+  buildDefaultMtConfig,
+  findLanguageByCodeOrName,
+  searchLanguages,
+  type MtProviderConfig,
+  type MtProviderId,
+  type ProviderConfig,
+  type ProviderId,
+  type TranslationProgressEvent,
+} from "@subtitle-studio/core/ai";
+import type { GlossaryTerm } from "@subtitle-studio/core/glossary";
+import type { QcProfileId, SubtitleDocument } from "@subtitle-studio/core/subtitles";
+import {
+  CheckCircle2,
+  Languages,
+  Loader2,
+  Play,
+  RefreshCw,
+  Server,
+  Sparkles,
+  Square,
+  Wifi,
+} from "lucide-react";
+import {
+  DEFAULT_OLLAMA_BASE_URL,
+  buildOllamaOpenAiBaseUrl,
+  fetchOllamaModels,
+  polishTranslatedDocumentDirect,
+  testMtDirect,
+  testProviderDirect,
+  translateDocumentDirect,
+  translateDocumentWithMtDirect,
+  type NativeDeviceSettings,
+  type OllamaModelInfo,
+} from "../lib/native";
+
+export type NativeTranslateEngineMode = "ollama" | "ai" | "mt" | "hybrid";
+
+export interface NativeTranslatePanelProps {
+  doc: SubtitleDocument;
+  qcProfile: QcProfileId;
+  termLockTerms: GlossaryTerm[];
+  termLockEnabled: boolean;
+  isTranslating: boolean;
+  initialSettings?: NativeDeviceSettings;
+  onSetTranslating: (running: boolean) => void;
+  onApplyBatchUpdates: (updates: Record<string, string>) => void;
+  onApplyTranslatedDoc: (doc: SubtitleDocument) => void;
+  onSaveDeviceSettings: (settings: NativeDeviceSettings) => void;
+}
+
+const DIRECT_MT_PROVIDERS: readonly MtProviderId[] = [
+  "mymemory",
+  "deepl",
+  "google-translate",
+  "microsoft-translator",
+  "libretranslate",
+];
+
+const BYOK_AI_PROVIDERS: readonly ProviderId[] = [
+  "openrouter",
+  "gemini",
+  "openai",
+  "anthropic",
+  "deepseek",
+  "custom",
+];
+
+function LanguageSearchInput({
+  label,
+  value,
+  allowAuto,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  allowAuto?: boolean;
+  onChange: (code: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const selectedLabel = useMemo(() => {
+    if (allowAuto && value === "auto") return "Auto Detect";
+    const found = findLanguageByCodeOrName(value);
+    return found ? `${found.name} (${found.code})` : value;
+  }, [value, allowAuto]);
+
+  const matches = useMemo(() => {
+    if (!query.trim()) {
+      return LANGUAGE_CATALOG.slice(0, 18);
+    }
+    return searchLanguages(query).slice(0, 18);
+  }, [query]);
+
+  return (
+    <div className="relative">
+      <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+        {label}
+      </label>
+      <input
+        type="text"
+        value={open ? query : selectedLabel}
+        onFocus={() => {
+          setQuery("");
+          setOpen(true);
+        }}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 160);
+        }}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search 126 languages or type custom dialect…"
+        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-[#090D16] dark:text-white"
+      />
+      {open && (
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-[#131C31]">
+          {allowAuto && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange("auto");
+                setOpen(false);
+              }}
+              className="w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+            >
+              Auto Detect
+            </button>
+          )}
+          {matches.map((lang) => (
+            <button
+              key={lang.code}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(lang.code);
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+            >
+              <span>
+                {lang.name}{" "}
+                <span className="text-slate-400">({lang.nativeName})</span>
+              </span>
+              <span className="font-mono text-[10px] text-slate-400">
+                {lang.code}
+              </span>
+            </button>
+          ))}
+          {query.trim().length > 0 && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(query.trim());
+                setOpen(false);
+              }}
+              className="w-full rounded-lg border-t border-slate-200 px-2.5 py-1.5 text-left text-xs font-medium text-sky-700 hover:bg-sky-500/10 dark:border-slate-700 dark:text-sky-300"
+            >
+              Use custom dialect: “{query.trim()}”
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NativeTranslatePanel({
+  doc,
+  qcProfile,
+  termLockTerms,
+  termLockEnabled,
+  isTranslating,
+  initialSettings,
+  onSetTranslating,
+  onApplyBatchUpdates,
+  onApplyTranslatedDoc,
+  onSaveDeviceSettings,
+}: NativeTranslatePanelProps) {
+  const [mode, setMode] = useState<NativeTranslateEngineMode>(
+    initialSettings?.engineMode ?? "ollama"
+  );
+  const [sourceLang, setSourceLang] = useState(
+    initialSettings?.sourceLang ?? "en"
+  );
+  const [targetLang, setTargetLang] = useState(
+    initialSettings?.targetLang ?? "ms"
+  );
+
+  // Direct Ollama settings
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState(
+    initialSettings?.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL
+  );
+  const [ollamaModel, setOllamaModel] = useState(
+    initialSettings?.ollamaModel ?? "qwen3:14b"
+  );
+  const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
+  const [fetchingOllama, setFetchingOllama] = useState(false);
+
+  // BYOK AI settings
+  const [aiProvider, setAiProvider] = useState<ProviderId>(
+    initialSettings?.aiConfig?.provider ?? "openrouter"
+  );
+  const [aiApiKey, setAiApiKey] = useState(
+    initialSettings?.aiConfig?.apiKey ?? ""
+  );
+  const [aiModel, setAiModel] = useState(
+    initialSettings?.aiConfig?.model ?? PROVIDER_DEFAULTS.openrouter.defaultModel
+  );
+  const [aiBaseUrl, setAiBaseUrl] = useState(
+    initialSettings?.aiConfig?.baseUrl ??
+      PROVIDER_DEFAULTS.openrouter.defaultBaseUrl
+  );
+
+  // Direct MT settings
+  const [mtProvider, setMtProvider] = useState<MtProviderId>(
+    initialSettings?.mtConfig?.provider ?? "mymemory"
+  );
+  const [mtApiKey, setMtApiKey] = useState(
+    initialSettings?.mtConfig?.apiKey ?? ""
+  );
+  const [mtRegion, setMtRegion] = useState(
+    initialSettings?.mtConfig?.region ?? ""
+  );
+  const [mtBaseUrl, setMtBaseUrl] = useState(
+    initialSettings?.mtConfig?.baseUrl ?? ""
+  );
+
+  const [hybridScope, setHybridScope] = useState<"all" | "flagged-only">("all");
+  const [toneNote, setToneNote] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState<string | null>(null);
+  const [progress, setProgress] = useState<TranslationProgressEvent | null>(null);
+  const [runMessage, setRunMessage] = useState<string | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const buildAiConfig = (): ProviderConfig => {
+    if (mode === "ollama") {
+      return {
+        provider: "custom",
+        apiKey: "",
+        model: ollamaModel.trim() || "qwen3:14b",
+        baseUrl: buildOllamaOpenAiBaseUrl(ollamaBaseUrl),
+        speedPreset: "balanced",
+        maxSpendUsd: 0,
+        batchSize: 15,
+      };
+    }
+    return {
+      provider: aiProvider,
+      apiKey: aiApiKey.trim(),
+      model: aiModel.trim() || PROVIDER_DEFAULTS[aiProvider].defaultModel,
+      baseUrl: aiBaseUrl.trim() || PROVIDER_DEFAULTS[aiProvider].defaultBaseUrl,
+      speedPreset: "balanced",
+      maxSpendUsd: 5,
+      batchSize: 20,
+    };
+  };
+
+  const buildMtConfig = (): MtProviderConfig => {
+    const base = buildDefaultMtConfig(mtProvider);
+    return {
+      ...base,
+      useProxy: false,
+      ...(mtApiKey.trim() ? { apiKey: mtApiKey.trim() } : {}),
+      ...(mtRegion.trim() ? { region: mtRegion.trim() } : {}),
+      ...(mtBaseUrl.trim() ? { baseUrl: mtBaseUrl.trim() } : {}),
+    };
+  };
+
+  const persistCurrentSettings = () => {
+    onSaveDeviceSettings({
+      engineMode: mode,
+      sourceLang,
+      targetLang,
+      ollamaBaseUrl,
+      ollamaModel,
+      aiConfig: buildAiConfig(),
+      mtConfig: buildMtConfig(),
+    });
+  };
+
+  const handleFetchOllamaModels = async () => {
+    setFetchingOllama(true);
+    setConnectionStatus(null);
+    const res = await fetchOllamaModels(ollamaBaseUrl);
+    setFetchingOllama(false);
+    if (!res.ok) {
+      setConnectionStatus(`Ollama error: ${res.error ?? "unreachable"}`);
+      return;
+    }
+    setOllamaModels(res.models);
+    if (res.models.length > 0 && !res.models.some((m) => m.name === ollamaModel)) {
+      setOllamaModel(res.models[0].name);
+    }
+    setConnectionStatus(
+      `Connected to ${res.baseUrl} (${res.latencyMs}ms) — ${res.models.length} model(s) ready.`
+    );
+    persistCurrentSettings();
+  };
+
+  const handleTestConnection = async () => {
+    setConnectionStatus("Testing direct Rust HTTP connection…");
+    persistCurrentSettings();
+    if (mode === "ollama") {
+      await handleFetchOllamaModels();
+      return;
+    }
+    if (mode === "mt") {
+      const res = await testMtDirect(buildMtConfig(), sourceLang, targetLang);
+      setConnectionStatus(
+        res.ok
+          ? `${res.message} (${res.latencyMs}ms)`
+          : `Failed: ${res.message}`
+      );
+      return;
+    }
+    const res = await testProviderDirect(buildAiConfig());
+    setConnectionStatus(
+      res.ok
+        ? `${res.message} (${res.latencyMs}ms)`
+        : `Failed: ${res.message}`
+    );
+  };
+
+  const handleRunTranslation = async () => {
+    if (isTranslating) return;
+    persistCurrentSettings();
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    onSetTranslating(true);
+    setRunMessage(null);
+    setProgress(null);
+
+    try {
+      const onProgress = (event: TranslationProgressEvent) => {
+        setProgress(event);
+        if (Object.keys(event.lastBatchUpdates).length > 0) {
+          onApplyBatchUpdates(event.lastBatchUpdates);
+        }
+      };
+
+      if (mode === "mt") {
+        const result = await translateDocumentWithMtDirect({
+          doc,
+          sourceLang,
+          targetLang,
+          config: buildMtConfig(),
+          signal: controller.signal,
+          onProgress,
+        });
+        onApplyTranslatedDoc(result.doc);
+        setRunMessage(
+          `Direct MT finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+        );
+      } else if (mode === "hybrid") {
+        const result = await polishTranslatedDocumentDirect({
+          doc,
+          sourceLang,
+          targetLang,
+          aiConfig: buildAiConfig(),
+          mtConfig: buildMtConfig(),
+          runMtDraftFirst: true,
+          scope: hybridScope,
+          qcProfile,
+          termLockTerms,
+          termLockEnabled,
+          tone: toneNote.trim() || undefined,
+          signal: controller.signal,
+          onProgress,
+        });
+        onApplyTranslatedDoc(result.doc);
+        setRunMessage(
+          `Hybrid finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues polished.`
+        );
+      } else {
+        const result = await translateDocumentDirect({
+          doc,
+          sourceLang,
+          targetLang,
+          config: buildAiConfig(),
+          termLockTerms,
+          termLockEnabled,
+          tone: toneNote.trim() || undefined,
+          signal: controller.signal,
+          onProgress,
+        });
+        onApplyTranslatedDoc(result.doc);
+        setRunMessage(
+          `${mode === "ollama" ? "Direct Ollama" : "Direct BYOK AI"} finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setRunMessage(`Translation stopped: ${msg}`);
+    } finally {
+      abortRef.current = null;
+      onSetTranslating(false);
+    }
+  };
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
+  };
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Native Direct Translate
+            </h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              CORS-free Rust HTTP • Zero /api/mt-proxy • Keys stay on-device
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+          <Wifi className="h-3 w-3" />
+          Direct HTTP
+        </span>
+      </div>
+
+      {/* Mode Switcher */}
+      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-[#090D16]">
+        {(
+          [
+            { id: "ollama", label: "Ollama" },
+            { id: "ai", label: "BYOK AI" },
+            { id: "mt", label: "Direct MT" },
+            { id: "hybrid", label: "Hybrid" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            disabled={isTranslating}
+            onClick={() => setMode(tab.id)}
+            className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              mode === tab.id
+                ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Languages */}
+      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <LanguageSearchInput
+          label="Source Language"
+          value={sourceLang}
+          allowAuto
+          onChange={setSourceLang}
+        />
+        <LanguageSearchInput
+          label="Target Language (126+)"
+          value={targetLang}
+          onChange={setTargetLang}
+        />
+      </div>
+
+      {/* Engine Configuration */}
+      <div className="mt-3 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090D16]">
+        {mode === "ollama" && (
+          <>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                <Server className="h-3 w-3" />
+                Ollama Server URL (Local, LAN, or HTTPS)
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={ollamaBaseUrl}
+                  onChange={(e) => setOllamaBaseUrl(e.target.value)}
+                  placeholder="http://127.0.0.1:11434 or https://ollama.nifael06.site"
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                />
+                <button
+                  type="button"
+                  disabled={fetchingOllama || isTranslating}
+                  onClick={() => void handleFetchOllamaModels()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${fetchingOllama ? "animate-spin" : ""}`}
+                  />
+                  /api/tags
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                Model
+              </label>
+              {ollamaModels.length > 0 ? (
+                <select
+                  value={ollamaModel}
+                  onChange={(e) => setOllamaModel(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                >
+                  {ollamaModels.map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name}
+                      {m.parameterSize ? ` (${m.parameterSize})` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={ollamaModel}
+                  onChange={(e) => setOllamaModel(e.target.value)}
+                  placeholder="qwen3:14b"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                />
+              )}
+            </div>
+          </>
+        )}
+
+        {(mode === "ai" || mode === "hybrid") && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                AI Provider
+                <select
+                  value={aiProvider}
+                  onChange={(e) => {
+                    const next = e.target.value as ProviderId;
+                    setAiProvider(next);
+                    setAiModel(PROVIDER_DEFAULTS[next].defaultModel);
+                    setAiBaseUrl(PROVIDER_DEFAULTS[next].defaultBaseUrl);
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                >
+                  {BYOK_AI_PROVIDERS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                Model
+                <input
+                  type="text"
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                />
+              </label>
+            </div>
+            <input
+              type="password"
+              value={aiApiKey}
+              onChange={(e) => setAiApiKey(e.target.value)}
+              placeholder="BYOK API key (stored locally on this device only)"
+              autoComplete="off"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+            />
+            {aiProvider === "custom" && (
+              <input
+                type="url"
+                value={aiBaseUrl}
+                onChange={(e) => setAiBaseUrl(e.target.value)}
+                placeholder="OpenAI-compatible Base URL (e.g. http://127.0.0.1:11434/v1)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              />
+            )}
+          </div>
+        )}
+
+        {(mode === "mt" || mode === "hybrid") && (
+          <div className="space-y-2 border-t border-slate-200 pt-2 first:border-t-0 first:pt-0 dark:border-slate-800">
+            <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              Direct MT Engine
+              <select
+                value={mtProvider}
+                onChange={(e) => setMtProvider(e.target.value as MtProviderId)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              >
+                {DIRECT_MT_PROVIDERS.map((p) => (
+                  <option key={p} value={p}>
+                    {MT_PROVIDER_META[p].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {MT_PROVIDER_META[mtProvider].requiresKey && (
+              <input
+                type="password"
+                value={mtApiKey}
+                onChange={(e) => setMtApiKey(e.target.value)}
+                placeholder={`${MT_PROVIDER_META[mtProvider].label} API key`}
+                autoComplete="off"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              />
+            )}
+            {mtProvider === "microsoft-translator" && (
+              <input
+                type="text"
+                value={mtRegion}
+                onChange={(e) => setMtRegion(e.target.value)}
+                placeholder="Azure Region (e.g. southeastasia)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              />
+            )}
+            {mtProvider === "libretranslate" && (
+              <input
+                type="url"
+                value={mtBaseUrl}
+                onChange={(e) => setMtBaseUrl(e.target.value)}
+                placeholder="LibreTranslate URL (e.g. http://127.0.0.1:5000)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              />
+            )}
+            {mode === "hybrid" && (
+              <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                <span>Polish Scope:</span>
+                {(["all", "flagged-only"] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setHybridScope(sc)}
+                    className={`rounded-md px-2 py-0.5 font-medium ${
+                      hybridScope === sc
+                        ? "bg-sky-600 text-white"
+                        : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {sc === "all" ? "All Cues" : "QC Flagged Only"}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode !== "mt" && (
+          <input
+            type="text"
+            value={toneNote}
+            onChange={(e) => setToneNote(e.target.value)}
+            placeholder="Optional tone/style instruction (e.g. concise anime subs)"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+          />
+        )}
+      </div>
+
+      {/* Term Lock Status & Action Buttons */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1">
+          <Languages className="h-3.5 w-3.5 text-sky-500" />
+          Term Lock:{" "}
+          {termLockEnabled
+            ? `${termLockTerms.filter((t) => t.enabled).length} active terms injected`
+            : "Paused"}
+        </span>
+        <button
+          type="button"
+          disabled={isTranslating}
+          onClick={() => void handleTestConnection()}
+          className="text-sky-700 underline-offset-2 hover:underline disabled:opacity-50 dark:text-sky-400"
+        >
+          Test Connection
+        </button>
+      </div>
+
+      {connectionStatus && (
+        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-300">
+          {connectionStatus}
+        </p>
+      )}
+
+      {/* Progress & Controls */}
+      <div className="mt-3 flex items-center gap-2">
+        {!isTranslating ? (
+          <button
+            type="button"
+            onClick={() => void handleRunTranslation()}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+          >
+            <Play className="h-3.5 w-3.5" />
+            Translate {doc.cues.length} Cues
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+          >
+            <Square className="h-3.5 w-3.5" />
+            Cancel Translation
+          </button>
+        )}
+      </div>
+
+      {progress && (
+        <div className="mt-3 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1">
+              {isTranslating ? (
+                <Loader2 className="h-3 w-3 animate-spin text-sky-500" />
+              ) : (
+                <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+              )}
+              {progress.completedCues}/{progress.totalCues} cues (batch{" "}
+              {progress.currentBatch}/{progress.totalBatches})
+            </span>
+            <span className="font-mono">${progress.spentUsd.toFixed(4)}</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div
+              className="h-full rounded-full bg-sky-500 transition-all"
+              style={{
+                width: `${
+                  progress.totalCues > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (progress.completedCues / progress.totalCues) * 100
+                        )
+                      )
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {runMessage && (
+        <p className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200">
+          {runMessage}
+        </p>
+      )}
+    </section>
+  );
+}

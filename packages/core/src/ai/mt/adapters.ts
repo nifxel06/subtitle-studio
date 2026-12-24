@@ -24,6 +24,8 @@ export interface TranslateBatchMtOptions {
   signal?: AbortSignal;
   fetchFn?: typeof fetch;
   htmlMode?: boolean;
+  /** When true (e.g., native Tauri Rust HTTP), never route through /api/mt-proxy. */
+  bypassProxy?: boolean;
   onDownloadProgress?: (percent: number) => void;
 }
 
@@ -369,7 +371,7 @@ async function translateGoogleV2(
       "X-goog-api-key": apiKey,
     },
     body: JSON.stringify(body),
-    useProxy: Boolean(config.useProxy),
+    useProxy: options.bypassProxy ? false : Boolean(config.useProxy),
     signal: options.signal,
     fetchFn: resolveSafeFetch(options.fetchFn),
   });
@@ -441,7 +443,7 @@ async function translateMicrosoftV3(
     headers["Ocp-Apim-Subscription-Region"] = config.region.trim();
   }
 
-  const useProxy = config.useProxy ?? true;
+  const useProxy = options.bypassProxy ? false : (config.useProxy ?? true);
   const response = await performRequest({
     targetUrl: `https://api.cognitive.microsofttranslator.com/translate?${params.toString()}`,
     method: "POST",
@@ -506,9 +508,13 @@ async function translateDeepL(
     body.source_lang = source;
   }
 
-  // DeepL blocks direct browser CORS (HTTP 403) — always route via /api/mt-proxy in browser
+  // DeepL blocks direct browser CORS (HTTP 403) — route via /api/mt-proxy in browser unless bypassed by native HTTP
   const inBrowser = typeof window !== "undefined";
-  const useProxy = inBrowser ? true : Boolean(config.useProxy);
+  const useProxy = options.bypassProxy
+    ? false
+    : inBrowser
+      ? true
+      : Boolean(config.useProxy);
 
   const response = await performRequest({
     targetUrl: `https://${host}/v2/translate`,
@@ -882,7 +888,8 @@ export async function testMtConnection(
   config: MtProviderConfig,
   sourceLang = "en",
   targetLang = "es",
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { fetchFn?: typeof fetch; bypassProxy?: boolean }
 ): Promise<ConnectionTestResult> {
   const startedAt = Date.now();
   const meta = MT_PROVIDER_META[config.provider];
@@ -893,7 +900,12 @@ export async function testMtConnection(
       sourceLang === "auto" ? "en" : sourceLang,
       targetLang === "en" ? "es" : targetLang,
       config,
-      { signal, htmlMode: meta.supportsHtmlTagHandling }
+      {
+        signal,
+        htmlMode: meta.supportsHtmlTagHandling,
+        fetchFn: options?.fetchFn,
+        bypassProxy: options?.bypassProxy,
+      }
     );
     const sample = res.translations[0] || "(empty)";
     return {

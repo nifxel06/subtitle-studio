@@ -17,6 +17,8 @@
     "./subtitles/tools/*": "./src/subtitles/tools/*.ts",
     "./glossary": "./src/glossary/index.ts",
     "./glossary/*": "./src/glossary/*.ts",
+    "./storage": "./src/storage/index.ts",
+    "./storage/*": "./src/storage/*.ts",
     "./ai": "./src/ai/index.ts",
     "./ai/*": "./src/ai/*.ts",
     "./ai/providers": "./src/ai/providers/index.ts",

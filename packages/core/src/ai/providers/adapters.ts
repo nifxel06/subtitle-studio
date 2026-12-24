@@ -570,7 +570,8 @@ export interface ConnectionTestResult {
  */
 export async function testProviderConnection(
   config: ProviderConfig,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fetchFn?: typeof fetch
 ): Promise<ConnectionTestResult> {
   const startedAt = Date.now();
   try {
@@ -582,7 +583,7 @@ export async function testProviderConnection(
           content: 'Reply with JSON: {"ok": true}',
         },
       ],
-      { jsonMode: true, temperature: 0, maxTokens: 256, signal }
+      { jsonMode: true, temperature: 0, maxTokens: 256, signal, fetchFn }
     );
     return {
       ok: true,

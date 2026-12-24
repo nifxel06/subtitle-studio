@@ -1,33 +1,8 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { Glossary } from "@/lib/ai/pipeline/glossary";
 import type { CheckpointRecord } from "@subtitle-studio/core/ai/pipeline/translator";
-import type { GlossaryTerm } from "@/lib/glossary/types";
-import type { SubtitleDocument } from "@/lib/subtitles/types";
+import type { GlossaryRecord, ProjectRecord } from "@subtitle-studio/core/storage";
 
-export type { CheckpointRecord };
-
-export interface ProjectRecord {
-  id: string;
-  fileName: string;
-  updatedAt: number;
-  /** Monotonic per-document write revision used to reject stale debounced writes atomically. */
-  revision?: number;
-  doc: SubtitleDocument;
-  glossary?: Glossary;
-}
-
-export interface GlossaryRecord {
-  id: string;
-  name: string;
-  updatedAt: number;
-  data: Glossary;
-  /** Distinguishes Term Lock glossaries from legacy Show Bible records in db.glossaries. */
-  kind?: "show-bible" | "term-lock";
-  createdAt?: number;
-  terms?: GlossaryTerm[];
-  revision?: number;
-  deletedAt?: number | null;
-}
+export type { CheckpointRecord, GlossaryRecord, ProjectRecord };
 
 export class SubtitleStudioDB extends Dexie {
   projects!: EntityTable<ProjectRecord, "id">;

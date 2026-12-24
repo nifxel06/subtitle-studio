@@ -54,6 +54,8 @@ export interface TranslateDocumentWithMtParams {
     options?: TranslateBatchMtOptions
   ) => Promise<MtBatchResult>;
   fetchFn?: typeof fetch;
+  /** When true (e.g., native Tauri Rust HTTP), never route through /api/mt-proxy. */
+  bypassProxy?: boolean;
   signal?: AbortSignal;
   onProgress?: (event: TranslationProgressEvent) => void;
   retryDelayBaseMs?: number;
@@ -614,6 +616,7 @@ export async function translateDocumentWithMt(
             signal,
             fetchFn: resolveSafeFetch(params.fetchFn),
             htmlMode: meta.supportsHtmlTagHandling,
+            ...(params.bypassProxy ? { bypassProxy: true } : {}),
           }
         );
 

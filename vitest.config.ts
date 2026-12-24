@@ -8,7 +8,11 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    exclude: ["e2e/**", "node_modules/**", ".next/**"],
+    include: [
+      "src/**/*.test.ts",
+      "src/**/*.test.tsx",
+      "apps/native/src/**/*.test.ts",
+    ],
+    exclude: ["e2e/**", "node_modules/**", ".next/**", "apps/native/dist/**"],
   },
 });
