@@ -1,6 +1,7 @@
 import type { ParseWarning, SubtitleCue } from "@/lib/subtitles/types";
 import {
   createCueId,
+  normalizeParserInput,
   parseClockTimestamp,
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
@@ -46,7 +47,7 @@ function splitSbvBlocks(text: string): SbvBlock[] {
 export function parseSbv(text: string): ParsedFormatResult {
   const cues: SubtitleCue[] = [];
   const warnings: ParseWarning[] = [];
-  const blocks = splitSbvBlocks(text);
+  const blocks = splitSbvBlocks(normalizeParserInput(text));
 
   for (const block of blocks) {
     const { lines, startLine } = block;
@@ -75,10 +76,13 @@ export function parseSbv(text: string): ParsedFormatResult {
 
     const cueIndex = cues.length + 1;
     const cueWarnings: ParseWarning[] = [];
-    if (endMs < startMs) {
+    if (endMs <= startMs) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `SBV cue ${cueIndex} ends before it starts.`,
+        message:
+          endMs === startMs
+            ? `SBV cue ${cueIndex} has zero duration.`
+            : `SBV cue ${cueIndex} ends before it starts.`,
         line: startLine,
         cueIndex,
         severity: "warn",

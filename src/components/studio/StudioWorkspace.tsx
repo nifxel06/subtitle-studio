@@ -120,11 +120,9 @@ export function StudioWorkspace() {
   const hydrateFromIndexedDb = useStudioStore((s) => s.hydrateFromIndexedDb);
 
   const [providerConfig, setProviderConfig] = useState<ProviderConfig | null>(
-    () => loadProviderConfig()
+    null
   );
-  const [mtConfig, setMtConfig] = useState<MtProviderConfig | null>(() =>
-    loadMtConfig()
-  );
+  const [mtConfig, setMtConfig] = useState<MtProviderConfig | null>(null);
   const [sourceLang, setSourceLang] = useState("en");
   const [targetLang, setTargetLang] = useState("ms");
   const [engineMode, setEngineMode] = useState<"llm" | "mt" | "hybrid">("llm");
@@ -157,23 +155,36 @@ export function StudioWorkspace() {
       listProfiles(),
       getActiveProfileId(),
     ]);
+    const validActiveId =
+      activeId && list.some((p) => p.id === activeId) ? activeId : null;
     setProfiles(list);
-    setActiveProfileIdState(activeId);
-    return { list, activeId };
+    setActiveProfileIdState(validActiveId);
+    return { list, activeId: validActiveId };
   }, []);
 
   useEffect(() => {
     void hydrateFromIndexedDb();
   }, [hydrateFromIndexedDb]);
 
-  // Hydrate saved profiles and auto-open First-Run Setup Guide once on fresh browser visit
+  // Hydrate browser-only storage configs, mobile drawer default, and saved profiles after mount
+  // so SSR HTML and initial client render match cleanly with zero hydration warnings.
   useEffect(() => {
     let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setProviderConfig(loadProviderConfig());
+      setMtConfig(loadMtConfig());
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setShowTranslatePanel(false);
+      }
+    });
     void Promise.all([listProfiles(), getActiveProfileId()]).then(
       ([list, activeId]) => {
         if (cancelled) return;
+        const validActiveId =
+          activeId && list.some((p) => p.id === activeId) ? activeId : null;
         setProfiles(list);
-        setActiveProfileIdState(activeId);
+        setActiveProfileIdState(validActiveId);
         if (!hasCompletedSetup() && list.length === 0) {
           setSetupGuideOpen(true);
         }
@@ -1037,7 +1048,7 @@ export function StudioWorkspace() {
       </div>
 
       {/* Main Split Workspace: Left = QC Filter + Virtualized Cue Grid, Right = AI Translate Drawer */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <QcFilterBar
             doc={activeDoc}

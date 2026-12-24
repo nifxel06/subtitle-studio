@@ -20,6 +20,8 @@ const NO_STORE_HEADERS = {
 };
 
 function extractClientIp(headers: Headers): string {
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
   const xff = headers.get("x-forwarded-for");
   if (xff) {
     const first = xff.split(",")[0]?.trim();
@@ -28,6 +30,17 @@ function extractClientIp(headers: Headers): string {
   const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
   return "unknown";
+}
+
+function isValidJsonText(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -89,7 +102,14 @@ export async function POST(request: Request): Promise<Response> {
 
   let payload: ProxyRequestPayload;
   try {
-    payload = JSON.parse(rawBodyText) as ProxyRequestPayload;
+    const parsed: unknown = JSON.parse(rawBodyText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json(
+        { error: "Invalid JSON payload." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    payload = parsed as ProxyRequestPayload;
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON payload." },
@@ -128,23 +148,59 @@ export async function POST(request: Request): Promise<Response> {
       signal: controller.signal,
     });
 
-    const upstreamText = await upstream.text();
-    const contentType =
-      upstream.headers.get("content-type") || "application/json; charset=utf-8";
     const retryAfter = upstream.headers.get("retry-after");
-
     const responseHeaders = new Headers({
-      "Content-Type": contentType,
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
     });
     if (retryAfter) {
       responseHeaders.set("Retry-After", retryAfter);
     }
 
-    return new Response(upstreamText, {
-      status: upstream.status,
-      headers: responseHeaders,
-    });
+    // Reject unexpected upstream 3xx redirects cleanly so secrets are never redirected
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return NextResponse.json(
+        {
+          error: `Upstream MT service returned an unexpected redirect (HTTP ${upstream.status}). Check your endpoint and region settings.`,
+        },
+        { status: 502, headers: responseHeaders }
+      );
+    }
+
+    const upstreamText = await upstream.text();
+    const isJson = isValidJsonText(upstreamText);
+
+    if (isJson) {
+      return new Response(upstreamText, {
+        status: upstream.status,
+        headers: responseHeaders,
+      });
+    }
+
+    // Upstream returned non-JSON (e.g., HTML 502/504/429 gateway page or empty body)
+    if (!upstream.ok) {
+      const errorMessage =
+        upstream.status === 429
+          ? "Upstream MT rate limit reached (HTTP 429). Please retry shortly."
+          : upstream.status === 401 || upstream.status === 403
+            ? `Upstream MT rejected authentication (HTTP ${upstream.status}). Check your API key and tier.`
+            : upstream.status === 404
+              ? "Upstream MT endpoint not found (HTTP 404). Check your endpoint/region settings."
+              : `Upstream MT returned non-JSON error (HTTP ${upstream.status}).`;
+
+      return NextResponse.json(
+        { error: errorMessage },
+        { status: upstream.status, headers: responseHeaders }
+      );
+    }
+
+    // Upstream returned 2xx with empty or non-JSON body (e.g., HTML maintenance page)
+    return NextResponse.json(
+      {
+        error: `Upstream MT returned an unexpected non-JSON response (HTTP ${upstream.status}).`,
+      },
+      { status: 502, headers: responseHeaders }
+    );
   } catch (err) {
     const isTimeout =
       (err instanceof DOMException && err.name === "AbortError") ||

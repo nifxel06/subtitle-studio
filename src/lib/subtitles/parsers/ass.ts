@@ -5,6 +5,7 @@ import type {
 } from "@/lib/subtitles/types";
 import {
   createCueId,
+  normalizeParserInput,
   parseClockTimestamp,
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
@@ -47,7 +48,7 @@ export function parseAss(text: string): ParsedFormatResult {
   const warnings: ParseWarning[] = [];
   const rawMetadata: SubtitleRawMetadata = {};
 
-  const lines = text.split("\n");
+  const lines = normalizeParserInput(text).split("\n");
   let currentSection = "";
   const sectionBuffers = new Map<string, string[]>();
   const extraSections: Record<string, string> = {};
@@ -156,10 +157,13 @@ export function parseAss(text: string): ParsedFormatResult {
     const cueIndex = cues.length + 1;
     const cueWarnings: ParseWarning[] = [];
 
-    if (endMs < startMs) {
+    if (endMs <= startMs) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `ASS cue ${cueIndex} ends before it starts (${startRaw} -> ${endRaw}).`,
+        message:
+          endMs === startMs
+            ? `ASS cue ${cueIndex} has zero duration (${startRaw} -> ${endRaw}).`
+            : `ASS cue ${cueIndex} ends before it starts (${startRaw} -> ${endRaw}).`,
         line: lineNo,
         cueIndex,
         severity: "warn",

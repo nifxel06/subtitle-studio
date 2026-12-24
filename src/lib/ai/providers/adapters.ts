@@ -57,8 +57,14 @@ function extractErrorMessage(bodyText: string, status: number): string {
   } catch {
     // Non-JSON body
   }
+  if (status === 404) {
+    return "Model or endpoint not found (HTTP 404). Verify your Model ID and Base URL.";
+  }
   const compact = bodyText.trim().slice(0, 240);
-  return compact || `Provider request failed with HTTP ${status}`;
+  if (compact && !/^<!doctype html|^<html/i.test(compact)) {
+    return compact;
+  }
+  return `Provider request failed with HTTP ${status}`;
 }
 
 function classifyHttpError(
@@ -244,6 +250,12 @@ async function callOpenAiCompatible(
   }
 
   const content = data.choices?.[0]?.message?.content ?? "";
+  if (!content.trim()) {
+    throw new AiProviderError(
+      "Model returned an empty response. Try retrying or switching to another model.",
+      { code: "server", status: response.status }
+    );
+  }
   return {
     content,
     inputTokens: data.usage?.prompt_tokens ?? 0,
@@ -355,6 +367,13 @@ async function callGemini(
     .map((part) => part.text ?? "")
     .join("");
 
+  if (!content.trim()) {
+    throw new AiProviderError(
+      "Gemini returned an empty response (the output may have been filtered). Try retrying or adjusting batch size.",
+      { code: "server", status: response.status }
+    );
+  }
+
   const outputTokens =
     (data.usageMetadata?.candidatesTokenCount ?? 0) +
     (data.usageMetadata?.thoughtsTokenCount ?? 0);
@@ -446,6 +465,13 @@ async function callAnthropic(
     .filter((block) => block.type === "text" && typeof block.text === "string")
     .map((block) => block.text ?? "")
     .join("");
+
+  if (!content.trim()) {
+    throw new AiProviderError(
+      "Anthropic returned an empty response. Try retrying or switching models.",
+      { code: "server", status: response.status }
+    );
+  }
 
   return {
     content,

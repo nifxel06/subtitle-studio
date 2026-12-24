@@ -159,6 +159,13 @@ function buildStylesSection(
   return lines.join("\n");
 }
 
+function sanitizeAssField(value: string): string {
+  return value
+    .replace(/[\r\n,]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function buildDialogueLine(
   columns: string[],
   cue: SubtitleCue,
@@ -167,13 +174,32 @@ function buildDialogueLine(
 ): string {
   const start = formatAssTimestamp(cue.startMs);
   const end = formatAssTimestamp(cue.endMs);
-  const layer = typeof cue.meta?.layer === "string" ? cue.meta.layer : "0";
-  const marked = typeof cue.meta?.marked === "string" ? cue.meta.marked : "Marked=0";
-  const name = cue.speaker ?? "";
-  const marginL = typeof cue.meta?.marginL === "string" ? cue.meta.marginL : "0";
-  const marginR = typeof cue.meta?.marginR === "string" ? cue.meta.marginR : "0";
-  const marginV = typeof cue.meta?.marginV === "string" ? cue.meta.marginV : "0";
-  const effect = typeof cue.meta?.effect === "string" ? cue.meta.effect : "";
+  const layer =
+    typeof cue.meta?.layer === "string"
+      ? sanitizeAssField(cue.meta.layer) || "0"
+      : "0";
+  const marked =
+    typeof cue.meta?.marked === "string"
+      ? sanitizeAssField(cue.meta.marked) || "Marked=0"
+      : "Marked=0";
+  const name = sanitizeAssField(cue.speaker ?? "");
+  const marginL =
+    typeof cue.meta?.marginL === "string"
+      ? sanitizeAssField(cue.meta.marginL) || "0"
+      : "0";
+  const marginR =
+    typeof cue.meta?.marginR === "string"
+      ? sanitizeAssField(cue.meta.marginR) || "0"
+      : "0";
+  const marginV =
+    typeof cue.meta?.marginV === "string"
+      ? sanitizeAssField(cue.meta.marginV) || "0"
+      : "0";
+  const effect =
+    typeof cue.meta?.effect === "string"
+      ? sanitizeAssField(cue.meta.effect)
+      : "";
+  const safeStyle = sanitizeAssField(styleName) || "Default";
   const assText = sanitizeAssText(text);
 
   const values = columns.map((col) => {
@@ -187,7 +213,7 @@ function buildDialogueLine(
       case "end":
         return end;
       case "style":
-        return styleName;
+        return safeStyle;
       case "name":
         return name;
       case "marginl":

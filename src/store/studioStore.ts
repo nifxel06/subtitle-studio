@@ -569,19 +569,41 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       set((state) => {
         const mergedDocs = { ...state.documents };
         const mergedGlossaries = { ...state.glossariesByDocId };
+        let firstValidId: string | null = null;
 
         for (const rec of records) {
-          if (!mergedDocs[rec.id]) {
-            mergedDocs[rec.id] = rec.doc;
+          if (
+            !rec ||
+            typeof rec.id !== "string" ||
+            !rec.doc ||
+            typeof rec.doc !== "object" ||
+            !Array.isArray(rec.doc.cues)
+          ) {
+            continue;
           }
-          if (rec.glossary && !mergedGlossaries[rec.id]) {
+          if (!firstValidId) {
+            firstValidId = rec.id;
+          }
+          if (!mergedDocs[rec.id]) {
+            mergedDocs[rec.id] = {
+              ...rec.doc,
+              warnings: Array.isArray(rec.doc.warnings) ? rec.doc.warnings : [],
+              rawMetadata:
+                rec.doc.rawMetadata && typeof rec.doc.rawMetadata === "object"
+                  ? rec.doc.rawMetadata
+                  : {},
+            };
+          }
+          if (rec.glossary && typeof rec.glossary === "object" && !mergedGlossaries[rec.id]) {
             mergedGlossaries[rec.id] = rec.glossary;
           }
         }
 
         const nextActive =
-          state.activeDocId ??
-          records[0]?.id ??
+          (state.activeDocId && mergedDocs[state.activeDocId]
+            ? state.activeDocId
+            : null) ??
+          firstValidId ??
           Object.keys(mergedDocs)[0] ??
           null;
 

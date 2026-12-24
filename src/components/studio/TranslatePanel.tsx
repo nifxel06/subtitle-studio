@@ -159,13 +159,12 @@ export function TranslatePanel({
   const [runMtDraftFirst, setRunMtDraftFirst] = useState(true);
   const [mtDraftBaseLang, setMtDraftBaseLang] = useState<string>("ms");
   const [polishScope, setPolishScope] = useState<PolishScope>("flagged-only");
-  const [detectorAvailable] = useState<boolean>(() =>
-    isChromeLanguageDetectorAvailable()
-  );
+  const [detectorAvailable, setDetectorAvailable] = useState<boolean>(false);
   const [isDetectingLang, setIsDetectingLang] = useState(false);
   const [detectNotice, setDetectNotice] = useState<string | null>(null);
 
   // A/B Compare modal state
+  const abAbortControllerRef = useRef<AbortController | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareResult, setCompareResult] =
@@ -193,6 +192,18 @@ export function TranslatePanel({
   const [outputTokens, setOutputTokens] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const [logs, setLogs] = useState<TranslationLogEntry[]>([]);
+
+  useEffect(() => {
+    setDetectorAvailable(isChromeLanguageDetectorAvailable());
+  }, []);
+
+  // Abort any in-flight translation or A/B compare fetch if panel unmounts
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abAbortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || typeof indexedDB === "undefined") return;
@@ -369,6 +380,12 @@ export function TranslatePanel({
     }
   };
 
+  const handleCancelAbCompare = () => {
+    abAbortControllerRef.current?.abort();
+    abAbortControllerRef.current = null;
+    setCompareLoading(false);
+  };
+
   const handleRunAbCompare = async () => {
     if (!providerConfig || !hasValidLlmKey) {
       onOpenByokModal("llm");
@@ -378,6 +395,10 @@ export function TranslatePanel({
       onOpenByokModal("mt");
       return;
     }
+
+    abAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abAbortControllerRef.current = controller;
 
     setCompareOpen(true);
     setCompareLoading(true);
@@ -398,13 +419,25 @@ export function TranslatePanel({
         glossary: hasGlossaryContent ? glossary : undefined,
         tone: toneInstruction.trim() || undefined,
         sampleSize: 15,
+        signal: controller.signal,
       });
-      setCompareResult(result);
+      if (!controller.signal.aborted) {
+        setCompareResult(result);
+      }
     } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        return;
+      }
       setCompareError(
         err instanceof Error ? err.message : "A/B sample comparison failed."
       );
     } finally {
+      if (abAbortControllerRef.current === controller) {
+        abAbortControllerRef.current = null;
+      }
       setCompareLoading(false);
     }
   };
@@ -483,201 +516,235 @@ export function TranslatePanel({
       glossary.characters.length > 0 ||
       glossary.terms.length > 0;
 
+    const safeBatchSize = Number.isFinite(batchSize)
+      ? Math.min(50, Math.max(5, Math.floor(batchSize)))
+      : 25;
+
     let lastStatus: TranslationJobStatus = "completed";
     let cumulativeSpend = 0;
     let cumulativeIn = 0;
     let cumulativeOut = 0;
     let totalFailed = 0;
 
-    for (let docIdx = 0; docIdx < targetDocs.length; docIdx += 1) {
-      const docToTranslate =
-        useStudioStore.getState().documents[targetDocs[docIdx].id] ??
-        targetDocs[docIdx];
+    try {
+      for (let docIdx = 0; docIdx < targetDocs.length; docIdx += 1) {
+        const docToTranslate =
+          useStudioStore.getState().documents[targetDocs[docIdx].id] ??
+          targetDocs[docIdx];
 
-      setCurrentDocLabel(
-        targetDocs.length > 1
-          ? `[${docIdx + 1}/${targetDocs.length}] ${docToTranslate.fileName}`
-          : docToTranslate.fileName
-      );
-
-      updateDoc(
-        docToTranslate.id,
-        (draft) => {
-          draft.warnings = [...draft.warnings];
-        },
-        { recordUndo: true }
-      );
-
-      const onBatchProgress = (ev: {
-        completedCues: number;
-        totalCues: number;
-        currentBatch: number;
-        totalBatches: number;
-        spentUsd: number;
-        inputTokens: number;
-        outputTokens: number;
-        lastBatchUpdates: Record<string, string>;
-        logEntry?: TranslationLogEntry;
-      }) => {
-        setCompletedCues(ev.completedCues);
-        setTotalCues(ev.totalCues);
-        setCurrentBatch(ev.currentBatch);
-        setTotalBatches(ev.totalBatches);
-        setSpentUsd(
-          Math.round((cumulativeSpend + ev.spentUsd) * 1_000_000) / 1_000_000
+        setCurrentDocLabel(
+          targetDocs.length > 1
+            ? `[${docIdx + 1}/${targetDocs.length}] ${docToTranslate.fileName}`
+            : docToTranslate.fileName
         );
-        setInputTokens(cumulativeIn + ev.inputTokens);
-        setOutputTokens(cumulativeOut + ev.outputTokens);
 
-        const logItem = ev.logEntry;
-        if (logItem) {
-          setLogs((prev) => [...prev.slice(-150), logItem]);
-        }
+        updateDoc(
+          docToTranslate.id,
+          (draft) => {
+            draft.warnings = [...draft.warnings];
+          },
+          { recordUndo: true }
+        );
 
-        const batchEntries = Object.entries(ev.lastBatchUpdates);
-        if (batchEntries.length > 0) {
-          updateDoc(
-            docToTranslate.id,
-            (draft) => {
-              const byId = new Map(draft.cues.map((c) => [c.id, c]));
-              for (const [cueId, translatedText] of batchEntries) {
-                const targetCue = byId.get(cueId);
-                if (targetCue && !targetCue.userEdited) {
-                  targetCue.translatedText = translatedText;
-                }
-              }
-            },
-            { recordUndo: false }
+        const onBatchProgress = (ev: {
+          completedCues: number;
+          totalCues: number;
+          currentBatch: number;
+          totalBatches: number;
+          spentUsd: number;
+          inputTokens: number;
+          outputTokens: number;
+          lastBatchUpdates: Record<string, string>;
+          logEntry?: TranslationLogEntry;
+        }) => {
+          setCompletedCues(ev.completedCues);
+          setTotalCues(ev.totalCues);
+          setCurrentBatch(ev.currentBatch);
+          setTotalBatches(ev.totalBatches);
+          setSpentUsd(
+            Math.round((cumulativeSpend + ev.spentUsd) * 1_000_000) / 1_000_000
           );
+          setInputTokens(cumulativeIn + ev.inputTokens);
+          setOutputTokens(cumulativeOut + ev.outputTokens);
+
+          const logItem = ev.logEntry;
+          if (logItem) {
+            setLogs((prev) => [...prev.slice(-150), logItem]);
+          }
+
+          const batchEntries = Object.entries(ev.lastBatchUpdates);
+          if (batchEntries.length > 0) {
+            updateDoc(
+              docToTranslate.id,
+              (draft) => {
+                const byId = new Map(draft.cues.map((c) => [c.id, c]));
+                for (const [cueId, translatedText] of batchEntries) {
+                  const targetCue = byId.get(cueId);
+                  if (targetCue && !targetCue.userEdited) {
+                    targetCue.translatedText = translatedText;
+                  }
+                }
+              },
+              { recordUndo: false }
+            );
+          }
+        };
+
+        if (engineMode === "llm" && providerConfig) {
+          const jobId = `${docToTranslate.id}:${targetLang}`;
+          if (!resumeMode) {
+            await dexieCheckpointAdapter.clear(jobId).catch(() => {});
+          }
+
+          const safeCap = Number.isFinite(providerConfig.maxSpendUsd)
+            ? Math.max(0, providerConfig.maxSpendUsd)
+            : 0;
+          const result = await translateDocument({
+            doc: docToTranslate,
+            sourceLang: sourceLang !== "auto" ? sourceLang : undefined,
+            targetLang,
+            config: {
+              ...providerConfig,
+              maxSpendUsd:
+                safeCap > 0 ? Math.max(0, safeCap - cumulativeSpend) : 0,
+            },
+            glossary: hasGlossaryContent ? glossary : undefined,
+            tone: toneInstruction.trim() || glossary.tone || undefined,
+            batchSize: safeBatchSize,
+            jobId,
+            resume: resumeMode,
+            checkpointAdapter: dexieCheckpointAdapter,
+            signal: controller.signal,
+            onProgress: onBatchProgress,
+          });
+
+          cumulativeSpend += result.spentUsd;
+          cumulativeIn += result.inputTokens;
+          cumulativeOut += result.outputTokens;
+          totalFailed += result.failedCueIds.length;
+          setFailedCount(totalFailed);
+          onFailedCuesUpdated(
+            docToTranslate.id,
+            result.failedCueIds,
+            result.failedReasons
+          );
+
+          lastStatus = result.status;
+        } else if (engineMode === "mt") {
+          const effectiveSrc = effectiveSourceForMt;
+          const jobId = `mt:${effectiveMtConfig.provider}:${docToTranslate.id}:${effectiveSrc}:${mtTargetCode}`;
+          if (!resumeMode) {
+            await dexieCheckpointAdapter.clear(jobId).catch(() => {});
+          }
+
+          const cap =
+            effectiveMtConfig.maxSpendUsd !== undefined &&
+            Number.isFinite(effectiveMtConfig.maxSpendUsd)
+              ? Math.max(0, effectiveMtConfig.maxSpendUsd)
+              : 0;
+          const result = await translateDocumentWithMt({
+            doc: docToTranslate,
+            sourceLang: effectiveSrc,
+            targetLang: mtTargetCode,
+            config: {
+              ...effectiveMtConfig,
+              maxSpendUsd: cap > 0 ? Math.max(0, cap - cumulativeSpend) : 0,
+            },
+            stitchIncompleteSentences,
+            jobId,
+            resume: resumeMode,
+            checkpointAdapter: dexieCheckpointAdapter,
+            signal: controller.signal,
+            onProgress: onBatchProgress,
+          });
+
+          cumulativeSpend += result.spentUsd;
+          cumulativeIn += result.charactersUsed;
+          totalFailed += result.failedCueIds.length;
+          setFailedCount(totalFailed);
+          onFailedCuesUpdated(
+            docToTranslate.id,
+            result.failedCueIds,
+            result.failedReasons
+          );
+
+          lastStatus = result.status;
+        } else if (engineMode === "hybrid" && providerConfig) {
+          const effectiveSrc = effectiveSourceForMt;
+          const safeCap = Number.isFinite(providerConfig.maxSpendUsd)
+            ? Math.max(0, providerConfig.maxSpendUsd)
+            : 0;
+          const result = await polishTranslatedDocument({
+            doc: docToTranslate,
+            sourceLang: effectiveSrc,
+            targetLang,
+            mtDraftTargetLang: targetIsCustom ? mtDraftBaseLang : mtTargetCode,
+            aiConfig: {
+              ...providerConfig,
+              maxSpendUsd:
+                safeCap > 0 ? Math.max(0, safeCap - cumulativeSpend) : 0,
+            },
+            mtConfig: runMtDraftFirst ? effectiveMtConfig : undefined,
+            runMtDraftFirst,
+            stitchIncompleteSentences,
+            glossary: hasGlossaryContent ? glossary : undefined,
+            tone: toneInstruction.trim() || glossary.tone || undefined,
+            qcProfile,
+            scope: polishScope,
+            batchSize: safeBatchSize,
+            checkpointAdapter: dexieCheckpointAdapter,
+            signal: controller.signal,
+            onProgress: onBatchProgress,
+          });
+
+          cumulativeSpend += result.spentUsd;
+          cumulativeIn += result.inputTokens;
+          cumulativeOut += result.outputTokens;
+          totalFailed += result.failedCueIds.length;
+          setFailedCount(totalFailed);
+          onFailedCuesUpdated(
+            docToTranslate.id,
+            result.failedCueIds,
+            result.failedReasons
+          );
+
+          lastStatus = result.status;
         }
-      };
 
-      if (engineMode === "llm" && providerConfig) {
-        const jobId = `${docToTranslate.id}:${targetLang}`;
-        if (!resumeMode) {
-          await dexieCheckpointAdapter.clear(jobId).catch(() => {});
+        if (
+          lastStatus === "aborted" ||
+          lastStatus === "budget_reached" ||
+          lastStatus === "paused_error"
+        ) {
+          break;
         }
-
-        const result = await translateDocument({
-          doc: docToTranslate,
-          sourceLang: sourceLang !== "auto" ? sourceLang : undefined,
-          targetLang,
-          config: {
-            ...providerConfig,
-            maxSpendUsd:
-              providerConfig.maxSpendUsd > 0
-                ? Math.max(0, providerConfig.maxSpendUsd - cumulativeSpend)
-                : 0,
-          },
-          glossary: hasGlossaryContent ? glossary : undefined,
-          tone: toneInstruction.trim() || glossary.tone || undefined,
-          batchSize,
-          jobId,
-          resume: resumeMode,
-          checkpointAdapter: dexieCheckpointAdapter,
-          signal: controller.signal,
-          onProgress: onBatchProgress,
-        });
-
-        cumulativeSpend += result.spentUsd;
-        cumulativeIn += result.inputTokens;
-        cumulativeOut += result.outputTokens;
-        totalFailed += result.failedCueIds.length;
-        setFailedCount(totalFailed);
-        onFailedCuesUpdated(
-          docToTranslate.id,
-          result.failedCueIds,
-          result.failedReasons
-        );
-
-        lastStatus = result.status;
-      } else if (engineMode === "mt") {
-        const effectiveSrc = effectiveSourceForMt;
-        const jobId = `mt:${effectiveMtConfig.provider}:${docToTranslate.id}:${effectiveSrc}:${mtTargetCode}`;
-        if (!resumeMode) {
-          await dexieCheckpointAdapter.clear(jobId).catch(() => {});
-        }
-
-        const cap = effectiveMtConfig.maxSpendUsd ?? 0;
-        const result = await translateDocumentWithMt({
-          doc: docToTranslate,
-          sourceLang: effectiveSrc,
-          targetLang: mtTargetCode,
-          config: {
-            ...effectiveMtConfig,
-            maxSpendUsd: cap > 0 ? Math.max(0, cap - cumulativeSpend) : 0,
-          },
-          stitchIncompleteSentences,
-          jobId,
-          resume: resumeMode,
-          checkpointAdapter: dexieCheckpointAdapter,
-          signal: controller.signal,
-          onProgress: onBatchProgress,
-        });
-
-        cumulativeSpend += result.spentUsd;
-        cumulativeIn += result.charactersUsed;
-        totalFailed += result.failedCueIds.length;
-        setFailedCount(totalFailed);
-        onFailedCuesUpdated(
-          docToTranslate.id,
-          result.failedCueIds,
-          result.failedReasons
-        );
-
-        lastStatus = result.status;
-      } else if (engineMode === "hybrid" && providerConfig) {
-        const effectiveSrc = effectiveSourceForMt;
-        const result = await polishTranslatedDocument({
-          doc: docToTranslate,
-          sourceLang: effectiveSrc,
-          targetLang,
-          mtDraftTargetLang: targetIsCustom ? mtDraftBaseLang : mtTargetCode,
-          aiConfig: {
-            ...providerConfig,
-            maxSpendUsd:
-              providerConfig.maxSpendUsd > 0
-                ? Math.max(0, providerConfig.maxSpendUsd - cumulativeSpend)
-                : 0,
-          },
-          mtConfig: runMtDraftFirst ? effectiveMtConfig : undefined,
-          runMtDraftFirst,
-          stitchIncompleteSentences,
-          glossary: hasGlossaryContent ? glossary : undefined,
-          tone: toneInstruction.trim() || glossary.tone || undefined,
-          qcProfile,
-          scope: polishScope,
-          batchSize,
-          checkpointAdapter: dexieCheckpointAdapter,
-          signal: controller.signal,
-          onProgress: onBatchProgress,
-        });
-
-        cumulativeSpend += result.spentUsd;
-        cumulativeIn += result.inputTokens;
-        cumulativeOut += result.outputTokens;
-        totalFailed += result.failedCueIds.length;
-        setFailedCount(totalFailed);
-        onFailedCuesUpdated(
-          docToTranslate.id,
-          result.failedCueIds,
-          result.failedReasons
-        );
-
-        lastStatus = result.status;
       }
-
+    } catch (err) {
       if (
-        lastStatus === "aborted" ||
-        lastStatus === "budget_reached" ||
-        lastStatus === "paused_error"
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
       ) {
-        break;
+        lastStatus = "aborted";
+      } else {
+        lastStatus = "paused_error";
+        setLogs((prev) => [
+          ...prev.slice(-150),
+          {
+            timestamp: Date.now(),
+            level: "error",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Unexpected error during translation run.",
+          },
+        ]);
       }
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      setJobStatus(lastStatus);
     }
-
-    abortControllerRef.current = null;
-    setJobStatus(lastStatus);
   };
 
   const handlePause = () => {
@@ -705,7 +772,7 @@ export function TranslatePanel({
         : hasValidLlmKey && (!runMtDraftFirst || hasValidMtConfig);
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-zinc-800 bg-zinc-950 lg:w-[410px] xl:w-[440px]">
+    <aside className="fixed inset-0 z-40 flex h-full w-full flex-col border-l border-zinc-800 bg-zinc-950 lg:static lg:z-auto lg:w-[410px] lg:shrink-0 xl:w-[440px]">
       {/* Drawer Header */}
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
         <div className="flex items-center gap-2">
@@ -913,7 +980,7 @@ export function TranslatePanel({
 
         {/* Language & Batch Controls (Unified 100+ Language Combobox) */}
         <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
-          <div className="flex items-end gap-1.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-1.5">
             <LanguageCombobox
               id="translate-source-language"
               label="Source Language"
@@ -956,7 +1023,7 @@ export function TranslatePanel({
               }}
               title="Swap source and target languages"
               aria-label="Swap source and target languages"
-              className="mb-0.5 inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-white disabled:opacity-35"
+              className="inline-flex h-[30px] w-full shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-white disabled:opacity-35 sm:mb-0.5 sm:w-[30px]"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
             </button>
@@ -1091,10 +1158,17 @@ export function TranslatePanel({
                   type="number"
                   min={5}
                   max={50}
-                  value={batchSize}
-                  onChange={(e) =>
-                    setBatchSize(
-                      Math.min(50, Math.max(5, Number(e.target.value) || 25))
+                  value={Number.isFinite(batchSize) ? batchSize : 25}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (!Number.isFinite(parsed)) return;
+                    setBatchSize(Math.floor(parsed));
+                  }}
+                  onBlur={() =>
+                    setBatchSize((prev) =>
+                      Number.isFinite(prev)
+                        ? Math.min(50, Math.max(5, Math.floor(prev)))
+                        : 25
                     )
                   }
                   className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
@@ -1612,7 +1686,11 @@ export function TranslatePanel({
         result={compareResult}
         error={compareError}
         maxCps={QC_PROFILES[qcProfile].maxCps}
-        onClose={() => setCompareOpen(false)}
+        onCancel={handleCancelAbCompare}
+        onClose={() => {
+          handleCancelAbCompare();
+          setCompareOpen(false);
+        }}
       />
     </aside>
   );

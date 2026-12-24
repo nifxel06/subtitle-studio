@@ -1,4 +1,4 @@
-const CACHE_NAME = "subtitle-studio-shell-v1";
+const CACHE_NAME = "subtitle-studio-shell-v1.0.1";
 const PRECACHE_URLS = ["/icon.svg", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -36,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   // Never intercept cross-origin requests (BYOK AI/MT APIs, Ollama, etc.)
   if (url.origin !== self.location.origin) return;
 
-  // Never cache /api/* (e.g., /api/mt-proxy) or OAuth callback routes
+  // Never cache /api/* (e.g., /api/mt-proxy, /api/health) or OAuth callback routes
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) {
     return;
   }
@@ -70,7 +70,7 @@ self.addEventListener("fetch", (event) => {
             }
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached ?? new Response("", { status: 503 }));
 
         return cached || networkPromise;
       })

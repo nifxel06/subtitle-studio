@@ -5,6 +5,7 @@ import type {
 } from "@/lib/subtitles/types";
 import {
   createCueId,
+  normalizeParserInput,
   parseClockTimestamp,
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
@@ -81,7 +82,7 @@ function splitIntoSrtBlocks(text: string): LineBlock[] {
 export function parseSrt(text: string): ParsedFormatResult {
   const cues: SubtitleCue[] = [];
   const warnings: ParseWarning[] = [];
-  const blocks = splitIntoSrtBlocks(text);
+  const blocks = splitIntoSrtBlocks(normalizeParserInput(text));
 
   for (const block of blocks) {
     const { lines, startLine } = block;
@@ -145,10 +146,13 @@ export function parseSrt(text: string): ParsedFormatResult {
       warnings.push(warn);
     }
 
-    if (endMs < startMs) {
+    if (endMs <= startMs) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `Cue ${cueIndex} ends before it starts (${strictMatch[1]} --> ${strictMatch[2]}).`,
+        message:
+          endMs === startMs
+            ? `Cue ${cueIndex} has zero duration (${strictMatch[1]} --> ${strictMatch[2]}).`
+            : `Cue ${cueIndex} ends before it starts (${strictMatch[1]} --> ${strictMatch[2]}).`,
         line: startLine + timeLineIdx,
         cueIndex,
         severity: "warn",

@@ -86,7 +86,14 @@ function readPayloadFromStorage(storage: Storage | null): StoredProviderPayload 
     const raw = storage.getItem(CONFIGS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredProviderPayload;
-    if (!parsed || typeof parsed !== "object" || typeof parsed.configs !== "object") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      !parsed.configs ||
+      typeof parsed.configs !== "object" ||
+      Array.isArray(parsed.configs)
+    ) {
       return null;
     }
     const activeRaw = storage.getItem(ACTIVE_PROVIDER_KEY) as ProviderId | null;
@@ -132,7 +139,14 @@ function readMtPayloadFromStorage(storage: Storage | null): StoredMtPayload | nu
     const raw = storage.getItem(MT_CONFIGS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredMtPayload;
-    if (!parsed || typeof parsed !== "object" || typeof parsed.configs !== "object") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      !parsed.configs ||
+      typeof parsed.configs !== "object" ||
+      Array.isArray(parsed.configs)
+    ) {
       return null;
     }
     const activeRaw = storage.getItem(ACTIVE_MT_PROVIDER_KEY) as MtProviderId | null;
@@ -330,22 +344,32 @@ const RETIRED_MODEL_MIGRATIONS: Record<
 };
 
 function migrateRetiredProviderConfig(config: ProviderConfig): ProviderConfig {
-  const migration = RETIRED_MODEL_MIGRATIONS[config.model.trim()];
+  const modelStr = typeof config.model === "string" ? config.model.trim() : "";
+  const safeConfig: ProviderConfig = {
+    ...config,
+    apiKey: typeof config.apiKey === "string" ? config.apiKey : "",
+    model: modelStr,
+    maxSpendUsd:
+      typeof config.maxSpendUsd === "number" && Number.isFinite(config.maxSpendUsd)
+        ? Math.max(0, config.maxSpendUsd)
+        : 0.5,
+  };
+  const migration = RETIRED_MODEL_MIGRATIONS[modelStr];
   if (migration) {
     return {
-      ...config,
+      ...safeConfig,
       model: migration.model,
       inputPricePer1M: migration.inPrice,
       outputPricePer1M: migration.outPrice,
-      ...(migration.geminiThinkingLevel && !config.geminiThinkingLevel
+      ...(migration.geminiThinkingLevel && !safeConfig.geminiThinkingLevel
         ? { geminiThinkingLevel: migration.geminiThinkingLevel }
         : {}),
     };
   }
-  if (config.provider === "gemini" && !config.geminiThinkingLevel) {
-    return { ...config, geminiThinkingLevel: "low" };
+  if (safeConfig.provider === "gemini" && !safeConfig.geminiThinkingLevel) {
+    return { ...safeConfig, geminiThinkingLevel: "low" };
   }
-  return { ...config };
+  return safeConfig;
 }
 
 /**
@@ -360,7 +384,10 @@ export function loadProviderConfig(provider?: ProviderId): ProviderConfig | null
   if (!targetProvider) return null;
 
   const found = payload.configs[targetProvider];
-  return found ? migrateRetiredProviderConfig(found) : null;
+  if (!found || typeof found !== "object" || Array.isArray(found)) {
+    return null;
+  }
+  return migrateRetiredProviderConfig(found);
 }
 
 /**
@@ -398,7 +425,16 @@ export function loadMtConfig(provider?: MtProviderId): MtProviderConfig | null {
   if (!targetProvider) return null;
 
   const found = payload.configs[targetProvider];
-  return found ? { ...found } : null;
+  if (!found || typeof found !== "object" || Array.isArray(found)) {
+    return null;
+  }
+  return {
+    ...found,
+    maxSpendUsd:
+      typeof found.maxSpendUsd === "number" && Number.isFinite(found.maxSpendUsd)
+        ? Math.max(0, found.maxSpendUsd)
+        : found.maxSpendUsd,
+  };
 }
 
 /**

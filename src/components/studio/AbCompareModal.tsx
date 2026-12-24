@@ -10,6 +10,7 @@ export interface AbCompareModalProps {
   result: CompareEnginesResult | null;
   error: string | null;
   maxCps: number;
+  onCancel?: () => void;
   onClose: () => void;
 }
 
@@ -19,9 +20,17 @@ export function AbCompareModal({
   result,
   error,
   maxCps,
+  onCancel,
   onClose,
 }: AbCompareModalProps) {
   if (!open) return null;
+
+  const handleClose = () => {
+    if (isLoading) {
+      onCancel?.();
+    }
+    onClose();
+  };
 
   return (
     <div
@@ -47,7 +56,7 @@ export function AbCompareModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
             aria-label="Close comparison modal"
           >
@@ -61,6 +70,15 @@ export function AbCompareModal({
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-xs text-zinc-400">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
               <span>Running MT and AI/LLM side-by-side on sample cues...</span>
+              {onCancel && (
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="mt-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-rose-500/50 hover:text-rose-200"
+                >
+                  Cancel Comparison
+                </button>
+              )}
             </div>
           )}
 
@@ -180,10 +198,10 @@ export function AbCompareModal({
         <div className="flex justify-end border-t border-zinc-800 bg-zinc-900/50 px-5 py-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
           >
-            Close
+            {isLoading ? "Cancel" : "Close"}
           </button>
         </div>
       </div>

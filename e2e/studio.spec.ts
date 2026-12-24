@@ -573,4 +573,54 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("10. Mobile viewport (390x844) renders / and /studio cleanly with zero hydration/console errors and usable LanguageCombobox", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // Skip first-run modal to inspect main mobile workspace directly
+    await bypassFirstRunSetup(page);
+
+    // 1. Landing page on mobile
+    await page.goto("/", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    // 2. Studio on mobile -> CueGrid should be visible (TranslatePanel starts collapsed on <1024px)
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+    const cue1Target = page.getByLabel("Cue 1 target translation");
+    await expect(cue1Target).toBeVisible();
+
+    // 3. Open AI Translate mobile overlay drawer & test LanguageCombobox bounds + Escape close
+    await page.getByRole("button", { name: "AI Translate" }).click();
+    const targetCombo = page.getByRole("combobox", { name: "Target Language" });
+    await expect(targetCombo).toBeVisible();
+    await targetCombo.click();
+
+    const listbox = page.getByRole("listbox", { name: "Target Language" });
+    await expect(listbox).toBeVisible();
+
+    const box = await listbox.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(392);
+      expect(box.width).toBeGreaterThan(220);
+    }
+
+    // Search and close cleanly with Escape
+    const searchInput = page.getByLabel("Search Target Language");
+    await searchInput.fill("Japanese");
+    await expect(listbox.getByText("日本語")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(listbox).toBeHidden();
+
+    // Close drawer and verify CueGrid is interactive again
+    await page.getByRole("button", { name: "Close translation panel" }).click();
+    await expect(cue1Target).toBeVisible();
+
+    guard.assertClean();
+  });
 });

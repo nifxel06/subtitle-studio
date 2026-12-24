@@ -211,8 +211,33 @@ function extractMtErrorMessage(bodyText: string, status: number): string {
   } catch {
     // Non-JSON response
   }
+  if (status === 404) {
+    return "MT endpoint not found (HTTP 404). Verify your Base URL, endpoint tier, or Azure region.";
+  }
   const snippet = bodyText.trim().slice(0, 240);
-  return snippet || `MT request failed with HTTP ${status}`;
+  if (snippet && !/^<!doctype html|^<html/i.test(snippet)) {
+    return snippet;
+  }
+  return `MT request failed with HTTP ${status}`;
+}
+
+function safeParseMtJson<T>(
+  rawText: string,
+  status: number,
+  providerLabel: string
+): T {
+  try {
+    return JSON.parse(rawText) as T;
+  } catch (err) {
+    throw new AiProviderError(
+      `${providerLabel} returned an unexpected non-JSON response (HTTP ${status}).`,
+      {
+        code: "server",
+        status,
+        cause: err,
+      }
+    );
+  }
 }
 
 function classifyMtHttpError(
@@ -359,9 +384,9 @@ async function translateGoogleV2(
     });
   }
 
-  const data = JSON.parse(rawText) as {
+  const data = safeParseMtJson<{
     data?: { translations?: Array<{ translatedText?: string }> };
-  };
+  }>(rawText, response.status, "Google Cloud Translation");
   const items = data.data?.translations ?? [];
   const translations = items.map((item) => {
     const val = item.translatedText ?? "";
@@ -437,9 +462,11 @@ async function translateMicrosoftV3(
     });
   }
 
-  const data = JSON.parse(rawText) as Array<{
-    translations?: Array<{ text?: string }>;
-  }>;
+  const data = safeParseMtJson<
+    Array<{
+      translations?: Array<{ text?: string }>;
+    }>
+  >(rawText, response.status, "Microsoft Azure Translator");
   const translations = Array.isArray(data)
     ? data.map((entry) => entry.translations?.[0]?.text ?? "")
     : [];
@@ -506,9 +533,9 @@ async function translateDeepL(
     });
   }
 
-  const data = JSON.parse(rawText) as {
+  const data = safeParseMtJson<{
     translations?: Array<{ text?: string }>;
-  };
+  }>(rawText, response.status, "DeepL");
   const translations = (data.translations ?? []).map((item) => item.text ?? "");
 
   const charactersUsed = countChars(texts);
@@ -600,12 +627,12 @@ async function translateMyMemory(
         });
       }
 
-      const data = JSON.parse(rawText) as {
+      const data = safeParseMtJson<{
         responseStatus?: number | string;
         responseDetails?: string;
         quotaFinished?: boolean;
         responseData?: { translatedText?: string };
-      };
+      }>(rawText, response.status, "MyMemory");
 
       const innerStatus = Number(data.responseStatus ?? 200);
       const details = String(data.responseDetails ?? "");
@@ -712,7 +739,11 @@ async function translateLibreTranslate(
       });
     }
 
-    const data = JSON.parse(rawText) as { translatedText?: string };
+    const data = safeParseMtJson<{ translatedText?: string }>(
+      rawText,
+      response.status,
+      "LibreTranslate"
+    );
     translations.push(data.translatedText ?? "");
   }
 

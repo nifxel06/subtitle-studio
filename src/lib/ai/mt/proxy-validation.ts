@@ -103,9 +103,57 @@ export function filterProxyHeaders(
   return safe;
 }
 
+function normalizeHostForOriginCompare(
+  rawHost: string | null | undefined,
+  protoHint?: string | null
+): string | null {
+  if (!rawHost) return null;
+  let host = rawHost.trim().toLowerCase();
+  if (!host) return null;
+  // Strip optional surrounding quotes from RFC 7239 Forwarded host="..."
+  if (host.startsWith('"') && host.endsWith('"') && host.length >= 2) {
+    host = host.slice(1, -1).trim();
+  }
+  if (!host) return null;
+
+  const proto = protoHint?.split(",")[0]?.trim().toLowerCase();
+  if (proto === "https" && host.endsWith(":443")) {
+    return host.slice(0, -4);
+  }
+  if (proto === "http" && host.endsWith(":80")) {
+    return host.slice(0, -3);
+  }
+  // When proto is omitted, still strip :443 / :80 when matching standard-port origins
+  if (!proto) {
+    if (host.endsWith(":443")) return host.slice(0, -4);
+    if (host.endsWith(":80")) return host.slice(0, -3);
+  }
+  return host;
+}
+
+function parseRfc7239Forwarded(
+  forwardedHeader: string | null
+): { host?: string; proto?: string } {
+  if (!forwardedHeader) return {};
+  const firstEntry = forwardedHeader.split(",")[0] ?? "";
+  let host: string | undefined;
+  let proto: string | undefined;
+
+  for (const part of firstEntry.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim().toLowerCase();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key === "host" && val) host = val;
+    if (key === "proto" && val) proto = val.replace(/^"|"$/g, "");
+  }
+  return { host, proto };
+}
+
 /**
  * Enforce same-origin browser access on /api/mt-proxy so third-party websites
- * cannot abuse the public proxy endpoint.
+ * cannot abuse the public proxy endpoint, while cleanly handling reverse proxies
+ * (Traefik, Pangolin, Caddy, Nginx, Cloud Run) that send X-Forwarded-Host or Forwarded.
  */
 export function validateProxyOrigin(
   headers: Headers
@@ -115,21 +163,39 @@ export function validateProxyOrigin(
     return { ok: false, reason: "Cross-site proxy requests are forbidden." };
   }
 
-  const forwardedHost = headers
-    .get("x-forwarded-host")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
-  const expectedHost = forwardedHost || headers.get("host")?.trim().toLowerCase();
+  const rfcForwarded = parseRfc7239Forwarded(headers.get("forwarded"));
+  const protoHint =
+    headers.get("x-forwarded-proto") ?? rfcForwarded.proto ?? null;
+
+  const candidateHosts = new Set<string>();
+  const xForwardedHost = headers.get("x-forwarded-host")?.split(",")[0];
+  const rawHost = headers.get("host");
+
+  const normXfh = normalizeHostForOriginCompare(xForwardedHost, protoHint);
+  const normRfcHost = normalizeHostForOriginCompare(rfcForwarded.host, protoHint);
+  const normHost = normalizeHostForOriginCompare(rawHost, protoHint);
+
+  if (normXfh) candidateHosts.add(normXfh);
+  if (normRfcHost) candidateHosts.add(normRfcHost);
+  // Only fall back to container Host when no proxy-forwarded host is present,
+  // or include it when forwarded host matches standard multi-hop configs.
+  if (candidateHosts.size === 0 && normHost) {
+    candidateHosts.add(normHost);
+  }
 
   const originHeader = headers.get("origin")?.trim();
   if (originHeader) {
-    if (!expectedHost) {
+    if (candidateHosts.size === 0) {
       return { ok: false, reason: "Missing host header for origin verification." };
     }
     try {
-      const originHost = new URL(originHeader).host.toLowerCase();
-      if (originHost !== expectedHost) {
+      const originUrl = new URL(originHeader);
+      const originProto = originUrl.protocol.replace(/:$/, "");
+      const originHost = normalizeHostForOriginCompare(
+        originUrl.host,
+        originProto
+      );
+      if (!originHost || !candidateHosts.has(originHost)) {
         return {
           ok: false,
           reason: "Foreign Origin header does not match server host.",
@@ -143,12 +209,17 @@ export function validateProxyOrigin(
 
   const refererHeader = headers.get("referer")?.trim();
   if (refererHeader) {
-    if (!expectedHost) {
+    if (candidateHosts.size === 0) {
       return { ok: false, reason: "Missing host header for referer verification." };
     }
     try {
-      const refererHost = new URL(refererHeader).host.toLowerCase();
-      if (refererHost !== expectedHost) {
+      const refererUrl = new URL(refererHeader);
+      const refererProto = refererUrl.protocol.replace(/:$/, "");
+      const refererHost = normalizeHostForOriginCompare(
+        refererUrl.host,
+        refererProto
+      );
+      if (!refererHost || !candidateHosts.has(refererHost)) {
         return {
           ok: false,
           reason: "Foreign Referer header does not match server host.",

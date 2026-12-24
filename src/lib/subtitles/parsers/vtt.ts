@@ -5,6 +5,7 @@ import type {
 } from "@/lib/subtitles/types";
 import {
   createCueId,
+  normalizeParserInput,
   parseClockTimestamp,
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
@@ -67,7 +68,7 @@ export function parseVtt(text: string): ParsedFormatResult {
     vttBlocks: [],
   };
 
-  const blocks = splitVttBlocks(text);
+  const blocks = splitVttBlocks(normalizeParserInput(text));
   if (blocks.length === 0) {
     return { cues, warnings, rawMetadata };
   }
@@ -149,10 +150,13 @@ export function parseVtt(text: string): ParsedFormatResult {
     const cueIndex = cues.length + 1;
     const cueWarnings: ParseWarning[] = [];
 
-    if (endMs < startMs) {
+    if (endMs <= startMs) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `WebVTT cue ${cueIndex} ends before it starts.`,
+        message:
+          endMs === startMs
+            ? `WebVTT cue ${cueIndex} has zero duration.`
+            : `WebVTT cue ${cueIndex} ends before it starts.`,
         line: startLine + timeLineIdx,
         cueIndex,
         severity: "warn",

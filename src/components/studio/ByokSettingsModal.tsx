@@ -1105,11 +1105,27 @@ export function ByokSettingsModal({
                       type="number"
                       min={0}
                       step={0.1}
-                      value={config.maxSpendUsd}
-                      onChange={(e) =>
+                      value={
+                        Number.isFinite(config.maxSpendUsd)
+                          ? config.maxSpendUsd
+                          : 0
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const parsed = raw === "" ? 0 : Number(raw);
                         setConfig((prev) => ({
                           ...prev,
-                          maxSpendUsd: Math.max(0, Number(e.target.value) || 0),
+                          maxSpendUsd: Number.isFinite(parsed)
+                            ? Math.max(0, parsed)
+                            : prev.maxSpendUsd,
+                        }));
+                      }}
+                      onBlur={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          maxSpendUsd: Number.isFinite(prev.maxSpendUsd)
+                            ? Math.max(0, prev.maxSpendUsd)
+                            : 0.5,
                         }))
                       }
                       className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100"
@@ -1125,16 +1141,22 @@ export function ByokSettingsModal({
                         type="number"
                         min={0}
                         step={0.01}
-                        value={config.inputPricePer1M ?? 0}
-                        onChange={(e) =>
+                        value={
+                          config.inputPricePer1M !== undefined &&
+                          Number.isFinite(config.inputPricePer1M)
+                            ? config.inputPricePer1M
+                            : 0
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const parsed = raw === "" ? 0 : Number(raw);
                           setConfig((prev) => ({
                             ...prev,
-                            inputPricePer1M: Math.max(
-                              0,
-                              Number(e.target.value) || 0
-                            ),
-                          }))
-                        }
+                            inputPricePer1M: Number.isFinite(parsed)
+                              ? Math.max(0, parsed)
+                              : prev.inputPricePer1M ?? 0,
+                          }));
+                        }}
                         className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
                       />
                     </label>
@@ -1146,16 +1168,22 @@ export function ByokSettingsModal({
                         type="number"
                         min={0}
                         step={0.01}
-                        value={config.outputPricePer1M ?? 0}
-                        onChange={(e) =>
+                        value={
+                          config.outputPricePer1M !== undefined &&
+                          Number.isFinite(config.outputPricePer1M)
+                            ? config.outputPricePer1M
+                            : 0
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const parsed = raw === "" ? 0 : Number(raw);
                           setConfig((prev) => ({
                             ...prev,
-                            outputPricePer1M: Math.max(
-                              0,
-                              Number(e.target.value) || 0
-                            ),
-                          }))
-                        }
+                            outputPricePer1M: Number.isFinite(parsed)
+                              ? Math.max(0, parsed)
+                              : prev.outputPricePer1M ?? 0,
+                          }));
+                        }}
                         className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
                       />
                     </label>
@@ -1170,14 +1198,28 @@ export function ByokSettingsModal({
                         type="number"
                         min={5}
                         max={50}
-                        value={config.batchSize ?? 25}
-                        onChange={(e) =>
+                        value={
+                          config.batchSize !== undefined &&
+                          Number.isFinite(config.batchSize)
+                            ? config.batchSize
+                            : 25
+                        }
+                        onChange={(e) => {
+                          const parsed = Number(e.target.value);
+                          if (!Number.isFinite(parsed)) return;
                           setConfig((prev) => ({
                             ...prev,
-                            batchSize: Math.min(
-                              50,
-                              Math.max(5, Number(e.target.value) || 25)
-                            ),
+                            batchSize: Math.floor(parsed),
+                          }));
+                        }}
+                        onBlur={() =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            batchSize:
+                              prev.batchSize !== undefined &&
+                              Number.isFinite(prev.batchSize)
+                                ? Math.min(50, Math.max(5, Math.floor(prev.batchSize)))
+                                : 25,
                           }))
                         }
                         className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
@@ -1192,17 +1234,34 @@ export function ByokSettingsModal({
                         min={15}
                         max={300}
                         step={5}
-                        value={Math.round((config.requestTimeoutMs ?? 60_000) / 1000)}
+                        value={
+                          config.requestTimeoutMs !== undefined &&
+                          Number.isFinite(config.requestTimeoutMs)
+                            ? Math.round(config.requestTimeoutMs / 1000)
+                            : 60
+                        }
                         onChange={(e) => {
-                          const sec = Math.min(
-                            300,
-                            Math.max(15, Number(e.target.value) || 60)
-                          );
+                          const parsed = Number(e.target.value);
+                          if (!Number.isFinite(parsed)) return;
                           setConfig((prev) => ({
                             ...prev,
-                            requestTimeoutMs: sec * 1000,
+                            requestTimeoutMs: Math.round(parsed) * 1000,
                           }));
                         }}
+                        onBlur={() =>
+                          setConfig((prev) => {
+                            const sec =
+                              prev.requestTimeoutMs !== undefined &&
+                              Number.isFinite(prev.requestTimeoutMs)
+                                ? Math.round(prev.requestTimeoutMs / 1000)
+                                : 60;
+                            return {
+                              ...prev,
+                              requestTimeoutMs:
+                                Math.min(300, Math.max(15, sec)) * 1000,
+                            };
+                          })
+                        }
                         className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs text-zinc-100"
                       />
                     </label>
@@ -1533,11 +1592,30 @@ export function ByokSettingsModal({
                       type="number"
                       min={0}
                       step={0.1}
-                      value={mtConfig.maxSpendUsd ?? 1.0}
-                      onChange={(e) =>
+                      value={
+                        mtConfig.maxSpendUsd !== undefined &&
+                        Number.isFinite(mtConfig.maxSpendUsd)
+                          ? mtConfig.maxSpendUsd
+                          : 1.0
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const parsed = raw === "" ? 0 : Number(raw);
                         setMtConfig((prev) => ({
                           ...prev,
-                          maxSpendUsd: Math.max(0, Number(e.target.value) || 0),
+                          maxSpendUsd: Number.isFinite(parsed)
+                            ? Math.max(0, parsed)
+                            : prev.maxSpendUsd ?? 1.0,
+                        }));
+                      }}
+                      onBlur={() =>
+                        setMtConfig((prev) => ({
+                          ...prev,
+                          maxSpendUsd:
+                            prev.maxSpendUsd !== undefined &&
+                            Number.isFinite(prev.maxSpendUsd)
+                              ? Math.max(0, prev.maxSpendUsd)
+                              : 1.0,
                         }))
                       }
                       className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"

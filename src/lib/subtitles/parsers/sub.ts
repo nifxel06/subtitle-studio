@@ -1,5 +1,9 @@
 import type { ParseWarning, SubtitleCue } from "@/lib/subtitles/types";
-import { createCueId, stripSubtitleFormatting } from "@/lib/subtitles/utils";
+import {
+  createCueId,
+  normalizeParserInput,
+  stripSubtitleFormatting,
+} from "@/lib/subtitles/utils";
 import type { ParsedFormatResult } from "@/lib/subtitles/parsers/srt";
 
 const MICRODVD_LINE_RE = /^\s*\{(\d+)\}\{(\d+)\}(.*)$/;
@@ -13,7 +17,7 @@ export function parseSub(text: string, fpsOption?: number): ParsedFormatResult {
   const cues: SubtitleCue[] = [];
   const warnings: ParseWarning[] = [];
 
-  const lines = text.split("\n");
+  const lines = normalizeParserInput(text).split("\n");
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const lineNo = i + 1;
@@ -37,10 +41,13 @@ export function parseSub(text: string, fpsOption?: number): ParsedFormatResult {
 
     const cueIndex = cues.length + 1;
     const cueWarnings: ParseWarning[] = [];
-    if (endFrame < startFrame) {
+    if (endFrame <= startFrame) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `MicroDVD cue ${cueIndex} end frame (${endFrame}) is before start frame (${startFrame}).`,
+        message:
+          endFrame === startFrame
+            ? `MicroDVD cue ${cueIndex} has zero duration (frame ${startFrame}).`
+            : `MicroDVD cue ${cueIndex} end frame (${endFrame}) is before start frame (${startFrame}).`,
         line: lineNo,
         cueIndex,
         severity: "warn",

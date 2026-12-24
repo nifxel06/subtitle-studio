@@ -10,7 +10,16 @@ export function createCueId(index: number): string {
 }
 
 /**
+ * Strip a leading UTF-8 BOM (U+FEFF) and normalize CRLF/CR line endings to LF.
+ * Keeps direct parser calls consistent with parseSubtitleBytes.
+ */
+export function normalizeParserInput(text: string): string {
+  return text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+}
+
+/**
  * Unescape standard XML/HTML character entities used in VTT and TTML files.
+ * Guards numeric code points against RangeError on malformed/hostile inputs.
  */
 export function unescapeXmlEntities(input: string): string {
   return input.replace(
@@ -36,11 +45,19 @@ export function unescapeXmlEntities(input: string): string {
         default: {
           if (entity.startsWith("#x") || entity.startsWith("#X")) {
             const codePoint = Number.parseInt(entity.slice(2), 16);
-            return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+            return Number.isFinite(codePoint) &&
+              codePoint >= 0 &&
+              codePoint <= 0x10ffff
+              ? String.fromCodePoint(codePoint)
+              : match;
           }
           if (entity.startsWith("#")) {
             const codePoint = Number.parseInt(entity.slice(1), 10);
-            return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+            return Number.isFinite(codePoint) &&
+              codePoint >= 0 &&
+              codePoint <= 0x10ffff
+              ? String.fromCodePoint(codePoint)
+              : match;
           }
           return match;
         }
@@ -143,11 +160,15 @@ function pad3(n: number): string {
   return String(n).padStart(3, "0");
 }
 
+function sanitizeFiniteMs(ms: number): number {
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : 0;
+}
+
 /**
  * Format milliseconds as `HH:MM:SS,mmm` (SRT).
  */
 export function formatSrtTimestamp(ms: number): string {
-  const totalMs = Math.max(0, Math.round(ms));
+  const totalMs = sanitizeFiniteMs(ms);
   const millis = totalMs % 1000;
   const totalSec = Math.floor(totalMs / 1000);
   const seconds = totalSec % 60;
@@ -161,7 +182,7 @@ export function formatSrtTimestamp(ms: number): string {
  * Format milliseconds as `HH:MM:SS.mmm` (WebVTT / TTML).
  */
 export function formatVttTimestamp(ms: number): string {
-  const totalMs = Math.max(0, Math.round(ms));
+  const totalMs = sanitizeFiniteMs(ms);
   const millis = totalMs % 1000;
   const totalSec = Math.floor(totalMs / 1000);
   const seconds = totalSec % 60;
@@ -175,7 +196,7 @@ export function formatVttTimestamp(ms: number): string {
  * Format milliseconds as `H:MM:SS.cc` (ASS/SSA centiseconds with rollover safety).
  */
 export function formatAssTimestamp(ms: number): string {
-  const totalCs = Math.max(0, Math.round(ms / 10));
+  const totalCs = Number.isFinite(ms) ? Math.max(0, Math.round(ms / 10)) : 0;
   const cs = totalCs % 100;
   const totalSec = Math.floor(totalCs / 100);
   const seconds = totalSec % 60;
@@ -189,7 +210,7 @@ export function formatAssTimestamp(ms: number): string {
  * Format milliseconds as `H:MM:SS.mmm` (YouTube SBV).
  */
 export function formatSbvTimestamp(ms: number): string {
-  const totalMs = Math.max(0, Math.round(ms));
+  const totalMs = sanitizeFiniteMs(ms);
   const millis = totalMs % 1000;
   const totalSec = Math.floor(totalMs / 1000);
   const seconds = totalSec % 60;
@@ -203,10 +224,13 @@ export function formatSbvTimestamp(ms: number): string {
 const RTL_CHAR_RE = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const LTR_ALNUM_RE = /[A-Za-z0-9]/;
 const RLM = "\u200F";
+const LEADING_ASS_TAGS_RE = /^((?:\{[^}\n]*\})+)/;
 
 /**
  * Prefix lines containing mixed RTL (Arabic/Hebrew/Persian/Urdu) and Latin/digit
  * characters with a Unicode Right-to-Left Mark (RLM, U+200F) if not already present.
+ * Ignores Latin characters belonging solely to inline HTML/ASS tags and keeps leading
+ * ASS `{...}` override tags intact at the start of the line.
  */
 export function applyAutoRtlMarks(text: string): string {
   if (!text || !RTL_CHAR_RE.test(text)) {
@@ -216,14 +240,23 @@ export function applyAutoRtlMarks(text: string): string {
   return text
     .split("\n")
     .map((line) => {
-      if (
-        !line.startsWith(RLM) &&
-        RTL_CHAR_RE.test(line) &&
-        LTR_ALNUM_RE.test(line)
-      ) {
-        return `${RLM}${line}`;
+      const visible = stripSubtitleFormatting(line);
+      if (!RTL_CHAR_RE.test(visible) || !LTR_ALNUM_RE.test(visible)) {
+        return line;
       }
-      return line;
+
+      const assTagMatch = LEADING_ASS_TAGS_RE.exec(line);
+      if (assTagMatch) {
+        const prefix = assTagMatch[1];
+        const rest = line.slice(prefix.length);
+        if (rest.startsWith(RLM)) return line;
+        return `${prefix}${RLM}${rest}`;
+      }
+
+      if (line.startsWith(RLM)) {
+        return line;
+      }
+      return `${RLM}${line}`;
     })
     .join("\n");
 }

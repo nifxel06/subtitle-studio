@@ -825,6 +825,10 @@ function computeTextCps(text: string, startMs: number, endMs: number): number {
 export async function compareEnginesOnSample(
   params: CompareEnginesParams
 ): Promise<CompareEnginesResult> {
+  if (params.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
   const sampleSize = Math.max(1, Math.min(30, Math.floor(params.sampleSize ?? 15)));
   const sampledCues = params.doc.cues
     .filter((cue) => cue.plainText.trim().length > 0)
@@ -960,6 +964,9 @@ export async function compareEnginesOnSample(
   };
 
   const [resA, resB] = await Promise.all([runEngineA(), runEngineB()]);
+  if (params.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
 
   const rows: CompareSampleRow[] = sampledCues.map((cue) => {
     const outputA = resA.outputs.get(cue.id) ?? "";

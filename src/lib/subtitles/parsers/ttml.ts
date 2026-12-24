@@ -5,6 +5,7 @@ import type {
 } from "@/lib/subtitles/types";
 import {
   createCueId,
+  normalizeParserInput,
   parseClockTimestamp,
   unescapeXmlEntities,
 } from "@/lib/subtitles/utils";
@@ -127,7 +128,8 @@ function normalizeTtmlInnerText(innerXml: string): { rawText: string; plainText:
   return { rawText, plainText };
 }
 
-export function parseTtml(text: string, fpsOption?: number): ParsedFormatResult {
+export function parseTtml(rawInput: string, fpsOption?: number): ParsedFormatResult {
+  const text = normalizeParserInput(rawInput);
   const cues: SubtitleCue[] = [];
   const warnings: ParseWarning[] = [];
   const rawMetadata: SubtitleRawMetadata = {};
@@ -206,10 +208,13 @@ export function parseTtml(text: string, fpsOption?: number): ParsedFormatResult 
     const cueIndex = cues.length + 1;
     const cueWarnings: ParseWarning[] = [];
 
-    if (endMs < startMs) {
+    if (endMs <= startMs) {
       const warn: ParseWarning = {
         code: "INVALID_TIME_RANGE",
-        message: `TTML cue ${cueIndex} ends before it starts.`,
+        message:
+          endMs === startMs
+            ? `TTML cue ${cueIndex} has zero duration.`
+            : `TTML cue ${cueIndex} ends before it starts.`,
         line: lineNo,
         cueIndex,
         severity: "warn",

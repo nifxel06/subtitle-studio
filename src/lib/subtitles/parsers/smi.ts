@@ -2,6 +2,7 @@ import type { ParseWarning, SubtitleCue, SubtitleRawMetadata } from "@/lib/subti
 import type { ParsedFormatResult } from "@/lib/subtitles/parsers/srt";
 import {
   createCueId,
+  normalizeParserInput,
   stripSubtitleFormatting,
   unescapeXmlEntities,
 } from "@/lib/subtitles/utils";
@@ -86,7 +87,8 @@ function cleanSamiBlockText(blockHtml: string): {
  * Parses <SYNC Start=ms> blocks, treats &nbsp;/empty sync blocks as clear/end-time markers,
  * converts <br> to newlines, preserves <HEAD> metadata, and defaults missing end times cleanly.
  */
-export function parseSmi(text: string): ParsedFormatResult {
+export function parseSmi(rawInput: string): ParsedFormatResult {
+  const text = normalizeParserInput(rawInput);
   const warnings: ParseWarning[] = [];
   const rawMetadata: SubtitleRawMetadata = {};
 

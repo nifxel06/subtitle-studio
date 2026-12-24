@@ -94,10 +94,10 @@ export function LanguageCombobox({
     return () => clearTimeout(timer);
   }, [open]);
 
-  // Click-outside close
+  // Click-outside (mouse + touch) and global Escape close
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
@@ -105,8 +105,18 @@ export function LanguageCombobox({
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
+    const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleGlobalKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleGlobalKeyDown);
+    };
   }, [open]);
 
   const mtProviderLabel = mtProvider
@@ -394,7 +404,7 @@ export function LanguageCombobox({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 flex flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl">
+        <div className="absolute left-0 right-0 top-full z-50 mt-1 flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl">
           {/* Sticky Search Input */}
           <div className="border-b border-zinc-800 bg-zinc-900/80 p-2">
             <div className="relative flex items-center">
@@ -433,7 +443,7 @@ export function LanguageCombobox({
             </div>
 
             {mtProvider && (
-              <div className="mt-2 flex items-center justify-between gap-2 text-[10px]">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <span className="truncate text-zinc-400">
                   {mtProviderLabel}
                 </span>
@@ -478,7 +488,7 @@ export function LanguageCombobox({
             id={listboxId}
             role="listbox"
             aria-label={label}
-            className="max-h-64 overflow-y-auto p-1"
+            className="max-h-[min(16rem,45vh)] overflow-y-auto overscroll-contain p-1"
           >
             {/* Auto-Detect option or disabled hint */}
             {autoItem && (

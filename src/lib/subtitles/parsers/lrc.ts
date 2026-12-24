@@ -1,6 +1,10 @@
 import type { ParseWarning, SubtitleCue, SubtitleRawMetadata } from "@/lib/subtitles/types";
 import type { ParsedFormatResult } from "@/lib/subtitles/parsers/srt";
-import { createCueId, stripSubtitleFormatting } from "@/lib/subtitles/utils";
+import {
+  createCueId,
+  normalizeParserInput,
+  stripSubtitleFormatting,
+} from "@/lib/subtitles/utils";
 
 const DEFAULT_LRC_FINAL_DURATION_MS = 3000;
 
@@ -41,7 +45,7 @@ function parseLrcTimestampMs(
 export function parseLrc(text: string): ParsedFormatResult {
   const warnings: ParseWarning[] = [];
   const lrcMetadata: Record<string, string> = {};
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const lines = normalizeParserInput(text).split("\n");
 
   interface RawTimedEvent {
     startMs: number;
