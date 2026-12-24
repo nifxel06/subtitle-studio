@@ -26,7 +26,7 @@ struct StoredEnvelope {
 /// - Non-empty and at most 128 chars
 /// - ASCII alphanumeric, `-`, or `_` only
 /// - Rejects path traversal (`..`), slashes (`/`, `\`), spaces, or null bytes
-pub fn validate_identifier(label: &str, value: &str) -> Result<&str, String> {
+pub fn validate_identifier<'a>(label: &str, value: &'a str) -> Result<&'a str, String> {
     if value.is_empty() {
         return Err(format!("INVALID_KEY: {label} cannot be empty."));
     }
