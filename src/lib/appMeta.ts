@@ -1,5 +1,5 @@
 export const APP_NAME = "Subtitle Studio";
-export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.0.6";
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "1.0.7";
 export const COPYRIGHT_YEAR = "2026";
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://subtitlestudio.nifael06.site"

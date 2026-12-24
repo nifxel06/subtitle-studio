@@ -41,3 +41,19 @@ export {
   type DocumentQcSummary,
   type AnalyzeQcOptions,
 } from "@/lib/subtitles/tools/qc";
+
+export {
+  MIN_SPLIT_DURATION_MS,
+  areSelectedCueIdsContiguous,
+  canSplitCue,
+  computeProportionalSplitMs,
+  generateUniqueCueId,
+  mergeCueGroup,
+  mergeCueWithNext,
+  splitCue,
+  splitCueInList,
+  splitTextSmart,
+  type MergeCuesResult,
+  type SplitCueInListResult,
+  type SplitCueOptions,
+} from "@/lib/subtitles/tools/edit";

@@ -124,6 +124,7 @@ export function TranslatePanel({
   );
   const setGlossaryInStore = useStudioStore((s) => s.setGlossary);
   const updateDoc = useStudioStore((s) => s.updateDoc);
+  const setIsTranslating = useStudioStore((s) => s.setIsTranslating);
 
   const glossary: Glossary = savedDocGlossary ?? EMPTY_GLOSSARY;
 
@@ -202,8 +203,9 @@ export function TranslatePanel({
     return () => {
       abortControllerRef.current?.abort();
       abAbortControllerRef.current?.abort();
+      setIsTranslating(false);
     };
-  }, []);
+  }, [setIsTranslating]);
 
   useEffect(() => {
     if (!open || typeof indexedDB === "undefined") return;
@@ -526,6 +528,7 @@ export function TranslatePanel({
     let cumulativeOut = 0;
     let totalFailed = 0;
 
+    setIsTranslating(true);
     try {
       for (let docIdx = 0; docIdx < targetDocs.length; docIdx += 1) {
         const docToTranslate =
@@ -543,7 +546,7 @@ export function TranslatePanel({
           (draft) => {
             draft.warnings = [...draft.warnings];
           },
-          { recordUndo: true }
+          { recordUndo: true, allowDuringTranslation: true }
         );
 
         const onBatchProgress = (ev: {
@@ -585,7 +588,7 @@ export function TranslatePanel({
                   }
                 }
               },
-              { recordUndo: false }
+              { recordUndo: false, allowDuringTranslation: true }
             );
           }
         };
@@ -743,6 +746,7 @@ export function TranslatePanel({
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
       }
+      setIsTranslating(false);
       setJobStatus(lastStatus);
     }
   };

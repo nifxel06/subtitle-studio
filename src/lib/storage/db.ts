@@ -6,6 +6,8 @@ export interface ProjectRecord {
   id: string;
   fileName: string;
   updatedAt: number;
+  /** Monotonic per-document write revision used to reject stale debounced writes atomically. */
+  revision?: number;
   doc: SubtitleDocument;
   glossary?: Glossary;
 }
@@ -57,8 +59,33 @@ export function getStudioDb(): SubtitleStudioDB {
   return dbInstance;
 }
 
-export async function saveProject(record: ProjectRecord): Promise<void> {
-  await getStudioDb().projects.put(record);
+/**
+ * Atomically persist a project record inside a Dexie read-write transaction.
+ * Rejects stale writes when `record.revision` is older than the currently stored
+ * revision so an older debounced typing save can never clobber a newer Split,
+ * Merge, Undo, or Redo write. Errors propagate untouched so Dexie aborts cleanly.
+ */
+export async function saveProject(record: ProjectRecord): Promise<boolean> {
+  const db = getStudioDb();
+  let written = false;
+
+  await db.transaction("rw", db.projects, async () => {
+    if (typeof record.revision === "number") {
+      const existing = await db.projects.get(record.id);
+      if (
+        existing &&
+        typeof existing.revision === "number" &&
+        record.revision < existing.revision
+      ) {
+        written = false;
+        return;
+      }
+    }
+    await db.projects.put(record);
+    written = true;
+  });
+
+  return written;
 }
 
 export async function loadProject(id: string): Promise<ProjectRecord | undefined> {
@@ -70,11 +97,25 @@ export async function listProjects(): Promise<ProjectRecord[]> {
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await getStudioDb().projects.delete(id);
+  const db = getStudioDb();
+  await db.transaction("rw", db.projects, async () => {
+    await db.projects.delete(id);
+  });
+}
+
+export async function deleteProjects(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = getStudioDb();
+  await db.transaction("rw", db.projects, async () => {
+    await db.projects.bulkDelete(ids);
+  });
 }
 
 export async function saveGlossaryRecord(record: GlossaryRecord): Promise<void> {
-  await getStudioDb().glossaries.put(record);
+  const db = getStudioDb();
+  await db.transaction("rw", db.glossaries, async () => {
+    await db.glossaries.put(record);
+  });
 }
 
 export async function listGlossaryRecords(): Promise<GlossaryRecord[]> {
@@ -82,5 +123,8 @@ export async function listGlossaryRecords(): Promise<GlossaryRecord[]> {
 }
 
 export async function deleteGlossaryRecord(id: string): Promise<void> {
-  await getStudioDb().glossaries.delete(id);
+  const db = getStudioDb();
+  await db.transaction("rw", db.glossaries, async () => {
+    await db.glossaries.delete(id);
+  });
 }

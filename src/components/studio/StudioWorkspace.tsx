@@ -106,6 +106,7 @@ export function StudioWorkspace() {
   const snapshotsByDocId = useStudioStore((s) => s.snapshotsByDocId);
   const undoStack = useStudioStore((s) => s.undoStack);
   const redoStack = useStudioStore((s) => s.redoStack);
+  const isTranslating = useStudioStore((s) => s.isTranslating);
   const pendingPersistCount = useStudioStore((s) => s.pendingPersistCount);
   const storageError = useStudioStore((s) => s.storageError);
   const addDocumentsAsync = useStudioStore((s) => s.addDocumentsAsync);
@@ -220,8 +221,14 @@ export function StudioWorkspace() {
   const activeSnapshotCount = activeDocKey
     ? (snapshotsByDocId[activeDocKey]?.length ?? 0)
     : 0;
-  const canUndo = Boolean(activeDocKey && (undoStack[activeDocKey]?.length ?? 0) > 0);
-  const canRedo = Boolean(activeDocKey && (redoStack[activeDocKey]?.length ?? 0) > 0);
+  const undoCount = activeDocKey ? (undoStack[activeDocKey]?.length ?? 0) : 0;
+  const redoCount = activeDocKey ? (redoStack[activeDocKey]?.length ?? 0) : 0;
+  const canUndo = !isTranslating && undoCount > 0;
+  const canRedo = !isTranslating && redoCount > 0;
+  const safeFocusedCueId =
+    activeDoc && focusedCueId && activeDoc.cues.some((c) => c.id === focusedCueId)
+      ? focusedCueId
+      : null;
 
   const flashToast = useCallback((msg: string) => {
     setToast(msg);
@@ -345,6 +352,12 @@ export function StudioWorkspace() {
   );
 
   // Global keyboard shortcuts (Alt+Up/Down for QC jumps, Ctrl/Cmd+L for lock, Ctrl/Cmd+Z/Y, ?, Esc)
+  // Focus safety rules for Undo/Redo:
+  // - Never hijack when any modal dialog is open.
+  // - Never hijack inside non-cue form controls (search, filter, settings, combobox, API keys, Show Bible).
+  // - Inside a cue AutoResizeTextarea (`data-cue-editor="true"`), allow native textarea undo while
+  //   there is uncommitted local draft text (`data-dirty="true"`); once clean (`data-dirty="false"`),
+  //   route Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z / Ctrl+Y to the bounded Studio history stack.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -366,7 +379,20 @@ export function StudioWorkspace() {
         }
       }
 
+      const hasOpenModal =
+        byokOpen ||
+        exportOpen ||
+        snapshotsOpen ||
+        shortcutsOpen ||
+        setupGuideOpen ||
+        tutorialOpen ||
+        Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+
+      if (hasOpenModal) return;
+
       const target = event.target as HTMLElement | null;
+      const isCueEditor = Boolean(target?.dataset?.cueEditor === "true");
+      const isCueEditorDirty = isCueEditor && target?.dataset?.dirty === "true";
       const isTextInput = Boolean(
         target &&
           (target.tagName === "INPUT" ||
@@ -375,7 +401,7 @@ export function StudioWorkspace() {
             target.isContentEditable)
       );
 
-      // Alt+ArrowDown / Alt+ArrowUp works anywhere in Studio
+      // Alt+ArrowDown / Alt+ArrowUp works anywhere in Studio when no modal is open
       if (event.altKey && !event.ctrlKey && !event.metaKey) {
         if (event.key === "ArrowDown") {
           event.preventDefault();
@@ -393,19 +419,47 @@ export function StudioWorkspace() {
 
       // Ctrl/Cmd+L toggles userEdited lock on focused cue
       if (mod && !event.altKey && event.key.toLowerCase() === "l") {
-        if (activeDocKey && focusedCueId) {
+        if (activeDocKey && safeFocusedCueId && !isTranslating) {
           event.preventDefault();
           updateDoc(
             activeDocKey,
             (draft) => {
-              const cue = draft.cues.find((c) => c.id === focusedCueId);
+              const cue = draft.cues.find((c) => c.id === safeFocusedCueId);
               if (cue) {
                 cue.userEdited = !cue.userEdited;
               }
             },
-            { recordUndo: true }
+            { recordUndo: true, immediatePersist: true }
           );
           flashToast("Toggled cue lock.");
+        }
+        return;
+      }
+
+      // Undo / Redo: allowed outside inputs OR inside a clean (non-dirty) cue textarea
+      const lowerKey = event.key.toLowerCase();
+      if (
+        activeDocKey &&
+        mod &&
+        !event.altKey &&
+        (lowerKey === "z" || lowerKey === "y")
+      ) {
+        if (isTextInput && (!isCueEditor || isCueEditorDirty)) {
+          return;
+        }
+        if (isTranslating) {
+          event.preventDefault();
+          return;
+        }
+        event.preventDefault();
+        if (lowerKey === "z") {
+          if (event.shiftKey) {
+            redo(activeDocKey);
+          } else {
+            undo(activeDocKey);
+          }
+        } else {
+          redo(activeDocKey);
         }
         return;
       }
@@ -416,21 +470,6 @@ export function StudioWorkspace() {
       if (event.key === "?" && !mod && !event.altKey) {
         event.preventDefault();
         setShortcutsOpen((v) => !v);
-        return;
-      }
-
-      if (!activeDocKey || !mod) return;
-
-      if (event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          redo(activeDocKey);
-        } else {
-          undo(activeDocKey);
-        }
-      } else if (event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        redo(activeDocKey);
       }
     };
 
@@ -438,12 +477,15 @@ export function StudioWorkspace() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeDocKey,
-    focusedCueId,
+    safeFocusedCueId,
+    isTranslating,
     undo,
     redo,
     updateDoc,
     jumpToFlaggedCue,
     flashToast,
+    byokOpen,
+    exportOpen,
     shortcutsOpen,
     snapshotsOpen,
     tutorialOpen,
@@ -508,9 +550,12 @@ export function StudioWorkspace() {
   };
 
   const handleQuickAutoRepair = () => {
-    if (!activeDoc) return;
+    if (!activeDoc || isTranslating) return;
     const { doc: repaired, stats } = autoRepair(activeDoc);
-    updateDoc(activeDoc.id, () => repaired, { recordUndo: true });
+    updateDoc(activeDoc.id, () => repaired, {
+      recordUndo: true,
+      immediatePersist: true,
+    });
     flashToast(
       `Auto-Repair complete: ${stats.clampedOverlaps} overlap(s), ${stats.fixedReversed} reversed, ${stats.removedEmpty} empty, ${stats.removedDuplicates} dupes.`
     );
@@ -862,8 +907,15 @@ export function StudioWorkspace() {
             type="button"
             disabled={!canUndo}
             onClick={() => undo(activeDoc.id)}
-            title="Undo (Ctrl+Z)"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-35"
+            aria-label="Undo"
+            title={
+              isTranslating
+                ? "Disabled while translation is running"
+                : canUndo
+                  ? `Undo (Ctrl+Z) · ${undoCount} step${undoCount === 1 ? "" : "s"}`
+                  : "Undo (Ctrl+Z)"
+            }
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:cursor-not-allowed disabled:opacity-35"
           >
             <Undo2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Undo</span>
@@ -873,8 +925,15 @@ export function StudioWorkspace() {
             type="button"
             disabled={!canRedo}
             onClick={() => redo(activeDoc.id)}
-            title="Redo (Ctrl+Shift+Z)"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:opacity-35"
+            aria-label="Redo"
+            title={
+              isTranslating
+                ? "Disabled while translation is running"
+                : canRedo
+                  ? `Redo (Ctrl+Shift+Z) · ${redoCount} step${redoCount === 1 ? "" : "s"}`
+                  : "Redo (Ctrl+Shift+Z)"
+            }
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 disabled:cursor-not-allowed disabled:opacity-35"
           >
             <Redo2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Redo</span>
@@ -884,8 +943,14 @@ export function StudioWorkspace() {
 
           <button
             type="button"
+            disabled={isTranslating}
             onClick={handleQuickAutoRepair}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white"
+            title={
+              isTranslating
+                ? "Disabled while translation is running"
+                : "Auto-Repair overlaps, reversed durations, and empty cues"
+            }
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
           >
             <Wand2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
             <span>Auto-Repair</span>
@@ -1087,7 +1152,7 @@ export function StudioWorkspace() {
             providerConfig={providerConfig}
             targetLang={targetLang}
             scrollRequest={scrollRequest}
-            focusedCueId={focusedCueId}
+            focusedCueId={safeFocusedCueId}
             onFocusCue={setFocusedCueId}
           />
         </div>

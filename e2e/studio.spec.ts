@@ -1235,4 +1235,104 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("15. Cue Split/Merge, bounded Undo/Redo, non-contiguous merge guard, zero virtualizer overlap, and IndexedDB reload persistence", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    // Sample SRT loads 5 cues initially
+    const cue3Source = page.getByLabel("Cue 3 source text");
+    await expect(cue3Source).toBeVisible();
+    const originalCue3Text = await cue3Source.inputValue();
+    expect(originalCue3Text).toContain("forty-two characters");
+
+    const cue1Source = page.getByLabel("Cue 1 source text");
+    const cue2Source = page.getByLabel("Cue 2 source text");
+    const originalCue1Text = await cue1Source.inputValue();
+    const originalCue2Text = await cue2Source.inputValue();
+
+    // 1. Split Cue 3 -> cue count increases 5 -> 6, indices stay sequential 1..6, zero overlap
+    await page.getByRole("button", { name: "Split cue 3" }).click();
+    await expect(page.getByLabel("Cue 6 source text")).toBeVisible();
+
+    const splitCue3Text = await page.getByLabel("Cue 3 source text").inputValue();
+    const splitCue4Text = await page.getByLabel("Cue 4 source text").inputValue();
+    expect(splitCue3Text.length).toBeGreaterThan(0);
+    expect(splitCue4Text.length).toBeGreaterThan(0);
+    expect(splitCue3Text.length).toBeLessThan(originalCue3Text.length);
+
+    // Assert zero row overlap between split Cue 3 ([data-index="2"]) and Cue 4 ([data-index="3"])
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const r3 = document
+              .querySelector<HTMLElement>('[data-index="2"]')
+              ?.getBoundingClientRect();
+            const r4 = document
+              .querySelector<HTMLElement>('[data-index="3"]')
+              ?.getBoundingClientRect();
+            if (!r3 || !r4) return { ok: false };
+            return { ok: r3.bottom <= r4.top + 1, gap: r4.top - r3.bottom };
+          }),
+        { timeout: 5000 }
+      )
+      .toEqual(expect.objectContaining({ ok: true }));
+
+    // 2. Undo -> cue count returns to 5 and Cue 3 source text is restored exactly
+    const undoBtn = page.getByRole("button", { name: /^Undo/ });
+    const redoBtn = page.getByRole("button", { name: /^Redo/ });
+    await expect(undoBtn).toBeEnabled();
+    await undoBtn.click();
+
+    await expect(page.getByLabel("Cue 6 source text")).toHaveCount(0);
+    await expect(page.getByLabel("Cue 3 source text")).toHaveValue(
+      originalCue3Text
+    );
+
+    // 3. Redo via keyboard shortcut (Control+Shift+z) -> split is reapplied (6 cues)
+    await expect(redoBtn).toBeEnabled();
+    await page.locator("header").first().click();
+    await page.keyboard.press("Control+Shift+z");
+    await expect(page.getByLabel("Cue 6 source text")).toBeVisible();
+    await expect(page.getByLabel("Cue 3 source text")).toHaveValue(
+      splitCue3Text
+    );
+
+    // 4. Non-contiguous multi-select guard: selecting Cue 1 and Cue 3 disables "Merge Selected"
+    await page.getByLabel("Select cue 1").check();
+    await page.getByLabel("Select cue 3").check();
+    const mergeSelectedBtn = page.getByRole("button", {
+      name: "Merge Selected",
+    });
+    await expect(mergeSelectedBtn).toBeVisible();
+    await expect(mergeSelectedBtn).toBeDisabled();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+    // 5. Merge Cue 1 with Next -> count drops 6 -> 5, combines source text & timestamps
+    await page.getByRole("button", { name: "Merge cue 1 with next" }).click();
+    await expect(page.getByLabel("Cue 6 source text")).toHaveCount(0);
+    const expectedMergedCue1 = `${originalCue1Text.trim()}\n${originalCue2Text.trim()}`;
+    await expect(page.getByLabel("Cue 1 source text")).toHaveValue(
+      expectedMergedCue1
+    );
+
+    // 6. Reload the page and verify merged cues persisted atomically to IndexedDB
+    await page.waitForTimeout(300);
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByLabel("Cue 1 source text")).toHaveValue(
+      expectedMergedCue1,
+      { timeout: 10_000 }
+    );
+    await expect(page.getByLabel("Cue 5 source text")).toBeVisible();
+    await expect(page.getByLabel("Cue 6 source text")).toHaveCount(0);
+
+    guard.assertClean();
+  });
 });

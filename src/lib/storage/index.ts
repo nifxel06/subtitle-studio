@@ -5,6 +5,7 @@ export {
   loadProject,
   listProjects,
   deleteProject,
+  deleteProjects,
   saveGlossaryRecord,
   listGlossaryRecords,
   deleteGlossaryRecord,

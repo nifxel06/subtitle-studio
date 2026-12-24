@@ -28,7 +28,13 @@ import { AutoResizeTextarea } from "@/components/studio/AutoResizeTextarea";
 import { rephraseCue, shortenCueForCps } from "@/lib/ai/pipeline";
 import type { ProviderConfig } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
-import type { CueQcResult } from "@/lib/subtitles/tools";
+import {
+  MIN_SPLIT_DURATION_MS,
+  areSelectedCueIdsContiguous,
+  canSplitCue,
+  generateUniqueCueId,
+  type CueQcResult,
+} from "@/lib/subtitles/tools";
 import type { SubtitleCue, SubtitleDocument } from "@/lib/subtitles/types";
 import {
   formatSrtTimestamp,
@@ -40,33 +46,10 @@ import { useStudioStore } from "@/store";
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-function generateUniqueCueId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `cue-${crypto.randomUUID().slice(0, 8)}`;
-  }
-  return `cue-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function splitTextAtMidpoint(text: string): [string, string] {
-  const trimmed = text.trim();
-  if (!trimmed) return ["", ""];
-  const lines = trimmed.split("\n");
-  if (lines.length >= 2) {
-    const midLine = Math.ceil(lines.length / 2);
-    return [
-      lines.slice(0, midLine).join("\n").trim(),
-      lines.slice(midLine).join("\n").trim(),
-    ];
-  }
-  const words = trimmed.split(/\s+/);
-  if (words.length <= 1) return [trimmed, ""];
-  const midWord = Math.ceil(words.length / 2);
-  return [words.slice(0, midWord).join(" "), words.slice(midWord).join(" ")];
-}
-
 interface CueRowProps {
   cue: SubtitleCue;
   isLast: boolean;
+  isTranslating: boolean;
   qc?: CueQcResult;
   failedReason?: string;
   selected: boolean;
@@ -91,6 +74,7 @@ interface CueRowProps {
 const CueRow = memo(function CueRow({
   cue,
   isLast,
+  isTranslating,
   qc,
   failedReason,
   selected,
@@ -115,6 +99,7 @@ const CueRow = memo(function CueRow({
     "start" | "end" | "source" | "target" | null
   >(null);
   const [draftValue, setDraftValue] = useState("");
+  const [draftDirty, setDraftDirty] = useState(false);
 
   // AI micro-action states
   const [isRephrasing, setIsRephrasing] = useState(false);
@@ -127,6 +112,7 @@ const CueRow = memo(function CueRow({
   const [microError, setMicroError] = useState<string | null>(null);
 
   const durationSec = Math.max(0, (cue.endMs - cue.startMs) / 1000);
+  const splitEligible = canSplitCue(cue, MIN_SPLIT_DURATION_MS);
   const cps = qc?.cps ?? 0;
   const issues = qc?.issues ?? [];
   const hasHighCps = issues.includes("high-cps");
@@ -140,19 +126,29 @@ const CueRow = memo(function CueRow({
   const hasGlossaryDrift = issues.includes("glossary-drift");
 
   const startDisplay =
-    focusedField === "start" ? draftValue : formatSrtTimestamp(cue.startMs);
+    focusedField === "start" && draftDirty
+      ? draftValue
+      : formatSrtTimestamp(cue.startMs);
   const endDisplay =
-    focusedField === "end" ? draftValue : formatSrtTimestamp(cue.endMs);
-  const sourceDisplay = focusedField === "source" ? draftValue : cue.rawText;
+    focusedField === "end" && draftDirty
+      ? draftValue
+      : formatSrtTimestamp(cue.endMs);
+  const sourceDisplay =
+    focusedField === "source" && draftDirty ? draftValue : cue.rawText;
   const targetDisplay =
-    focusedField === "target" ? draftValue : (cue.translatedText ?? "");
+    focusedField === "target" && draftDirty
+      ? draftValue
+      : (cue.translatedText ?? "");
 
   const commitTimeDraft = (field: "startMs" | "endMs") => {
-    const parsed = parseClockTimestamp(draftValue);
-    if (parsed !== null && parsed !== cue[field]) {
-      onCommitTiming(cue.id, field, parsed);
+    if (draftDirty) {
+      const parsed = parseClockTimestamp(draftValue);
+      if (parsed !== null && parsed !== cue[field]) {
+        onCommitTiming(cue.id, field, parsed);
+      }
     }
     setFocusedField(null);
+    setDraftDirty(false);
   };
 
   const handleRephrase = async () => {
@@ -251,14 +247,19 @@ const CueRow = memo(function CueRow({
               onFocusCue(cue.id);
               setFocusedField("start");
               setDraftValue(formatSrtTimestamp(cue.startMs));
+              setDraftDirty(false);
             }}
-            onChange={(e) => setDraftValue(e.target.value)}
+            onChange={(e) => {
+              setDraftValue(e.target.value);
+              setDraftDirty(e.target.value !== formatSrtTimestamp(cue.startMs));
+            }}
             onBlur={() => commitTimeDraft("startMs")}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.currentTarget.blur();
               } else if (e.key === "Escape") {
                 setFocusedField(null);
+                setDraftDirty(false);
               }
             }}
             className={cn(
@@ -274,14 +275,19 @@ const CueRow = memo(function CueRow({
               onFocusCue(cue.id);
               setFocusedField("end");
               setDraftValue(formatSrtTimestamp(cue.endMs));
+              setDraftDirty(false);
             }}
-            onChange={(e) => setDraftValue(e.target.value)}
+            onChange={(e) => {
+              setDraftValue(e.target.value);
+              setDraftDirty(e.target.value !== formatSrtTimestamp(cue.endMs));
+            }}
             onBlur={() => commitTimeDraft("endMs")}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.currentTarget.blur();
               } else if (e.key === "Escape") {
                 setFocusedField(null);
+                setDraftDirty(false);
               }
             }}
             className={cn(
@@ -307,27 +313,35 @@ const CueRow = memo(function CueRow({
             minHeight={58}
             onHeightChange={handleTextareaHeightChange}
             dir="auto"
+            data-cue-editor="true"
+            data-dirty={focusedField === "source" && draftDirty ? "true" : "false"}
             aria-label={`Cue ${cue.index} source text`}
             value={sourceDisplay}
             onFocus={() => {
               onFocusCue(cue.id);
               setFocusedField("source");
               setDraftValue(cue.rawText);
+              setDraftDirty(false);
             }}
-            onChange={(e) => setDraftValue(e.target.value)}
+            onChange={(e) => {
+              setDraftValue(e.target.value);
+              setDraftDirty(e.target.value !== cue.rawText);
+            }}
             onBlur={() => {
-              if (draftValue !== cue.rawText) {
+              if (draftDirty && draftValue !== cue.rawText) {
                 onCommitSource(cue.id, draftValue);
               }
               setFocusedField(null);
+              setDraftDirty(false);
             }}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                 e.preventDefault();
-                if (draftValue !== cue.rawText) {
+                if (draftDirty && draftValue !== cue.rawText) {
                   onCommitSource(cue.id, draftValue);
                 }
                 setFocusedField(null);
+                setDraftDirty(false);
                 onFocusNextTarget(cue.id);
               } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
                 e.preventDefault();
@@ -344,6 +358,8 @@ const CueRow = memo(function CueRow({
             minHeight={58}
             onHeightChange={handleTextareaHeightChange}
             dir="auto"
+            data-cue-editor="true"
+            data-dirty={focusedField === "target" && draftDirty ? "true" : "false"}
             data-cue-target={cue.id}
             aria-label={`Cue ${cue.index} target translation`}
             value={targetDisplay}
@@ -352,21 +368,27 @@ const CueRow = memo(function CueRow({
               onFocusCue(cue.id);
               setFocusedField("target");
               setDraftValue(cue.translatedText ?? "");
+              setDraftDirty(false);
             }}
-            onChange={(e) => setDraftValue(e.target.value)}
+            onChange={(e) => {
+              setDraftValue(e.target.value);
+              setDraftDirty(e.target.value !== (cue.translatedText ?? ""));
+            }}
             onBlur={() => {
-              if (draftValue !== (cue.translatedText ?? "")) {
+              if (draftDirty && draftValue !== (cue.translatedText ?? "")) {
                 onCommitTarget(cue.id, draftValue);
               }
               setFocusedField(null);
+              setDraftDirty(false);
             }}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                 e.preventDefault();
-                if (draftValue !== (cue.translatedText ?? "")) {
+                if (draftDirty && draftValue !== (cue.translatedText ?? "")) {
                   onCommitTarget(cue.id, draftValue);
                 }
                 setFocusedField(null);
+                setDraftDirty(false);
                 onFocusNextTarget(cue.id);
               } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
                 e.preventDefault();
@@ -546,34 +568,61 @@ const CueRow = memo(function CueRow({
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
+              disabled={isTranslating}
               onClick={() => onAddBelow(cue.id)}
-              title="Add cue below"
-              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
+              aria-label={`Add cue below cue ${cue.index}`}
+              title={
+                isTranslating
+                  ? "Disabled while translation is running"
+                  : "Add cue below"
+              }
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Plus className="h-3 w-3" />
             </button>
             <button
               type="button"
+              disabled={isTranslating || !splitEligible}
               onClick={() => onSplitCue(cue.id)}
-              title="Split cue in half"
-              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100"
+              aria-label={`Split cue ${cue.index}`}
+              title={
+                isTranslating
+                  ? "Disabled while translation is running"
+                  : splitEligible
+                    ? "Split cue into two cues"
+                    : `Cue must be at least ${MIN_SPLIT_DURATION_MS}ms to split`
+              }
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Scissors className="h-3 w-3" />
             </button>
             <button
               type="button"
-              disabled={isLast}
+              disabled={isTranslating || isLast}
               onClick={() => onMergeNext(cue.id)}
-              title="Merge with next cue"
-              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 disabled:opacity-30"
+              aria-label={`Merge cue ${cue.index} with next`}
+              title={
+                isTranslating
+                  ? "Disabled while translation is running"
+                  : isLast
+                    ? "Cannot merge the last cue"
+                    : "Merge with next cue"
+              }
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <GitMerge className="h-3 w-3" />
             </button>
             <button
               type="button"
+              disabled={isTranslating}
               onClick={() => onDeleteCue(cue.id)}
-              title="Delete cue"
-              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-rose-400 dark:hover:border-rose-500/40 hover:text-rose-600 dark:hover:text-rose-400"
+              aria-label={`Delete cue ${cue.index}`}
+              title={
+                isTranslating
+                  ? "Disabled while translation is running"
+                  : "Delete cue"
+              }
+              className="rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-slate-600 dark:text-zinc-400 hover:border-rose-400 dark:hover:border-rose-500/40 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -653,8 +702,23 @@ export function CueGrid({
   onFocusCue,
 }: CueGridProps) {
   const updateDoc = useStudioStore((s) => s.updateDoc);
+  const splitCueInStore = useStudioStore((s) => s.splitCue);
+  const mergeCueWithNextInStore = useStudioStore((s) => s.mergeCueWithNext);
+  const mergeSelectedCuesInStore = useStudioStore((s) => s.mergeSelectedCues);
+  const toggleSelectCue = useStudioStore((s) => s.toggleSelectCue);
+  const setSelectedCueIds = useStudioStore((s) => s.setSelectedCueIds);
+  const clearSelectedCues = useStudioStore((s) => s.clearSelectedCues);
+  const isTranslating = useStudioStore((s) => s.isTranslating);
+  const selectedIdsArray = useStudioStore(
+    (s) => s.selectedCueIdsByDocId[doc.id]
+  );
+
+  const selectedIds = useMemo(
+    () => new Set(selectedIdsArray ?? []),
+    [selectedIdsArray]
+  );
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const aiEnabled = Boolean(
     providerConfig &&
@@ -753,6 +817,15 @@ export function CueGrid({
     return () => cancelAnimationFrame(rafId);
   }, [doc.id, virtualizer, remeasureMountedRows]);
 
+  // After Split, Merge, Undo, or Redo changes the cue list, refresh mounted row heights
+  // without resetting scroll position so no stale height or overlap remains.
+  useIsomorphicLayoutEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      remeasureMountedRows();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [visibleCues, remeasureMountedRows]);
+
   const focusCueTargetTextarea = useCallback((cueId: string) => {
     const attemptFocus = () => {
       const container = scrollContainerRef.current;
@@ -818,28 +891,31 @@ export function CueGrid({
     [visibleCues, selectedIds]
   );
 
-  const toggleSelect = useCallback((cueId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(cueId)) {
-        next.delete(cueId);
-      } else {
-        next.add(cueId);
-      }
-      return next;
-    });
-  }, []);
+  const canMergeSelected = useMemo(
+    () => !isTranslating && areSelectedCueIdsContiguous(doc.cues, selectedIds),
+    [isTranslating, doc.cues, selectedIds]
+  );
+
+  const toggleSelect = useCallback(
+    (cueId: string) => {
+      toggleSelectCue(doc.id, cueId);
+    },
+    [doc.id, toggleSelectCue]
+  );
 
   const toggleSelectAll = () => {
     if (allSelected) {
-      setSelectedIds(new Set());
+      clearSelectedCues(doc.id);
     } else {
-      setSelectedIds(new Set(visibleCues.map((c) => c.id)));
+      setSelectedCueIds(
+        doc.id,
+        visibleCues.map((c) => c.id)
+      );
     }
   };
 
   const handleBulkLock = (locked: boolean) => {
-    if (selectedIds.size === 0) return;
+    if (selectedIds.size === 0 || isTranslating) return;
     updateDoc(
       doc.id,
       (draft) => {
@@ -849,12 +925,12 @@ export function CueGrid({
           }
         }
       },
-      { recordUndo: true }
+      { recordUndo: true, immediatePersist: true }
     );
   };
 
   const handleBulkDelete = () => {
-    if (selectedIds.size === 0) return;
+    if (selectedIds.size === 0 || isTranslating) return;
     updateDoc(
       doc.id,
       (draft) => {
@@ -862,9 +938,14 @@ export function CueGrid({
           .filter((cue) => !selectedIds.has(cue.id))
           .map((cue, idx) => ({ ...cue, index: idx + 1 }));
       },
-      { recordUndo: true }
+      { recordUndo: true, immediatePersist: true }
     );
-    setSelectedIds(new Set());
+    clearSelectedCues(doc.id);
+  };
+
+  const handleMergeSelected = () => {
+    if (!canMergeSelected) return;
+    mergeSelectedCuesInStore(doc.id);
   };
 
   const handleCommitTiming = useCallback(
@@ -876,7 +957,7 @@ export function CueGrid({
           if (!cue) return;
           cue[field] = Math.max(0, ms);
         },
-        { recordUndo: true }
+        { recordUndo: true, coalesceKey: `cue:${cueId}:${field}` }
       );
     },
     [doc.id, updateDoc]
@@ -892,7 +973,7 @@ export function CueGrid({
           cue.rawText = rawText;
           cue.plainText = stripSubtitleFormatting(rawText);
         },
-        { recordUndo: true }
+        { recordUndo: true, coalesceKey: `cue:${cueId}:source` }
       );
     },
     [doc.id, updateDoc]
@@ -908,7 +989,7 @@ export function CueGrid({
           cue.translatedText = translatedText;
           cue.userEdited = true;
         },
-        { recordUndo: true }
+        { recordUndo: true, coalesceKey: `cue:${cueId}:target` }
       );
     },
     [doc.id, updateDoc]
@@ -923,7 +1004,7 @@ export function CueGrid({
           if (!cue) return;
           cue.userEdited = !cue.userEdited;
         },
-        { recordUndo: true }
+        { recordUndo: true, immediatePersist: true }
       );
     },
     [doc.id, updateDoc]
@@ -942,8 +1023,9 @@ export function CueGrid({
           const endMs = next
             ? Math.max(startMs + 250, Math.min(startMs + 2000, next.startMs - 40))
             : startMs + 2000;
+          const existingIds = new Set(draft.cues.map((c) => c.id));
           const inserted: SubtitleCue = {
-            id: generateUniqueCueId(),
+            id: generateUniqueCueId(existingIds),
             index: idx + 2,
             startMs,
             endMs,
@@ -955,7 +1037,7 @@ export function CueGrid({
             c.index = i + 1;
           });
         },
-        { recordUndo: true }
+        { recordUndo: true, immediatePersist: true }
       );
     },
     [doc.id, updateDoc]
@@ -970,89 +1052,24 @@ export function CueGrid({
             .filter((c) => c.id !== cueId)
             .map((c, i) => ({ ...c, index: i + 1 }));
         },
-        { recordUndo: true }
+        { recordUndo: true, immediatePersist: true }
       );
-      setSelectedIds((prev) => {
-        if (!prev.has(cueId)) return prev;
-        const next = new Set(prev);
-        next.delete(cueId);
-        return next;
-      });
     },
     [doc.id, updateDoc]
   );
 
   const handleMergeNext = useCallback(
     (cueId: string) => {
-      updateDoc(
-        doc.id,
-        (draft) => {
-          const idx = draft.cues.findIndex((c) => c.id === cueId);
-          if (idx === -1 || idx >= draft.cues.length - 1) return;
-          const curr = draft.cues[idx];
-          const next = draft.cues[idx + 1];
-          curr.endMs = Math.max(curr.endMs, next.endMs);
-          curr.rawText = [curr.rawText, next.rawText]
-            .filter((t) => t.trim().length > 0)
-            .join("\n");
-          curr.plainText = stripSubtitleFormatting(curr.rawText);
-          if (curr.translatedText || next.translatedText) {
-            curr.translatedText = [curr.translatedText ?? "", next.translatedText ?? ""]
-              .filter((t) => t.trim().length > 0)
-              .join("\n");
-          }
-          draft.cues.splice(idx + 1, 1);
-          draft.cues.forEach((c, i) => {
-            c.index = i + 1;
-          });
-        },
-        { recordUndo: true }
-      );
+      mergeCueWithNextInStore(doc.id, cueId);
     },
-    [doc.id, updateDoc]
+    [doc.id, mergeCueWithNextInStore]
   );
 
   const handleSplitCue = useCallback(
     (cueId: string) => {
-      updateDoc(
-        doc.id,
-        (draft) => {
-          const idx = draft.cues.findIndex((c) => c.id === cueId);
-          if (idx === -1) return;
-          const curr = draft.cues[idx];
-          const midMs = Math.round((curr.startMs + curr.endMs) / 2);
-          const [src1, src2] = splitTextAtMidpoint(curr.rawText);
-          const [tgt1, tgt2] = curr.translatedText
-            ? splitTextAtMidpoint(curr.translatedText)
-            : [undefined, undefined];
-
-          const secondCue: SubtitleCue = {
-            id: generateUniqueCueId(),
-            index: idx + 2,
-            startMs: midMs,
-            endMs: Math.max(midMs + 100, curr.endMs),
-            rawText: src2,
-            plainText: stripSubtitleFormatting(src2),
-            ...(tgt2 !== undefined ? { translatedText: tgt2 } : {}),
-            ...(curr.styleRef ? { styleRef: curr.styleRef } : {}),
-          };
-
-          curr.endMs = Math.max(curr.startMs + 100, midMs);
-          curr.rawText = src1;
-          curr.plainText = stripSubtitleFormatting(src1);
-          if (tgt1 !== undefined) {
-            curr.translatedText = tgt1;
-          }
-
-          draft.cues.splice(idx + 1, 0, secondCue);
-          draft.cues.forEach((c, i) => {
-            c.index = i + 1;
-          });
-        },
-        { recordUndo: true }
-      );
+      splitCueInStore(doc.id, cueId);
     },
-    [doc.id, updateDoc]
+    [doc.id, splitCueInStore]
   );
 
   const lastDocCueId = doc.cues[doc.cues.length - 1]?.id;
@@ -1065,31 +1082,52 @@ export function CueGrid({
           <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-200">
             {selectedIds.size} cue{selectedIds.size === 1 ? "" : "s"} selected
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedIds.size >= 2 && (
+              <button
+                type="button"
+                disabled={!canMergeSelected}
+                onClick={handleMergeSelected}
+                title={
+                  isTranslating
+                    ? "Disabled while translation is running"
+                    : canMergeSelected
+                      ? `Merge ${selectedIds.size} adjacent cues into one`
+                      : "Selected cues must be adjacent (contiguous) to merge"
+                }
+                className="inline-flex items-center gap-1 rounded border border-sky-300 dark:border-sky-500/40 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <GitMerge className="h-3 w-3" />
+                <span>Merge Selected</span>
+              </button>
+            )}
             <button
               type="button"
+              disabled={isTranslating}
               onClick={() => handleBulkLock(true)}
-              className="rounded border border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-zinc-900"
+              className="rounded border border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Lock Selected
             </button>
             <button
               type="button"
+              disabled={isTranslating}
               onClick={() => handleBulkLock(false)}
-              className="rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900"
+              className="rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Unlock Selected
             </button>
             <button
               type="button"
+              disabled={isTranslating}
               onClick={handleBulkDelete}
-              className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/25"
+              className="rounded border border-rose-300 dark:border-rose-500/40 bg-rose-100/80 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Delete Selected
             </button>
             <button
               type="button"
-              onClick={() => setSelectedIds(new Set())}
+              onClick={() => clearSelectedCues(doc.id)}
               className="text-[11px] text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
             >
               Clear
@@ -1153,6 +1191,7 @@ export function CueGrid({
                   <CueRow
                     cue={cue}
                     isLast={cue.id === lastDocCueId}
+                    isTranslating={isTranslating}
                     qc={qcByCueId[cue.id]}
                     failedReason={failedReasons[cue.id]}
                     selected={selectedIds.has(cue.id)}
