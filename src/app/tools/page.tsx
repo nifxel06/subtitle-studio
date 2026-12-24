@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "Subtitle Sync, Repair, SDH Cleaner & Dual Merger",
   description:
     "Shift subtitle timings, convert FPS, two-point drift sync, auto-repair overlaps, strip SDH annotations, and merge dual-language tracks locally in your browser.",
+  alternates: {
+    canonical: "/tools",
+  },
 };
 
 export default function ToolsPage() {

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Navbar } from "@/components/Navbar";
 import { PwaRegister } from "@/components/PwaRegister";
+import { APP_NAME, SITE_URL } from "@/lib/appMeta";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -19,14 +20,34 @@ export const viewport: Viewport = {
   themeColor: "#090D16",
 };
 
+const DEFAULT_TITLE =
+  "Subtitle Studio — Local-First Subtitle Editor & 126-Language AI/MT Translation";
+const DEFAULT_DESCRIPTION =
+  "Browser-based local-first subtitle studio for editing, converting, repairing, syncing, merging, and translating subtitle files across 126 languages with BYOK AI and free MT. Zero server uploads.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default:
-      "Subtitle Studio — Local-First Converter, Sync Toolkit & BYOK AI Translator",
-    template: "%s · Subtitle Studio",
+    default: DEFAULT_TITLE,
+    template: "%s | Subtitle Studio",
   },
-  description:
-    "Browser-based subtitle studio for converting, repairing, syncing, merging, and translating subtitle files locally with BYOK AI. Subtitle files only — zero server uploads.",
+  description: DEFAULT_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: APP_NAME,
+    locale: "en_US",
+    url: "/",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
   manifest: "/manifest.json",
 };
 

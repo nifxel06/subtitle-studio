@@ -1026,4 +1026,101 @@ test.describe("Subtitle Studio E2E", () => {
 
     guard.assertClean();
   });
+
+  test("13. Open Graph, Twitter Card, canonical links, robots.txt, sitemap.xml, and PWA install hydration are clean across desktop & 390x844 mobile", async ({
+    page,
+    request,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    // 1. /robots.txt returns HTTP 200 with Sitemap and Disallow: /api/
+    const robotsRes = await request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    const robotsTxt = await robotsRes.text();
+    expect(robotsTxt).toContain("Disallow: /api/");
+    expect(robotsTxt).toContain("Disallow: /auth/");
+    expect(robotsTxt).toContain("Sitemap: https://subtitlestudio.nifael06.site/sitemap.xml");
+
+    // 2. /sitemap.xml returns HTTP 200 listing /, /studio, and /tools
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain("<loc>https://subtitlestudio.nifael06.site/</loc>");
+    expect(sitemapXml).toContain("<loc>https://subtitlestudio.nifael06.site/studio</loc>");
+    expect(sitemapXml).toContain("<loc>https://subtitlestudio.nifael06.site/tools</loc>");
+
+    // 3. Verify OG, Twitter Card, and canonical tags on `/` + fetch resolved og:image PNG (1200x630)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const homeMeta = await page.evaluate(() => {
+      const ogImages = Array.from(
+        document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"]')
+      ).map((m) => m.content);
+      const twitterCard =
+        document
+          .querySelector<HTMLMetaElement>('meta[name="twitter:card"]')
+          ?.getAttribute("content") ?? "";
+      const twitterImage =
+        document
+          .querySelector<HTMLMetaElement>('meta[name="twitter:image"]')
+          ?.getAttribute("content") ?? "";
+      const canonical =
+        document
+          .querySelector<HTMLLinkElement>('link[rel="canonical"]')
+          ?.getAttribute("href") ?? "";
+      const installBtnCount = document.querySelectorAll(
+        '[data-pwa-install="true"]'
+      ).length;
+      return {
+        ogImages,
+        twitterCard,
+        twitterImage,
+        canonical,
+        installBtnCount,
+      };
+    });
+
+    expect(homeMeta.ogImages.length).toBe(1);
+    expect(homeMeta.ogImages[0]).toContain("opengraph-image");
+    expect(homeMeta.twitterCard).toBe("summary_large_image");
+    expect(homeMeta.twitterImage).toContain("opengraph-image");
+    expect(homeMeta.canonical).toMatch(
+      /^https:\/\/subtitlestudio\.nifael06\.site\/?$/
+    );
+    // Without beforeinstallprompt, PwaInstallButton renders null (zero layout shift / hydration mismatch)
+    expect(homeMeta.installBtnCount).toBe(0);
+
+    // Fetch resolved og:image path from local server and verify HTTP 200 + PNG 1200x630
+    const parsedOgUrl = new URL(homeMeta.ogImages[0]);
+    const ogRes = await request.get(`${parsedOgUrl.pathname}${parsedOgUrl.search}`);
+    expect(ogRes.status()).toBe(200);
+    expect(ogRes.headers()["content-type"]).toContain("image/png");
+    const ogBytes = await ogRes.body();
+    expect(ogBytes.readUInt32BE(16)).toBe(1200);
+    expect(ogBytes.readUInt32BE(20)).toBe(630);
+
+    // 4. Verify route-specific canonical URLs & zero console/hydration errors on /studio and /tools (desktop + 390x844 mobile)
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const route of ["/", "/studio", "/tools"] as const) {
+        const res = await page.goto(route, { waitUntil: "networkidle" });
+        expect(res?.status(), `Expected 200 on ${route}`).toBe(200);
+        const canonical = await page
+          .locator('link[rel="canonical"]')
+          .getAttribute("href");
+        if (route === "/") {
+          expect(canonical).toMatch(/^https:\/\/subtitlestudio\.nifael06\.site\/?$/);
+        } else {
+          expect(canonical).toBe(`https://subtitlestudio.nifael06.site${route}`);
+        }
+      }
+    }
+
+    guard.assertClean();
+  });
 });

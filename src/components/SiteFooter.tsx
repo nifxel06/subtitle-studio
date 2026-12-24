@@ -1,4 +1,5 @@
 import { BrandLogo } from "@/components/BrandLogo";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import {
   APP_NAME,
   APP_VERSION,
@@ -60,6 +61,7 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
           </div>
 
           <div className="flex items-center gap-2.5 text-[11px]">
+            <PwaInstallButton compact />
             <a
               href={GITHUB_RELEASES_URL}
               target="_blank"
@@ -110,7 +112,8 @@ export function SiteFooter({ variant = "full", className }: SiteFooterProps) {
           </a>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <PwaInstallButton />
           <a
             href={GITHUB_RELEASES_URL}
             target="_blank"
