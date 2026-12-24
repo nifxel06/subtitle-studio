@@ -1,5 +1,7 @@
 # Subtitle Studio
 
+**Live App:** [https://subtitlestudio.nifael06.site](https://subtitlestudio.nifael06.site)
+
 A local-first, browser-based **Subtitle Studio** for converting, repairing, syncing, merging, and translating subtitle files — **subtitle files only**, with zero server uploads, no video/FFmpeg processing, no audio transcription, and no backend database.
 
 ## Features
