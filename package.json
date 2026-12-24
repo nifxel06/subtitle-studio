@@ -2,15 +2,23 @@
   "name": "subtitle-studio",
   "version": "1.0.8",
   "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "native:dev": "npm --workspace=@subtitle-studio/native run dev",
+    "native:build": "npm --workspace=@subtitle-studio/native run build",
+    "native:typecheck": "npm --workspace=@subtitle-studio/native run typecheck"
   },
   "dependencies": {
+    "@subtitle-studio/core": "*",
     "@tanstack/react-virtual": "^3.15.4",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",

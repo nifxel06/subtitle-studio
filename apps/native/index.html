@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Subtitle Studio</title>
+    <script>
+      try {
+        var stored = localStorage.getItem("subtitle-studio-theme");
+        var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var resolved = stored === "dark" || stored === "light" ? stored : prefersDark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          meta.setAttribute("content", stored === "dark" || stored === "light" ? stored : "light dark");
+        }
+        document.documentElement.classList.toggle("dark", resolved === "dark");
+      } catch (e) {}
+    </script>
+  </head>
+  <body class="antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

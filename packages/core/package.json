@@ -1,0 +1,32 @@
+{
+  "name": "@subtitle-studio/core",
+  "version": "1.0.8",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./subtitles": "./src/subtitles/index.ts",
+    "./subtitles/*": "./src/subtitles/*.ts",
+    "./subtitles/types": "./src/subtitles/types/index.ts",
+    "./subtitles/encoding": "./src/subtitles/encoding/index.ts",
+    "./subtitles/parsers": "./src/subtitles/parsers/index.ts",
+    "./subtitles/parsers/*": "./src/subtitles/parsers/*.ts",
+    "./subtitles/serializers": "./src/subtitles/serializers/index.ts",
+    "./subtitles/serializers/*": "./src/subtitles/serializers/*.ts",
+    "./subtitles/tools": "./src/subtitles/tools/index.ts",
+    "./subtitles/tools/*": "./src/subtitles/tools/*.ts",
+    "./glossary": "./src/glossary/index.ts",
+    "./glossary/*": "./src/glossary/*.ts",
+    "./ai": "./src/ai/index.ts",
+    "./ai/*": "./src/ai/*.ts",
+    "./ai/providers": "./src/ai/providers/index.ts",
+    "./ai/providers/*": "./src/ai/providers/*.ts",
+    "./ai/mt": "./src/ai/mt/index.ts",
+    "./ai/mt/*": "./src/ai/mt/*.ts",
+    "./ai/pipeline": "./src/ai/pipeline/index.ts",
+    "./ai/pipeline/*": "./src/ai/pipeline/*.ts"
+  },
+  "dependencies": {
+    "jschardet": "^4.1.0"
+  }
+}

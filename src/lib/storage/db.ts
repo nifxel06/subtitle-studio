@@ -1,7 +1,10 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Glossary } from "@/lib/ai/pipeline/glossary";
+import type { CheckpointRecord } from "@subtitle-studio/core/ai/pipeline/translator";
 import type { GlossaryTerm } from "@/lib/glossary/types";
 import type { SubtitleDocument } from "@/lib/subtitles/types";
+
+export type { CheckpointRecord };
 
 export interface ProjectRecord {
   id: string;
@@ -11,18 +14,6 @@ export interface ProjectRecord {
   revision?: number;
   doc: SubtitleDocument;
   glossary?: Glossary;
-}
-
-export interface CheckpointRecord {
-  jobId: string;
-  docId: string;
-  sourceHash: string;
-  targetLang: string;
-  completedBatches: Record<number, Record<string, string>>;
-  spentUsd: number;
-  inputTokens: number;
-  outputTokens: number;
-  updatedAt: number;
 }
 
 export interface GlossaryRecord {

@@ -4,13 +4,18 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+COPY packages/core/package.json ./packages/core/package.json
+COPY apps/native/package.json ./apps/native/package.json
+RUN npm ci --workspace=@subtitle-studio/core --include-workspace-root
 
 FROM node:22-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY package.json package-lock.json next.config.ts tsconfig.json ./
+COPY packages/core ./packages/core
+COPY public ./public
+COPY src ./src
 RUN npm run build
 
 FROM node:22-alpine AS runner

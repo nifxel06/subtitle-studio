@@ -51,3 +51,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# native / tauri
+apps/native/dist/
+apps/native/src-tauri/target/
+apps/native/src-tauri/gen/android/.gradle/
+

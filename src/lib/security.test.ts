@@ -22,10 +22,18 @@ function collectSourceFiles(dir: string): string[] {
 
 describe("Automated static security audit", () => {
   const srcRoot = path.resolve(process.cwd(), "src");
-  const sourceFiles = collectSourceFiles(srcRoot);
+  const coreSrcRoot = path.resolve(process.cwd(), "packages/core/src");
+  const nativeSrcRoot = path.resolve(process.cwd(), "apps/native/src");
+  const webSourceFiles = collectSourceFiles(srcRoot);
+  const sourceFiles = [
+    ...webSourceFiles,
+    ...(fs.existsSync(coreSrcRoot) ? collectSourceFiles(coreSrcRoot) : []),
+    ...(fs.existsSync(nativeSrcRoot) ? collectSourceFiles(nativeSrcRoot) : []),
+  ];
 
-  it("scans all production TypeScript/TSX source files under src/", () => {
-    expect(sourceFiles.length).toBeGreaterThan(20);
+  it("scans all production TypeScript/TSX source files under src/, packages/core/src/, and apps/native/src/", () => {
+    expect(webSourceFiles.length).toBeGreaterThan(20);
+    expect(sourceFiles.length).toBeGreaterThan(webSourceFiles.length);
   });
 
   it("contains zero unsafe DOM injection or dynamic code execution sinks", () => {

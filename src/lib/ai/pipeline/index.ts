@@ -3,7 +3,7 @@ export {
   unmaskInlineTags,
   type MaskedTagsResult,
   type UnmaskedTagsResult,
-} from "@/lib/ai/pipeline/tags";
+} from "@subtitle-studio/core/ai/pipeline/tags";
 
 export {
   approximateTokens,
@@ -12,7 +12,7 @@ export {
   estimateTranslationJob,
   type EstimateTranslationOptions,
   type TranslationEstimate,
-} from "@/lib/ai/pipeline/estimator";
+} from "@subtitle-studio/core/ai/pipeline/estimator";
 
 export {
   extractGlossary,
@@ -21,7 +21,7 @@ export {
   type GlossaryCharacter,
   type GlossaryTerm,
   type ExtractGlossaryResult,
-} from "@/lib/ai/pipeline/glossary";
+} from "@subtitle-studio/core/ai/pipeline/glossary";
 
 export {
   dexieCheckpointAdapter,
@@ -31,6 +31,7 @@ export {
   rephraseCue,
   shortenCueForCps,
   type CheckpointAdapter,
+  type CheckpointRecord,
   type TranslationJobStatus,
   type TranslationLogEntry,
   type TranslationProgressEvent,
@@ -48,4 +49,4 @@ export {
   type CompareEngineSummary,
   type CompareEnginesResult,
   type CompareEnginesParams,
-} from "@/lib/ai/pipeline/hybrid";
+} from "@subtitle-studio/core/ai/pipeline/hybrid";

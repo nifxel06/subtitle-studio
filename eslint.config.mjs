@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "playwright-report/**",
     "test-results/**",
+    "apps/native/dist/**",
+    "apps/native/src-tauri/target/**",
+    "apps/native/src-tauri/gen/**",
   ]),
 ]);
 

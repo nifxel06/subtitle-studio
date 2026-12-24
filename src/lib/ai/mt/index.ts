@@ -9,7 +9,7 @@ export {
   type MtProviderConfig,
   type MtProviderId,
   type MtProviderMeta,
-} from "@/lib/ai/mt/types";
+} from "@subtitle-studio/core/ai/mt/types";
 
 export {
   ALLOWED_MT_PROXY_HEADERS,
@@ -25,7 +25,7 @@ export {
   validateProxyTargetUrl,
   type ProxyRateLimitResult,
   type ProxyUrlValidationResult,
-} from "@/lib/ai/mt/proxy-validation";
+} from "@subtitle-studio/core/ai/mt/proxy-validation";
 
 export {
   checkChromeBuiltinPairAvailability,
@@ -36,7 +36,7 @@ export {
   translateBatchWithMt,
   type MtBatchResult,
   type TranslateBatchMtOptions,
-} from "@/lib/ai/mt/adapters";
+} from "@subtitle-studio/core/ai/mt/adapters";
 
 export {
   decodeCueFromMt,

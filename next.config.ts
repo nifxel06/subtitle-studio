@@ -23,6 +23,7 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  transpilePackages: ["@subtitle-studio/core"],
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version ?? "1.0.8",
   },
