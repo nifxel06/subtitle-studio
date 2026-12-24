@@ -1,4 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+
+const EXPECTED_VERSION_TAG = `v${(
+  JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")
+  ) as { version: string }
+).version}`;
 
 function attachRuntimeErrorGuard(page: Page): {
   assertClean: () => void;
@@ -54,19 +62,33 @@ test.describe("Subtitle Studio E2E", () => {
     expect(healthJson.status).toBe("ok");
     expect(Date.parse(healthJson.timestamp)).not.toBeNaN();
 
-    // PWA Assets
+    // PWA Assets & App Router Favicons
     const manifestRes = await request.get("/manifest.json");
     expect(manifestRes.status()).toBe(200);
     const manifest = (await manifestRes.json()) as {
       name: string;
       start_url: string;
+      theme_color: string;
+      background_color: string;
+      icons: Array<{ src: string; sizes?: string; type?: string; purpose?: string }>;
     };
     expect(manifest.name).toBe("Subtitle Studio");
     expect(manifest.start_url).toBe("/studio");
+    expect(manifest.theme_color).toBe("#090D16");
+    expect(manifest.background_color).toBe("#090D16");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(4);
+
+    for (const icon of manifest.icons) {
+      const res = await request.get(icon.src);
+      expect(res.status(), `Expected 200 on manifest icon ${icon.src}`).toBe(200);
+    }
 
     const iconRes = await request.get("/icon.svg");
     expect(iconRes.status()).toBe(200);
     expect(await iconRes.text()).toContain("<svg");
+
+    const appleIconRes = await request.get("/apple-icon.png");
+    expect(appleIconRes.status()).toBe(200);
 
     // App routes render cleanly with HTTP 200
     for (const route of [
@@ -80,13 +102,27 @@ test.describe("Subtitle Studio E2E", () => {
       expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
       await expect(page.locator("body")).toBeVisible();
       if (route === "/" || route === "/studio") {
+        await expect(
+          page.locator('header svg[data-brand-logo="true"]')
+        ).toBeVisible();
+
         const footer = page.locator("footer");
         await expect(footer).toBeVisible();
+        await expect(
+          footer.locator('svg[data-brand-logo="true"]')
+        ).toBeVisible();
         await expect(footer).toContainText("2026");
-        await expect(footer).toContainText("v1.0.1");
+        await expect(footer).toContainText(EXPECTED_VERSION_TAG);
         await expect(
           footer.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
         ).toBeVisible();
+
+        // Ensure multiple BrandLogo mounts never produce duplicate SVG gradient IDs
+        const gradIds = await page
+          .locator('svg[data-brand-logo="true"] linearGradient')
+          .evaluateAll((els) => els.map((el) => el.id));
+        expect(gradIds.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(gradIds).size).toBe(gradIds.length);
       }
     }
 
@@ -592,26 +628,38 @@ test.describe("Subtitle Studio E2E", () => {
     // Skip first-run modal to inspect main mobile workspace directly
     await bypassFirstRunSetup(page);
 
-    // 1. Landing page on mobile + full SiteFooter verification
+    // 1. Landing page on mobile + full SiteFooter & BrandLogo verification
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.locator('header svg[data-brand-logo="true"]')
+    ).toBeVisible();
     const homeFooter = page.locator("footer");
     await expect(homeFooter).toBeVisible();
+    await expect(
+      homeFooter.locator('svg[data-brand-logo="true"]')
+    ).toBeVisible();
     await expect(homeFooter).toContainText("2026");
-    await expect(homeFooter).toContainText("v1.0.1");
+    await expect(homeFooter).toContainText(EXPECTED_VERSION_TAG);
     await expect(
       homeFooter.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
     ).toBeVisible();
 
-    // 2. Studio on mobile -> CueGrid & compact SiteFooter visible (TranslatePanel starts collapsed on <1024px)
+    // 2. Studio on mobile -> CueGrid, BrandLogo & compact SiteFooter visible (TranslatePanel starts collapsed on <1024px)
     await page.goto("/studio", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Load Sample SRT" }).click();
     const cue1Target = page.getByLabel("Cue 1 target translation");
     await expect(cue1Target).toBeVisible();
+    await expect(
+      page.locator('header svg[data-brand-logo="true"]')
+    ).toBeVisible();
     const studioFooter = page.locator("footer");
     await expect(studioFooter).toBeVisible();
+    await expect(
+      studioFooter.locator('svg[data-brand-logo="true"]')
+    ).toBeVisible();
     await expect(studioFooter).toContainText("2026");
-    await expect(studioFooter).toContainText("v1.0.1");
+    await expect(studioFooter).toContainText(EXPECTED_VERSION_TAG);
     await expect(
       studioFooter.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
     ).toBeVisible();

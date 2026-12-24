@@ -1,5 +1,11 @@
-const CACHE_NAME = "subtitle-studio-shell-v1.0.1";
-const PRECACHE_URLS = ["/icon.svg", "/manifest.json"];
+const CACHE_NAME = "subtitle-studio-shell-v1.0.2";
+const PRECACHE_URLS = [
+  "/manifest.json",
+  "/icons/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -58,8 +64,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Manifest and icon: Stale-While-Revalidate
-  if (url.pathname === "/manifest.json" || url.pathname === "/icon.svg") {
+  // Manifest and PWA icons: Stale-While-Revalidate
+  if (url.pathname === "/manifest.json" || url.pathname.startsWith("/icons/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkPromise = fetch(request)

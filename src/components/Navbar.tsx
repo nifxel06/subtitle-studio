@@ -6,12 +6,12 @@ import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
   BookOpen,
-  Captions,
   Home,
   ShieldCheck,
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { TutorialModal } from "@/components/studio/TutorialModal";
 import { cn } from "@/lib/cn";
 import { useStudioStore } from "@/store";
@@ -40,11 +40,9 @@ export function Navbar() {
           <div className="flex items-center gap-6">
             <Link
               href="/"
-              className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-zinc-100 hover:text-white"
+              className="flex shrink-0 items-center gap-2.5 text-sm font-semibold tracking-tight text-zinc-100 hover:text-white"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
-                <Captions className="h-4 w-4" />
-              </span>
+              <BrandLogo size={28} className="shrink-0" />
               <span>Subtitle Studio</span>
             </Link>
 

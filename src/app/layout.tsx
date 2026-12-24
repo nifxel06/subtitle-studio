@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
+  themeColor: "#090D16",
 };
 
 export const metadata: Metadata = {
@@ -27,9 +27,6 @@ export const metadata: Metadata = {
   description:
     "Browser-based subtitle studio for converting, repairing, syncing, merging, and translating subtitle files locally with BYOK AI. Subtitle files only — zero server uploads.",
   manifest: "/manifest.json",
-  icons: {
-    icon: "/icon.svg",
-  },
 };
 
 export default function RootLayout({
