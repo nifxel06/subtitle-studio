@@ -1,6 +1,14 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   AlertTriangle,
@@ -16,6 +24,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { AutoResizeTextarea } from "@/components/studio/AutoResizeTextarea";
 import { rephraseCue, shortenCueForCps } from "@/lib/ai/pipeline";
 import type { ProviderConfig } from "@/lib/ai/providers";
 import { cn } from "@/lib/cn";
@@ -27,6 +36,9 @@ import {
   stripSubtitleFormatting,
 } from "@/lib/subtitles/utils";
 import { useStudioStore } from "@/store";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function generateUniqueCueId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -73,6 +85,7 @@ interface CueRowProps {
   onDeleteCue: (cueId: string) => void;
   onMergeNext: (cueId: string) => void;
   onSplitCue: (cueId: string) => void;
+  onRowHeightChange: (cueId: string) => void;
 }
 
 const CueRow = memo(function CueRow({
@@ -96,6 +109,7 @@ const CueRow = memo(function CueRow({
   onDeleteCue,
   onMergeNext,
   onSplitCue,
+  onRowHeightChange,
 }: CueRowProps) {
   const [focusedField, setFocusedField] = useState<
     "start" | "end" | "source" | "target" | null
@@ -190,6 +204,14 @@ const CueRow = memo(function CueRow({
     }
   };
 
+  const handleTextareaHeightChange = useCallback(() => {
+    onRowHeightChange(cue.id);
+  }, [cue.id, onRowHeightChange]);
+
+  useIsomorphicLayoutEffect(() => {
+    onRowHeightChange(cue.id);
+  }, [cue.id, rephraseOptions, microError, failedReason, onRowHeightChange]);
+
   return (
     <div
       data-cue-id={cue.id}
@@ -281,8 +303,9 @@ const CueRow = memo(function CueRow({
 
         {/* Col 3: Source Text (dir=auto + unicode-bidi:isolate, zero letter-spacing for Arabic cursive) */}
         <div className="flex flex-col gap-1">
-          <textarea
-            rows={2}
+          <AutoResizeTextarea
+            minHeight={58}
+            onHeightChange={handleTextareaHeightChange}
             dir="auto"
             aria-label={`Cue ${cue.index} source text`}
             value={sourceDisplay}
@@ -311,14 +334,15 @@ const CueRow = memo(function CueRow({
                 onToggleLock(cue.id);
               }
             }}
-            className="w-full resize-y rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500/70 focus:outline-none"
+            className="w-full rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500/70 focus:outline-none"
           />
         </div>
 
         {/* Col 4: Target (Translated) Text (dir=auto + unicode-bidi:isolate, zero letter-spacing) */}
         <div className="relative flex flex-col gap-1">
-          <textarea
-            rows={2}
+          <AutoResizeTextarea
+            minHeight={58}
+            onHeightChange={handleTextareaHeightChange}
             dir="auto"
             data-cue-target={cue.id}
             aria-label={`Cue ${cue.index} target translation`}
@@ -350,7 +374,7 @@ const CueRow = memo(function CueRow({
               }
             }}
             className={cn(
-              "w-full resize-y rounded-md border bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-900 dark:text-emerald-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500 focus:outline-none",
+              "w-full rounded-md border bg-slate-50/85 focus:bg-white dark:bg-zinc-900/70 dark:focus:bg-zinc-900/90 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-900 dark:text-emerald-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 [unicode-bidi:isolate] focus:border-emerald-500 focus:outline-none",
               hasTagMismatch || hasGlossaryDrift || failedReason
                 ? "border-rose-400 dark:border-rose-500/50"
                 : cue.userEdited
@@ -642,9 +666,92 @@ export function CueGrid({
   const virtualizer = useVirtualizer({
     count: visibleCues.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => 104,
+    getItemKey: (index) => visibleCues[index]?.id ?? index,
+    estimateSize: () => 116,
     overscan: 10,
   });
+
+  const syncRowElementHeight = useCallback(
+    (row: HTMLDivElement) => {
+      const idxAttr = row.getAttribute("data-index");
+      if (idxAttr === null) return;
+      const index = Number.parseInt(idxAttr, 10);
+      if (Number.isNaN(index)) return;
+      const measured = Math.round(row.getBoundingClientRect().height);
+      if (measured > 0) {
+        virtualizer.resizeItem(index, measured);
+      }
+    },
+    [virtualizer]
+  );
+
+  const handleRowHeightChange = useCallback(
+    (cueId: string) => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      const rows = container.querySelectorAll<HTMLDivElement>("[data-cue-row]");
+      for (const row of rows) {
+        if (row.dataset.cueRow === cueId) {
+          syncRowElementHeight(row);
+          break;
+        }
+      }
+    },
+    [syncRowElementHeight]
+  );
+
+  const remeasureMountedRows = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const rows = container.querySelectorAll<HTMLDivElement>("[data-cue-row]");
+    for (const row of rows) {
+      syncRowElementHeight(row);
+    }
+  }, [syncRowElementHeight]);
+
+  // Re-measure all virtual rows whenever the scroll viewport width changes
+  // (e.g., toggling TranslatePanel, resizing browser window, rotating tablet).
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+
+    let lastWidth = container.clientWidth;
+    let rafId: number | null = null;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextWidth = entry.contentRect.width;
+      if (nextWidth > 0 && Math.abs(nextWidth - lastWidth) > 0.5) {
+        lastWidth = nextWidth;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+        }
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          virtualizer.measure();
+          remeasureMountedRows();
+        });
+      }
+    });
+
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [virtualizer, remeasureMountedRows, visibleCues.length]);
+
+  // Clear cached measurements when switching between documents, then measure mounted rows.
+  useEffect(() => {
+    virtualizer.measure();
+    const rafId = requestAnimationFrame(() => {
+      remeasureMountedRows();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [doc.id, virtualizer, remeasureMountedRows]);
 
   const focusCueTargetTextarea = useCallback((cueId: string) => {
     const attemptFocus = () => {
@@ -1033,6 +1140,7 @@ export function CueGrid({
                 <div
                   key={cue.id}
                   data-index={virtualRow.index}
+                  data-cue-row={cue.id}
                   ref={virtualizer.measureElement}
                   style={{
                     position: "absolute",
@@ -1063,6 +1171,7 @@ export function CueGrid({
                     onDeleteCue={handleDeleteCue}
                     onMergeNext={handleMergeNext}
                     onSplitCue={handleSplitCue}
+                    onRowHeightChange={handleRowHeightChange}
                   />
                 </div>
               );

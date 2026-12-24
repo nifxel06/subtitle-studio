@@ -1,20 +1,44 @@
 <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .bg-start { stop-color: #131C31; }
+    .bg-end { stop-color: #090D16; }
+    .accent-start { stop-color: #38BDF8; }
+    .accent-end { stop-color: #818CF8; }
+    .squircle { stroke: #334155; stroke-opacity: 0.65; }
+    .frame { fill: #0F172A; fill-opacity: 0.7; }
+    .src-1 { fill: #F8FAFC; }
+    .src-2 { fill: #F8FAFC; fill-opacity: 0.85; }
+    .knockout { fill: #0E1525; }
+    .sparkle { fill: #38BDF8; }
+    @media (prefers-color-scheme: light) {
+      .bg-start { stop-color: #FFFFFF; }
+      .bg-end { stop-color: #E8EEF5; }
+      .accent-start { stop-color: #0284C7; }
+      .accent-end { stop-color: #4F46E5; }
+      .squircle { stroke: #CBD5E1; stroke-opacity: 0.9; }
+      .frame { fill: #FFFFFF; fill-opacity: 0.9; }
+      .src-1 { fill: #0F172A; }
+      .src-2 { fill: #334155; fill-opacity: 0.85; }
+      .knockout { fill: #F4F7FA; }
+      .sparkle { fill: #0284C7; }
+    }
+  </style>
   <defs>
     <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#131C31" />
-      <stop offset="100%" stop-color="#090D16" />
+      <stop offset="0%" stop-color="#131C31" class="bg-start" />
+      <stop offset="100%" stop-color="#090D16" class="bg-end" />
     </linearGradient>
     <linearGradient id="accent" x1="12" y1="16" x2="54" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="100%" stop-color="#818CF8" />
+      <stop offset="0%" stop-color="#38BDF8" class="accent-start" />
+      <stop offset="100%" stop-color="#818CF8" class="accent-end" />
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="#334155" stroke-opacity="0.65" stroke-width="1.5" />
-  <rect x="12" y="16" width="40" height="32" rx="7" fill="#0F172A" fill-opacity="0.7" stroke="url(#accent)" stroke-width="3.2" />
-  <rect x="18.5" y="28.5" width="18" height="4.2" rx="2.1" fill="#F8FAFC" />
-  <rect x="39" y="28.5" width="6.5" height="4.2" rx="2.1" fill="#F8FAFC" fill-opacity="0.85" />
+  <rect class="squircle" x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="#334155" stroke-opacity="0.65" stroke-width="1.5" />
+  <rect class="frame" x="12" y="16" width="40" height="32" rx="7" fill="#0F172A" fill-opacity="0.7" stroke="url(#accent)" stroke-width="3.2" />
+  <rect class="src-1" x="18.5" y="28.5" width="18" height="4.2" rx="2.1" fill="#F8FAFC" />
+  <rect class="src-2" x="39" y="28.5" width="6.5" height="4.2" rx="2.1" fill="#F8FAFC" fill-opacity="0.85" />
   <rect x="18.5" y="36.3" width="10.5" height="4.2" rx="2.1" fill="url(#accent)" />
   <rect x="31.5" y="36.3" width="14" height="4.2" rx="2.1" fill="url(#accent)" />
-  <circle cx="49" cy="16" r="7" fill="#0E1525" />
-  <path d="M49 9.5C49.5 13.4 51.6 15.5 55.5 16C51.6 16.5 49.5 18.6 49 22.5C48.5 18.6 46.4 16.5 42.5 16C46.4 15.5 48.5 13.4 49 9.5Z" fill="#38BDF8" />
+  <circle class="knockout" cx="49" cy="16" r="7" fill="#0E1525" />
+  <path class="sparkle" d="M49 9.5C49.5 13.4 51.6 15.5 55.5 16C51.6 16.5 49.5 18.6 49 22.5C48.5 18.6 46.4 16.5 42.5 16C46.4 15.5 48.5 13.4 49 9.5Z" fill="#38BDF8" />
 </svg>

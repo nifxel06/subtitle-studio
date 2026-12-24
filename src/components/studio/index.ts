@@ -4,6 +4,11 @@ export {
 } from "@/components/studio/AbCompareModal";
 
 export {
+  AutoResizeTextarea,
+  type AutoResizeTextareaProps,
+} from "@/components/studio/AutoResizeTextarea";
+
+export {
   ByokSettingsModal,
   type ByokSettingsModalProps,
 } from "@/components/studio/ByokSettingsModal";

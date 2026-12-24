@@ -83,9 +83,13 @@ test.describe("Subtitle Studio E2E", () => {
       expect(res.status(), `Expected 200 on manifest icon ${icon.src}`).toBe(200);
     }
 
-    const iconRes = await request.get("/icon.svg");
-    expect(iconRes.status()).toBe(200);
-    expect(await iconRes.text()).toContain("<svg");
+    for (const svgPath of ["/icon.svg", "/icons/icon.svg"]) {
+      const iconRes = await request.get(svgPath);
+      expect(iconRes.status(), `Expected 200 on ${svgPath}`).toBe(200);
+      const svgBody = await iconRes.text();
+      expect(svgBody).toContain("<svg");
+      expect(svgBody).toContain("@media (prefers-color-scheme: light)");
+    }
 
     const appleIconRes = await request.get("/apple-icon.png");
     expect(appleIconRes.status()).toBe(200);
@@ -103,13 +107,13 @@ test.describe("Subtitle Studio E2E", () => {
       await expect(page.locator("body")).toBeVisible();
       if (route === "/" || route === "/studio") {
         await expect(
-          page.locator('header svg[data-brand-logo="true"]')
+          page.locator('header svg[data-brand-logo="true"]:visible')
         ).toBeVisible();
 
         const footer = page.locator("footer");
         await expect(footer).toBeVisible();
         await expect(
-          footer.locator('svg[data-brand-logo="true"]')
+          footer.locator('svg[data-brand-logo="true"]:visible')
         ).toBeVisible();
         await expect(footer).toContainText("2026");
         await expect(footer).toContainText(EXPECTED_VERSION_TAG);
@@ -117,11 +121,11 @@ test.describe("Subtitle Studio E2E", () => {
           footer.locator('a[href="https://github.com/nifxel06/subtitle-studio"]')
         ).toBeVisible();
 
-        // Ensure multiple BrandLogo mounts never produce duplicate SVG gradient IDs
+        // Ensure multiple BrandLogo mounts (4 gradients each) never produce duplicate SVG gradient IDs
         const gradIds = await page
           .locator('svg[data-brand-logo="true"] linearGradient')
           .evaluateAll((els) => els.map((el) => el.id));
-        expect(gradIds.length).toBeGreaterThanOrEqual(4);
+        expect(gradIds.length).toBeGreaterThanOrEqual(8);
         expect(new Set(gradIds).size).toBe(gradIds.length);
       }
     }
@@ -632,12 +636,12 @@ test.describe("Subtitle Studio E2E", () => {
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(
-      page.locator('header svg[data-brand-logo="true"]')
+      page.locator('header svg[data-brand-logo="true"]:visible')
     ).toBeVisible();
     const homeFooter = page.locator("footer");
     await expect(homeFooter).toBeVisible();
     await expect(
-      homeFooter.locator('svg[data-brand-logo="true"]')
+      homeFooter.locator('svg[data-brand-logo="true"]:visible')
     ).toBeVisible();
     await expect(homeFooter).toContainText("2026");
     await expect(homeFooter).toContainText(EXPECTED_VERSION_TAG);
@@ -651,12 +655,12 @@ test.describe("Subtitle Studio E2E", () => {
     const cue1Target = page.getByLabel("Cue 1 target translation");
     await expect(cue1Target).toBeVisible();
     await expect(
-      page.locator('header svg[data-brand-logo="true"]')
+      page.locator('header svg[data-brand-logo="true"]:visible')
     ).toBeVisible();
     const studioFooter = page.locator("footer");
     await expect(studioFooter).toBeVisible();
     await expect(
-      studioFooter.locator('svg[data-brand-logo="true"]')
+      studioFooter.locator('svg[data-brand-logo="true"]:visible')
     ).toBeVisible();
     await expect(studioFooter).toContainText("2026");
     await expect(studioFooter).toContainText(EXPECTED_VERSION_TAG);
@@ -695,22 +699,79 @@ test.describe("Subtitle Studio E2E", () => {
     guard.assertClean();
   });
 
-  test("11. Light/Dark theme toggle switches computed colors, persists across reload, and works on desktop & 390x844 mobile with zero hydration warnings", async ({
+  test("11. Light/Dark theme toggle switches computed colors and BrandLogo variant, persists across reload, and works on desktop & 390x844 mobile with zero hydration warnings", async ({
     page,
   }) => {
     const guard = attachRuntimeErrorGuard(page);
     await bypassFirstRunSetup(page);
 
-    // 1. Desktop `/` defaults to Dark Mode
+    const assertVisibleBrandLogo = async (
+      expectedMode: "dark" | "light",
+      contextLabel: string
+    ) => {
+      const info = await page.evaluate(() => {
+        const allSvgs = Array.from(
+          document.querySelectorAll<SVGSVGElement>('svg[data-brand-logo="true"]')
+        );
+        const visibleSvgs = allSvgs.filter(
+          (svg) => window.getComputedStyle(svg).display !== "none"
+        );
+        const allGradIds = Array.from(
+          document.querySelectorAll<SVGLinearGradientElement>(
+            'svg[data-brand-logo="true"] linearGradient'
+          )
+        ).map((el) => el.id);
+
+        return {
+          visibleCount: visibleSvgs.length,
+          allGradIds,
+          visibleDetails: visibleSvgs.map((svg) => ({
+            variant: svg.dataset.brandLogoVariant,
+            stops: Array.from(svg.querySelectorAll("stop")).map((s) =>
+              s.getAttribute("stop-color")
+            ),
+            rectFills: Array.from(svg.querySelectorAll("rect")).map((r) =>
+              r.getAttribute("fill")
+            ),
+            sparkleFill: svg.querySelector("path")?.getAttribute("fill") ?? "",
+          })),
+        };
+      });
+
+      // Header + Footer each render 1 visible BrandLogo SVG and 4 unique gradient IDs
+      expect(info.visibleCount, `${contextLabel}: visible BrandLogo count`).toBeGreaterThanOrEqual(2);
+      expect(
+        new Set(info.allGradIds).size,
+        `${contextLabel}: duplicate SVG gradient IDs`
+      ).toBe(info.allGradIds.length);
+
+      for (const logo of info.visibleDetails) {
+        expect(logo.variant, `${contextLabel}: variant`).toBe(expectedMode);
+        if (expectedMode === "dark") {
+          expect(logo.stops).toContain("#131C31");
+          expect(logo.stops).toContain("#090D16");
+          expect(logo.sparkleFill).toBe("#38BDF8");
+        } else {
+          expect(logo.stops).toContain("#FFFFFF");
+          expect(logo.stops).toContain("#E8EEF5");
+          expect(logo.rectFills).toContain("#0F172A");
+          expect(logo.sparkleFill).toBe("#0284C7");
+        }
+      }
+    };
+
+    // 1. Desktop `/` defaults to Dark Mode + Dark BrandLogo
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await assertVisibleBrandLogo("dark", "home-desktop-dark");
 
     const toggleBtn = page.locator('[data-theme-toggle="true"]');
     await expect(toggleBtn).toBeVisible();
 
-    // Switch to Light Mode
+    // Switch to Light Mode -> Light BrandLogo
     await toggleBtn.click();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await assertVisibleBrandLogo("light", "home-desktop-light");
 
     const lightHomeStyles = await page.evaluate(() => {
       const bodyCs = window.getComputedStyle(document.body);
@@ -729,20 +790,22 @@ test.describe("Subtitle Studio E2E", () => {
     expect(lightHomeStyles.color).toBe("rgb(15, 23, 42)"); // #0F172A (slate-900)
     expect(lightHomeStyles.themeMeta).toBe("#F8FAFC");
 
-    // Reload `/` and verify Light Mode persists with zero flash/revert
+    // Reload `/` and verify Light Mode + Light BrandLogo persist with zero flash/revert
     await page.reload({ waitUntil: "networkidle" });
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await assertVisibleBrandLogo("light", "home-desktop-light-reload");
     const persistedBg = await page.evaluate(
       () => window.getComputedStyle(document.body).backgroundColor
     );
     expect(persistedBg).toBe("rgb(248, 250, 252)");
 
-    // 2. Navigate to `/studio`, load sample SRT, and verify light canvas + readable cue inputs
+    // 2. Navigate to `/studio`, load sample SRT, and verify light canvas + Light BrandLogo + readable cue inputs
     await page.goto("/studio", { waitUntil: "networkidle" });
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     await page.getByRole("button", { name: "Load Sample SRT" }).click();
     const cue1Target = page.getByLabel("Cue 1 target translation");
     await expect(cue1Target).toBeVisible();
+    await assertVisibleBrandLogo("light", "studio-desktop-light");
 
     const studioLightColors = await page.evaluate(() => {
       const toRgb = (cssColor: string): [number, number, number] => {
@@ -780,9 +843,10 @@ test.describe("Subtitle Studio E2E", () => {
     expect(studioLightColors.inputBg[0]).toBeGreaterThanOrEqual(245);
     expect(studioLightColors.inputText[0]).toBeLessThan(60);
 
-    // 3. Verify 390x844 mobile viewport toggle stays visible and switches cleanly back to Dark Mode
+    // 3. Verify 390x844 mobile viewport shows Light BrandLogo and switches cleanly back to Dark Mode + Dark BrandLogo
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(toggleBtn).toBeVisible();
+    await assertVisibleBrandLogo("light", "studio-mobile-light");
     const toggleBox = await toggleBtn.boundingBox();
     expect(toggleBox).not.toBeNull();
     if (toggleBox) {
@@ -791,8 +855,10 @@ test.describe("Subtitle Studio E2E", () => {
 
     await toggleBtn.click();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await assertVisibleBrandLogo("dark", "studio-mobile-dark");
     await page.reload({ waitUntil: "networkidle" });
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await assertVisibleBrandLogo("dark", "studio-mobile-dark-reload");
 
     const darkAfterReload = await page.evaluate(() => ({
       bg: window.getComputedStyle(document.body).backgroundColor,
@@ -804,6 +870,159 @@ test.describe("Subtitle Studio E2E", () => {
     expect(darkAfterReload.stored).toBe("dark");
     expect(darkAfterReload.bg).toBe("rgb(9, 9, 11)"); // #09090B (zinc-950)
     expect(darkAfterReload.themeMeta).toBe("#090D16");
+
+    guard.assertClean();
+  });
+
+  test("12. CueGrid Source & Target textboxes auto-expand for long/multi-line subtitles with zero clipping and zero virtualizer row overlap", async ({
+    page,
+  }) => {
+    const guard = attachRuntimeErrorGuard(page);
+    await bypassFirstRunSetup(page);
+
+    // Mock MyMemory so we also exercise programmatic multi-line MT updates into CueGrid
+    await page.route(
+      "https://api.mymemory.translated.net/get**",
+      async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const q = reqUrl.searchParams.get("q") ?? "";
+        const translated = q.includes("forty-two")
+          ? "Baris tunggal ini sengaja dibuat sangat panjang untuk menguji pengembangan automatik kotak teks terjemahan.\nBaris kedua memastikan tiada teks yang terpotong atau bertindih dengan baris berikutnya.\nBaris ketiga menambah pengesahan tambahan pada skrin desktop dan mudah alih."
+          : `Terjemahan automatik: ${q}`;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            responseStatus: 200,
+            responseData: { translatedText: translated },
+          }),
+        });
+      }
+    );
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/studio", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load Sample SRT" }).click();
+
+    const cue3Source = page.getByLabel("Cue 3 source text");
+    const cue3Target = page.getByLabel("Cue 3 target translation");
+    await expect(cue3Source).toBeVisible();
+    await expect(cue3Target).toBeVisible();
+
+    const assertNoClipAndNoOverlap = async (label: string) => {
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(() => {
+              const src = document.querySelector<HTMLTextAreaElement>(
+                'textarea[aria-label="Cue 3 source text"]'
+              );
+              const tgt = document.querySelector<HTMLTextAreaElement>(
+                'textarea[aria-label="Cue 3 target translation"]'
+              );
+              const row3 = document.querySelector<HTMLElement>(
+                '[data-index="2"]'
+              );
+              const row4 = document.querySelector<HTMLElement>(
+                '[data-index="3"]'
+              );
+              if (!src || !tgt || !row3 || !row4) {
+                return { ok: false, reason: "missing-elements" };
+              }
+              const r3 = row3.getBoundingClientRect();
+              const r4 = row4.getBoundingClientRect();
+              const srcClip = src.scrollHeight - src.clientHeight;
+              const tgtClip = tgt.scrollHeight - tgt.clientHeight;
+              const overlap = Math.round((r3.bottom - r4.top) * 10) / 10;
+              return {
+                ok: srcClip <= 2 && tgtClip <= 2 && overlap <= 1,
+                srcClip,
+                tgtClip,
+                overlap,
+              };
+            }),
+          { message: `Waiting for auto-expand & row layout (${label})`, timeout: 5000 }
+        )
+        .toEqual(expect.objectContaining({ ok: true }));
+
+      const metrics = await page.evaluate(() => {
+        const src = document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Cue 3 source text"]'
+        )!;
+        const tgt = document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Cue 3 target translation"]'
+        )!;
+        const row3 = document
+          .querySelector<HTMLElement>('[data-index="2"]')!
+          .getBoundingClientRect();
+        const row4 = document
+          .querySelector<HTMLElement>('[data-index="3"]')!
+          .getBoundingClientRect();
+        return {
+          srcScrollHeight: src.scrollHeight,
+          srcClientHeight: src.clientHeight,
+          tgtScrollHeight: tgt.scrollHeight,
+          tgtClientHeight: tgt.clientHeight,
+          row3Bottom: row3.bottom,
+          row4Top: row4.top,
+        };
+      });
+
+      expect(metrics.srcScrollHeight, `${label}: source clipped`).toBeLessThanOrEqual(
+        metrics.srcClientHeight + 2
+      );
+      expect(metrics.tgtScrollHeight, `${label}: target clipped`).toBeLessThanOrEqual(
+        metrics.tgtClientHeight + 2
+      );
+      expect(metrics.row3Bottom, `${label}: row 3 overlaps row 4`).toBeLessThanOrEqual(
+        metrics.row4Top + 1
+      );
+      return metrics;
+    };
+
+    // 1. Initial load: long Source text on Cue 3 must expand with zero clipping or overlap
+    const initialMetrics = await assertNoClipAndNoOverlap("initial-desktop");
+
+    // 2. Run programmatic MT translation (MyMemory) -> Cue 3 receives a long 3-paragraph Malay translation
+    await page.getByRole("button", { name: "MT", exact: true }).click();
+    await page.getByRole("button", { name: "Start Fresh" }).click();
+    await expect(cue3Target).toHaveValue(/Baris tunggal ini sengaja dibuat/, {
+      timeout: 15_000,
+    });
+
+    const postMtMetrics = await assertNoClipAndNoOverlap("post-programmatic-mt");
+    expect(postMtMetrics.tgtClientHeight).toBeGreaterThan(
+      initialMetrics.tgtClientHeight + 30
+    );
+
+    // 3. Direct multi-line user edit (even longer 5-line string) expands further without overlap
+    const extraLongTarget = [
+      "Baris 1: Ini ialah terjemahan sari kata bahasa Melayu yang lebih panjang untuk menguji keanjalan automatik.",
+      "Baris 2: Setiap baris baharu mesti kelihatan sepenuhnya tanpa bar skrol dalaman.",
+      "Baris 3: Virtualizer mesti mengukur semula ketinggian baris serta-merta.",
+      "Baris 4: Baris keempat tidak boleh bertindih dengan baris nombor empat di bawahnya.",
+      "Baris 5: Pengesahan akhir untuk memastikan susun atur kekal kemas.",
+    ].join("\n");
+    await cue3Target.fill(extraLongTarget);
+    await cue3Target.blur();
+
+    const postEditMetrics = await assertNoClipAndNoOverlap("post-multiline-edit");
+    expect(postEditMetrics.tgtClientHeight).toBeGreaterThan(
+      postMtMetrics.tgtClientHeight
+    );
+
+    // 4. Close TranslatePanel (widens grid columns) and re-verify
+    await page.getByRole("button", { name: "Close translation panel" }).click();
+    await assertNoClipAndNoOverlap("desktop-drawer-closed");
+
+    // 5. Resize to tablet (768x900) and mobile (390x844) -> re-wraps and re-expands with zero clipping/overlap
+    await page.setViewportSize({ width: 768, height: 900 });
+    await cue3Target.scrollIntoViewIfNeeded();
+    await assertNoClipAndNoOverlap("tablet-768");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await cue3Target.scrollIntoViewIfNeeded();
+    await assertNoClipAndNoOverlap("mobile-390");
 
     guard.assertClean();
   });
