@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   WakeLockController,
   applySafeAreaCssVars,
+  exitNativeApp,
   getDisplayCapabilities,
   getNativeSafeAreaInsets,
+  resolveAndroidBackAction,
   setNativeFullscreen,
   setOrientationLock,
   type DisplayControlTransport,
@@ -253,5 +255,71 @@ describe("displayControl bridge", () => {
     expect(props.get("--native-safe-bottom")).toBe("20px");
     expect(props.get("--native-safe-left")).toBe("0px");
     expect(props.get("--native-safe-right")).toBe("12px");
+  });
+
+  it("resolves Android Back actions with fullscreen exit before app exit confirmation", () => {
+    expect(
+      resolveAndroidBackAction({
+        exitConfirmOpen: true,
+        hasOpenModal: true,
+        hasOpenPopover: true,
+        isFullscreen: true,
+      })
+    ).toBe("close-exit-confirm");
+
+    expect(
+      resolveAndroidBackAction({
+        exitConfirmOpen: false,
+        hasOpenModal: true,
+        hasOpenPopover: true,
+        isFullscreen: true,
+      })
+    ).toBe("close-modal");
+
+    expect(
+      resolveAndroidBackAction({
+        exitConfirmOpen: false,
+        hasOpenModal: false,
+        hasOpenPopover: true,
+        isFullscreen: true,
+      })
+    ).toBe("close-popover");
+
+    expect(
+      resolveAndroidBackAction({
+        exitConfirmOpen: false,
+        hasOpenModal: false,
+        hasOpenPopover: false,
+        isFullscreen: true,
+      })
+    ).toBe("exit-fullscreen");
+
+    expect(
+      resolveAndroidBackAction({
+        exitConfirmOpen: false,
+        hasOpenModal: false,
+        hasOpenPopover: false,
+        isFullscreen: false,
+      })
+    ).toBe("prompt-exit");
+  });
+
+  it("invokes plugin exit_app in Tauri and acts as no-op in browser preview", async () => {
+    const tauriTransport = createMockTransport(true, async (cmd) => {
+      expect(cmd).toBe("plugin:display-control|exit_app");
+      return { applied: true, active: false };
+    });
+
+    const nativeRes = await exitNativeApp(tauriTransport);
+    expect(nativeRes).toEqual({ applied: true, active: false });
+    expect(tauriTransport.invokeMock).toHaveBeenCalledWith(
+      "plugin:display-control|exit_app",
+      undefined
+    );
+
+    const browserTransport = createMockTransport(false);
+    const browserRes = await exitNativeApp(browserTransport);
+    expect(browserRes).toEqual({ applied: false, active: false });
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
   });
 });

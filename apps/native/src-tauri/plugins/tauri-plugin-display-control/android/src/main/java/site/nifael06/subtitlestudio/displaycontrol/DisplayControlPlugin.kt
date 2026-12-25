@@ -5,6 +5,8 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.WindowManager
 import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,6 +33,7 @@ class OrientationArgs {
 class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
     private var hostWebView: WebView? = null
     private var lastInsetCss: String? = null
+    private var backPressedCallback: OnBackPressedCallback? = null
 
     override fun load(webView: WebView) {
         super.load(webView)
@@ -48,6 +51,33 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                 pushSafeAreaInsets(insets, force = true)
             }
             ViewCompat.requestApplyInsets(decor)
+
+            // Intercept Android Back button / gesture so fullscreen minimizes cleanly
+            // and the JS shell can present a double-check Exit App confirmation dialog.
+            val componentActivity = activity as? ComponentActivity
+            if (componentActivity != null && backPressedCallback == null) {
+                val callback = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        val wv = hostWebView
+                        if (wv == null) {
+                            isEnabled = false
+                            componentActivity.onBackPressedDispatcher.onBackPressed()
+                            return
+                        }
+                        val js =
+                            "window.dispatchEvent(new CustomEvent('subtitle-studio:android-back', { cancelable: true }));"
+                        wv.post {
+                            try {
+                                wv.evaluateJavascript(js, null)
+                            } catch (_: Exception) {
+                                // Ignore if WebView is being destroyed
+                            }
+                        }
+                    }
+                }
+                backPressedCallback = callback
+                componentActivity.onBackPressedDispatcher.addCallback(componentActivity, callback)
+            }
         }
     }
 
@@ -241,5 +271,21 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
         result.put("supportsOrientationLock", supportsOrientationLockOnDevice())
         result.put("platform", "android")
         invoke.resolve(result)
+    }
+
+    @Command
+    fun exitApp(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                backPressedCallback?.isEnabled = false
+                val result = JSObject()
+                result.put("applied", true)
+                result.put("active", false)
+                invoke.resolve(result)
+                activity.finishAffinity()
+            } catch (ex: Exception) {
+                invoke.reject(ex.message ?: "Failed to exit Android activity")
+            }
+        }
     }
 }

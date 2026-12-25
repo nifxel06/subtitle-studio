@@ -65,6 +65,7 @@ export interface VideoViewportProps {
   onOpenStreamUrl: (url: string) => void;
   onToggleLoopActiveCue: () => void;
   onChangeOverlayMode: (mode: SubtitleOverlayMode) => void;
+  onSelectSubtitleTrack?: (trackId: string | null) => void;
   onChangeEngine: (engine: VideoEnginePreference) => void;
   onChangeShellMode: (mode: "watch" | "studio") => void;
   onEditCurrentCue: () => void;
@@ -106,6 +107,7 @@ export function VideoViewport({
   onOpenStreamUrl,
   onToggleLoopActiveCue,
   onChangeOverlayMode,
+  onSelectSubtitleTrack,
   onChangeEngine,
   onChangeShellMode,
   onEditCurrentCue,
@@ -667,9 +669,13 @@ export function VideoViewport({
               onToggleLoopActiveCue={onToggleLoopActiveCue}
               onChangeOverlayMode={onChangeOverlayMode}
               onSelectAudioTrack={(id) => void adapter.selectAudioTrack(id)}
-              onSelectSubtitleTrack={(id) =>
-                void adapter.selectSubtitleTrack(id)
-              }
+              onSelectSubtitleTrack={(id) => {
+                if (onSelectSubtitleTrack) {
+                  onSelectSubtitleTrack(id);
+                } else {
+                  void adapter.selectSubtitleTrack(id);
+                }
+              }}
               onChangeEngine={onChangeEngine}
               onSwitchToStudio={() => onChangeShellMode("studio")}
               onEditCurrentCue={onEditCurrentCue}
@@ -714,7 +720,13 @@ export function VideoViewport({
             onToggleLoopActiveCue={onToggleLoopActiveCue}
             onChangeOverlayMode={onChangeOverlayMode}
             onSelectAudioTrack={(id) => void adapter.selectAudioTrack(id)}
-            onSelectSubtitleTrack={(id) => void adapter.selectSubtitleTrack(id)}
+            onSelectSubtitleTrack={(id) => {
+              if (onSelectSubtitleTrack) {
+                onSelectSubtitleTrack(id);
+              } else {
+                void adapter.selectSubtitleTrack(id);
+              }
+            }}
             onChangeEngine={onChangeEngine}
             onToggleFullscreen={onToggleFullscreen}
             onToggleOrientation={onToggleOrientation}

@@ -30,6 +30,7 @@ import {
   Languages,
   ListVideo,
   Loader2,
+  LogOut,
   MonitorPlay,
   Moon,
   MoreHorizontal,
@@ -58,10 +59,12 @@ import type { SubtitleOverlayMode } from "./components/player/LiveCueOverlay";
 import { MkvTrackModal } from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
 import {
+  ANDROID_BACK_EVENT,
   WakeLockController,
   applySafeAreaCssVars,
   canInspectMkvSource,
   createPlayerAdapter,
+  exitNativeApp,
   extractBaseFileName,
   extractMkvTrack,
   findActiveCuesAtTime,
@@ -74,6 +77,7 @@ import {
   nativeProfileAdapter,
   openSubtitleFile,
   openVideoFile,
+  resolveAndroidBackAction,
   saveSubtitleFile,
   selectPreferredMkvTrack,
   setNativeFullscreen,
@@ -81,6 +85,7 @@ import {
   shouldWrapLoop,
   type DisplayCapabilities,
   type LoopRange,
+  type MediaTrackItem,
   type MkvSubtitleTrack,
   type NativeDeviceSettings,
   type OrientationMode,
@@ -185,11 +190,12 @@ export function App() {
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
 
-  // Header dropdown menus & Stream URL dialog
+  // Header dropdown menus, Stream URL dialog & Android Exit confirmation
   const [openMenuOpen, setOpenMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [streamModalOpen, setStreamModalOpen] = useState(false);
   const [streamModalUrl, setStreamModalUrl] = useState("");
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const openMenuRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const safeAreaSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -208,6 +214,7 @@ export function App() {
   const [scrollToCueRequest, setScrollToCueRequest] =
     useState<ScrollToCueRequest | null>(null);
   const lastLoopWrapAtRef = useRef<number>(0);
+  const lastNativeSubTrackRef = useRef<MediaTrackItem | null>(null);
 
   // Cross-platform Fullscreen, Orientation Lock, Wake-Lock & Responsive Studio Split
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -754,9 +761,117 @@ export function App() {
     []
   );
 
+  // Keep Studio's LiveCueOverlay and the native player's built-in subtitle track mutually exclusive
+  // so Media3 / GStreamer / LibVLC never render duplicate subtitles behind Studio's editable overlay.
+  const studioOverlayActive =
+    overlayMode !== "off" && !(isDefaultSampleDoc && Boolean(playerSnapshot.source));
+
+  useEffect(() => {
+    if (playerSnapshot.activeSubtitleTrackId) {
+      const matched =
+        playerSnapshot.subtitleTracks.find(
+          (t) => t.id === playerSnapshot.activeSubtitleTrackId
+        ) ?? null;
+      if (matched) {
+        lastNativeSubTrackRef.current = matched;
+      }
+    }
+    if (
+      studioOverlayActive &&
+      playerSnapshot.source &&
+      playerSnapshot.activeSubtitleTrackId !== null
+    ) {
+      void playerAdapter.selectSubtitleTrack(null);
+    }
+  }, [
+    studioOverlayActive,
+    playerSnapshot.source,
+    playerSnapshot.subtitleTracks,
+    playerSnapshot.activeSubtitleTrackId,
+    playerAdapter,
+  ]);
+
+  const handleChangeOverlayMode = useCallback(
+    (nextMode: SubtitleOverlayMode) => {
+      setOverlayMode(nextMode);
+      if (nextMode !== "off" && playerSnapshot.activeSubtitleTrackId !== null) {
+        void playerAdapter.selectSubtitleTrack(null);
+      }
+    },
+    [playerAdapter, playerSnapshot.activeSubtitleTrackId]
+  );
+
+  const handleSelectSubtitleTrack = useCallback(
+    (trackId: string | null) => {
+      if (trackId !== null) {
+        setOverlayMode("off");
+      }
+      void playerAdapter.selectSubtitleTrack(trackId);
+    },
+    [playerAdapter]
+  );
+
+  // Android hardware / gesture Back button handler:
+  // closes open dialogs/popovers, exits fullscreen cleanly instead of quitting,
+  // and prompts a double-check Exit confirmation before closing the app.
+  useEffect(() => {
+    const onAndroidBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+
+      const action = resolveAndroidBackAction({
+        exitConfirmOpen,
+        hasOpenModal:
+          streamModalOpen || mkvModalOpen || glossaryOpen || exportOpen,
+        hasOpenPopover: openMenuOpen || moreMenuOpen,
+        isFullscreen,
+      });
+
+      switch (action) {
+        case "close-exit-confirm":
+          setExitConfirmOpen(false);
+          break;
+        case "close-modal":
+          if (streamModalOpen) setStreamModalOpen(false);
+          else if (mkvModalOpen) setMkvModalOpen(false);
+          else if (glossaryOpen) setGlossaryOpen(false);
+          else if (exportOpen) setExportOpen(false);
+          break;
+        case "close-popover":
+          setOpenMenuOpen(false);
+          setMoreMenuOpen(false);
+          break;
+        case "exit-fullscreen":
+          void handleSetFullscreen(false);
+          break;
+        case "prompt-exit":
+          setExitConfirmOpen(true);
+          break;
+      }
+    };
+
+    window.addEventListener(ANDROID_BACK_EVENT, onAndroidBack);
+    return () => window.removeEventListener(ANDROID_BACK_EVENT, onAndroidBack);
+  }, [
+    exitConfirmOpen,
+    streamModalOpen,
+    mkvModalOpen,
+    glossaryOpen,
+    exportOpen,
+    openMenuOpen,
+    moreMenuOpen,
+    isFullscreen,
+    handleSetFullscreen,
+  ]);
+
   // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback + Fullscreen controls)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (exitConfirmOpen && e.key === "Escape") {
+        e.preventDefault();
+        setExitConfirmOpen(false);
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey) {
         const key = e.key.toLowerCase();
         if (key === "z" && !e.shiftKey) {
@@ -774,6 +889,7 @@ export function App() {
         exportOpen ||
         mkvModalOpen ||
         streamModalOpen ||
+        exitConfirmOpen ||
         isEditableElement(e.target)
       ) {
         return;
@@ -843,6 +959,7 @@ export function App() {
     exportOpen,
     mkvModalOpen,
     streamModalOpen,
+    exitConfirmOpen,
     isFullscreen,
     shellMode,
     playerSnapshot.source,
@@ -1110,7 +1227,9 @@ export function App() {
     const activePlayerSubTrack =
       playerSnapshot.subtitleTracks.find(
         (t) => t.id === playerSnapshot.activeSubtitleTrackId
-      ) ?? null;
+      ) ??
+      lastNativeSubTrackRef.current ??
+      null;
     const preferred = selectPreferredMkvTrack(
       mkvTracks,
       activePlayerSubTrack,
@@ -1188,6 +1307,7 @@ export function App() {
     mkvExtractSeqRef.current += 1;
     autoExtractedVideoUriRef.current = null;
     pendingFocusCueAfterAutoExtractRef.current = false;
+    lastNativeSubTrackRef.current = null;
     setMkvExtractingTrack(null);
     setMkvExtractError(null);
     setMkvTracks([]);
@@ -1212,6 +1332,7 @@ export function App() {
     mkvExtractSeqRef.current += 1;
     autoExtractedVideoUriRef.current = null;
     pendingFocusCueAfterAutoExtractRef.current = false;
+    lastNativeSubTrackRef.current = null;
     setMkvTracks([]);
     setMkvInspectedUri(null);
     setMkvInspecting(false);
@@ -1891,7 +2012,7 @@ export function App() {
               orientationMode={orientationMode}
               studioSplitPreset={studioSplitPreset}
               studioVideoCollapsed={studioVideoCollapsed}
-              activeCues={playingCues}
+              activeCues={studioOverlayActive ? playingCues : []}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
               canInspectMkv={showMkvTrackControls}
@@ -1901,7 +2022,8 @@ export function App() {
               onOpenVideoFile={() => void handleOpenVideoFile()}
               onOpenStreamUrl={(url) => void handleOpenStreamUrl(url)}
               onToggleLoopActiveCue={() => setLoopActiveCue((prev) => !prev)}
-              onChangeOverlayMode={setOverlayMode}
+              onChangeOverlayMode={handleChangeOverlayMode}
+              onSelectSubtitleTrack={handleSelectSubtitleTrack}
               onChangeEngine={(eng) => void handleChangeEngine(eng)}
               onChangeShellMode={handleChangeShellMode}
               onEditCurrentCue={handleEditCurrentCueFromWatch}
@@ -1915,6 +2037,7 @@ export function App() {
                 openMenuOpen ||
                 moreMenuOpen ||
                 streamModalOpen ||
+                exitConfirmOpen ||
                 glossaryOpen ||
                 exportOpen ||
                 mkvModalOpen
@@ -2334,6 +2457,65 @@ export function App() {
                 className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
               >
                 Load Stream
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Android Back Double-Check Exit Confirmation Dialog */}
+      {exitConfirmOpen && (
+        <div
+          data-air-video-controls=""
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exit Subtitle Studio"
+          onClick={() => setExitConfirmOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#111827]"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                <LogOut className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Exit Subtitle Studio?
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Are you sure you want to exit the app?
+                </p>
+              </div>
+            </div>
+
+            {hasUnsavedEdits && (
+              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                You have unsaved subtitle changes. Local auto-save keeps your
+                project, or stay to save/export first.
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setExitConfirmOpen(false)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitConfirmOpen(false);
+                  void exitNativeApp();
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+              >
+                Exit App
               </button>
             </div>
           </div>

@@ -61,6 +61,11 @@ fn get_safe_area_insets<R: Runtime>(app: AppHandle<R>) -> Result<SafeAreaInsets,
     app.display_control().get_safe_area_insets()
 }
 
+#[tauri::command]
+fn exit_app<R: Runtime>(app: AppHandle<R>) -> Result<DisplayActionResult, String> {
+    app.display_control().exit_app()
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("display-control")
         .invoke_handler(tauri::generate_handler![
@@ -69,6 +74,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             set_orientation,
             get_display_capabilities,
             get_safe_area_insets,
+            exit_app,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

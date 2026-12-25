@@ -282,6 +282,63 @@ export function applySafeAreaCssVars(
   );
 }
 
+export const ANDROID_BACK_EVENT = "subtitle-studio:android-back";
+
+export interface AndroidBackState {
+  hasOpenPopover: boolean;
+  hasOpenModal: boolean;
+  exitConfirmOpen: boolean;
+  isFullscreen: boolean;
+}
+
+export type AndroidBackAction =
+  | "close-exit-confirm"
+  | "close-modal"
+  | "close-popover"
+  | "exit-fullscreen"
+  | "prompt-exit";
+
+/**
+ * Pure Android hardware/gesture Back priority resolver:
+ * 1. Dismiss an already-open Exit confirmation dialog
+ * 2. Dismiss any open modal (MKV Tracks, Export, Glossary, Stream URL)
+ * 3. Dismiss any open dropdown popover (Open ▾, More ⋯)
+ * 4. Exit fullscreen back to normal window (never quit from fullscreen!)
+ * 5. Otherwise open the double-check "Exit Subtitle Studio?" confirmation
+ */
+export function resolveAndroidBackAction(
+  state: AndroidBackState
+): AndroidBackAction {
+  if (state.exitConfirmOpen) return "close-exit-confirm";
+  if (state.hasOpenModal) return "close-modal";
+  if (state.hasOpenPopover) return "close-popover";
+  if (state.isFullscreen) return "exit-fullscreen";
+  return "prompt-exit";
+}
+
+export async function exitNativeApp(
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayActionResult> {
+  if (!transport.isTauri()) {
+    return { applied: false, active: false };
+  }
+
+  try {
+    const res = await transport.invoke<DisplayActionResult>(
+      "plugin:display-control|exit_app"
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        active: Boolean(res.active),
+      };
+    }
+    return { applied: true, active: false };
+  } catch {
+    return { applied: false, active: false };
+  }
+}
+
 export interface WakeLockControllerOptions {
   transport?: DisplayControlTransport;
   webWakeLock?: WebWakeLockApiLike | null;

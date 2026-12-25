@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "set_orientation",
     "get_display_capabilities",
     "get_safe_area_insets",
+    "exit_app",
 ];
 
 fn main() {

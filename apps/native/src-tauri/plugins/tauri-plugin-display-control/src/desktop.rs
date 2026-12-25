@@ -48,4 +48,12 @@ impl<R: Runtime> DisplayControl<R> {
     pub fn get_safe_area_insets(&self) -> Result<SafeAreaInsets, String> {
         Ok(SafeAreaInsets::default())
     }
+
+    pub fn exit_app(&self) -> Result<DisplayActionResult, String> {
+        self.0.exit(0);
+        Ok(DisplayActionResult {
+            applied: true,
+            active: false,
+        })
+    }
 }

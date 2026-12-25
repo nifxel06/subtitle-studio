@@ -22,7 +22,10 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { OrientationMode } from "../../lib/native/displayControl";
+import {
+  ANDROID_BACK_EVENT,
+  type OrientationMode,
+} from "../../lib/native/displayControl";
 import type { StudioSplitPreset } from "../../lib/native/nativeProfileAdapter";
 import type {
   PlayerSnapshot,
@@ -76,11 +79,24 @@ const ENGINE_LABELS: Record<VideoEnginePreference, string> = {
 const OVERLAY_MODES: ReadonlyArray<{
   id: SubtitleOverlayMode;
   label: string;
+  title: string;
 }> = [
-  { id: "off", label: "Off" },
-  { id: "target", label: "Target" },
-  { id: "source", label: "Source" },
-  { id: "bilingual", label: "Bilingual" },
+  { id: "off", label: "Off", title: "Hide Studio subtitle overlay" },
+  {
+    id: "source",
+    label: "Original",
+    title: "Show original subtitle language only",
+  },
+  {
+    id: "target",
+    label: "Translated",
+    title: "Show translated subtitle language only",
+  },
+  {
+    id: "bilingual",
+    label: "Bilingual",
+    title: "Show both translated and original lines stacked",
+  },
 ];
 
 const SPLIT_PRESETS: ReadonlyArray<{
@@ -88,9 +104,9 @@ const SPLIT_PRESETS: ReadonlyArray<{
   label: string;
   title: string;
 }> = [
-  { id: "compact", label: "36%", title: "Compact video width (36%)" },
-  { id: "balanced", label: "44%", title: "Balanced video width (44%)" },
-  { id: "wide", label: "52%", title: "Wide video width (52%)" },
+  { id: "compact", label: "Small", title: "Small video pane (36% width)" },
+  { id: "balanced", label: "Medium", title: "Medium video pane (44% width)" },
+  { id: "wide", label: "Large", title: "Large video pane (52% width)" },
 ];
 
 function formatCompactTime(ms: number): string {
@@ -201,11 +217,20 @@ export function TransportBar({
       }
     };
 
+    const handleAndroidBack = (event: Event) => {
+      event.preventDefault();
+      setSettingsOpen(false);
+      setVolumePopoverOpen(false);
+      onPopoverOpenChange?.(false);
+    };
+
     document.addEventListener("pointerdown", handleOutsidePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(ANDROID_BACK_EVENT, handleAndroidBack, true);
     return () => {
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(ANDROID_BACK_EVENT, handleAndroidBack, true);
     };
   }, [settingsOpen, volumePopoverOpen, onPopoverOpenChange]);
 
@@ -471,15 +496,19 @@ export function TransportBar({
                 aria-label="Player settings"
                 onFocusCapture={() => onHudInteractionChange?.(true)}
                 onBlurCapture={() => onHudInteractionChange?.(false)}
-                className="absolute bottom-full right-0 z-50 mb-2 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
+                className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(58dvh,22rem)] w-76 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
               >
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/8">
                   <span className="text-xs font-semibold text-slate-900 dark:text-white">
                     Player Settings
                   </span>
-                  <span className="text-[10px] text-slate-400">
-                    Esc to close
-                  </span>
+                  <button
+                    type="button"
+                    onClick={closeAllPopovers}
+                    className="text-[10px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    Close
+                  </button>
                 </div>
 
                 {/* Fine Seek Nudge (-0.5s / +0.5s) */}
@@ -513,16 +542,17 @@ export function TransportBar({
                 <div className="space-y-1.5">
                   <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     <Subtitles className="h-3.5 w-3.5 text-sky-500" />
-                    Live Subtitle Overlay
+                    Subtitle Preview on Video
                   </span>
                   <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
                     {OVERLAY_MODES.map((item) => (
                       <button
                         key={item.id}
                         type="button"
+                        title={item.title}
                         onClick={() => onChangeOverlayMode(item.id)}
                         aria-pressed={overlayMode === item.id}
-                        className={`rounded-lg px-1.5 py-1 text-[11px] font-medium transition ${
+                        className={`rounded-lg px-1 py-1 text-[10px] font-medium transition ${
                           overlayMode === item.id
                             ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
                             : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -532,14 +562,17 @@ export function TransportBar({
                       </button>
                     ))}
                   </div>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                    Show original text, translated text, or both stacked.
+                  </p>
                 </div>
 
-                {/* Studio Video Width */}
+                {/* Studio Video Pane Size (desktop / landscape tablet split only) */}
                 {showSplitControls && (
-                  <div className="space-y-1.5">
+                  <div className="hidden space-y-1.5 lg:block">
                     <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       <Columns2 className="h-3.5 w-3.5 text-sky-500" />
-                      Studio Video Width
+                      Video Pane Size
                     </span>
                     <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
                       {SPLIT_PRESETS.map((preset) => (
@@ -559,6 +592,9 @@ export function TransportBar({
                         </button>
                       ))}
                     </div>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                      Resize the left video panel vs. right editor panel.
+                    </p>
                   </div>
                 )}
 

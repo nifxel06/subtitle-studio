@@ -3,8 +3,6 @@ import {
   Film,
   Languages,
   Loader2,
-  Maximize2,
-  Minimize2,
   SlidersHorizontal,
   Smartphone,
 } from "lucide-react";
@@ -167,30 +165,6 @@ export function WatchOverlay({
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          {supportsFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              aria-pressed={isFullscreen}
-              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              title={
-                isFullscreen ? "Exit Fullscreen (F / Esc)" : "Fullscreen (F)"
-              }
-              className={`native-touch-target inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium transition ${
-                isFullscreen
-                  ? "bg-white/15 text-white hover:bg-white/25"
-                  : "bg-white/10 text-white hover:bg-white/20"
-              }`}
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-              {isFullscreen && <span className="hidden sm:inline">Exit</span>}
             </button>
           )}
         </div>

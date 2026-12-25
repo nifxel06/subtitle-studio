@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LANGUAGE_CATALOG,
   MT_PROVIDER_META,
@@ -92,6 +92,36 @@ function LanguageSearchInput({
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        containerRef.current &&
+        target &&
+        containerRef.current.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
 
   const selectedLabel = useMemo(() => {
     if (allowAuto && value === "auto") return "Auto Detect";
@@ -101,13 +131,13 @@ function LanguageSearchInput({
 
   const matches = useMemo(() => {
     if (!query.trim()) {
-      return LANGUAGE_CATALOG.slice(0, 18);
+      return LANGUAGE_CATALOG;
     }
-    return searchLanguages(query).slice(0, 18);
+    return searchLanguages(query);
   }, [query]);
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
         {label}
       </label>
@@ -118,57 +148,86 @@ function LanguageSearchInput({
           setQuery("");
           setOpen(true);
         }}
-        onBlur={() => {
-          setTimeout(() => setOpen(false), 160);
+        onClick={() => {
+          if (!open) {
+            setQuery("");
+            setOpen(true);
+          }
         }}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search 126 languages or type custom dialect…"
-        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-[#090D16] dark:text-white"
+        placeholder={`Search all ${LANGUAGE_CATALOG.length} languages or type custom…`}
+        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
       />
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-[#131C31]">
-          {allowAuto && (
+        <div
+          data-air-video-controls=""
+          data-air-video-popover="true"
+          className="absolute left-0 right-0 z-40 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-2xl dark:border-white/10 dark:bg-[#182235]"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-2.5 py-1 text-[10px] font-medium text-slate-400 backdrop-blur-xs dark:border-white/8 dark:bg-[#182235]/95">
+            <span>
+              {query.trim()
+                ? `${matches.length} matching language${matches.length === 1 ? "" : "s"}`
+                : `All ${LANGUAGE_CATALOG.length} languages`}
+            </span>
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
+              onClick={() => setOpen(false)}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            >
+              Close
+            </button>
+          </div>
+          {allowAuto && !query.trim() && (
+            <button
+              type="button"
+              onClick={() => {
                 onChange("auto");
                 setOpen(false);
               }}
-              className="w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+              className={`w-full rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                value === "auto"
+                  ? "bg-sky-500/15 font-medium text-sky-700 dark:text-sky-300"
+                  : "text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+              }`}
             >
               Auto Detect
             </button>
           )}
-          {matches.map((lang) => (
-            <button
-              key={lang.code}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onChange(lang.code);
-                setOpen(false);
-              }}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
-            >
-              <span>
-                {lang.name}{" "}
-                <span className="text-slate-400">({lang.nativeName})</span>
-              </span>
-              <span className="font-mono text-[10px] text-slate-400">
-                {lang.code}
-              </span>
-            </button>
-          ))}
+          {matches.map((lang) => {
+            const isSelected = lang.code === value;
+            return (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => {
+                  onChange(lang.code);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                  isSelected
+                    ? "bg-sky-500/15 font-medium text-sky-700 dark:text-sky-300"
+                    : "text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+                }`}
+              >
+                <span className="truncate pr-2">
+                  {lang.name}{" "}
+                  <span className="text-slate-400">({lang.nativeName})</span>
+                </span>
+                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                  {lang.code}
+                </span>
+              </button>
+            );
+          })}
           {query.trim().length > 0 && (
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
+              onClick={() => {
                 onChange(query.trim());
                 setOpen(false);
               }}
-              className="w-full rounded-lg border-t border-slate-200 px-2.5 py-1.5 text-left text-xs font-medium text-sky-700 hover:bg-sky-500/10 dark:border-slate-700 dark:text-sky-300"
+              className="w-full rounded-lg border-t border-slate-200 px-2.5 py-1.5 text-left text-xs font-medium text-sky-700 hover:bg-sky-500/10 dark:border-white/10 dark:text-sky-300"
             >
               Use custom dialect: “{query.trim()}”
             </button>

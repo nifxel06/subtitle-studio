@@ -67,4 +67,10 @@ impl<R: Runtime> DisplayControl<R> {
             .run_mobile_plugin("getSafeAreaInsets", ())
             .map_err(|err| format!("Android getSafeAreaInsets failed: {err}"))
     }
+
+    pub fn exit_app(&self) -> Result<DisplayActionResult, String> {
+        self.0
+            .run_mobile_plugin("exitApp", ())
+            .map_err(|err| format!("Android exitApp failed: {err}"))
+    }
 }

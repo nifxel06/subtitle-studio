@@ -45,11 +45,18 @@ export interface NativeCueGridProps {
 }
 
 const QC_ISSUE_LABELS: Record<string, string> = {
+  "invalid-timing": "Invalid Time",
+  overlap: "Overlap",
   "high-cps": "High CPS",
   "too-long": "Too Long",
-  overlap: "Overlap",
-  "glossary-mismatch": "Glossary",
+  "too-many-lines": "3+ Lines",
   "empty-translation": "Untranslated",
+  "tag-mismatch": "Tag Mismatch",
+  "duration-too-short": "Too Short",
+  "duration-too-long": "Too Long Dur",
+  "gap-too-small": "Small Gap",
+  "glossary-drift": "Term Drift",
+  "glossary-mismatch": "Glossary",
 };
 
 export function NativeCueGrid({
