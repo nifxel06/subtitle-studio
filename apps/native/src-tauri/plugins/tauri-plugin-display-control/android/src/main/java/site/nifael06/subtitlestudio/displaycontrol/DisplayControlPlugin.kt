@@ -56,6 +56,7 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                             window.attributes = params
                         }
                     }
+                    window.decorView.requestApplyInsets()
                     val result = JSObject()
                     result.put("applied", true)
                     result.put("active", enabled)

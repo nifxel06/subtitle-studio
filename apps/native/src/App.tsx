@@ -36,6 +36,7 @@ import {
   Sun,
   Undo2,
   Wrench,
+  X,
 } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
 import {
@@ -62,10 +63,12 @@ import {
   getBrowserFallbackCapabilities,
   getDisplayCapabilities,
   inspectMkvTracks,
+  isAndroidContentSource,
   nativeProfileAdapter,
   openSubtitleFile,
   openVideoFile,
   saveSubtitleFile,
+  selectPreferredMkvTrack,
   setNativeFullscreen,
   setOrientationLock,
   shouldWrapLoop,
@@ -227,10 +230,12 @@ export function App() {
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const [isDefaultSampleDoc, setIsDefaultSampleDoc] = useState(true);
 
   // Embedded MKV track inspection & extraction state
   const [mkvModalOpen, setMkvModalOpen] = useState(false);
   const [mkvTracks, setMkvTracks] = useState<MkvSubtitleTrack[]>([]);
+  const [mkvInspectedUri, setMkvInspectedUri] = useState<string | null>(null);
   const [mkvInspecting, setMkvInspecting] = useState(false);
   const [mkvInspectError, setMkvInspectError] = useState<string | null>(null);
   const [mkvExtractingTrack, setMkvExtractingTrack] = useState<number | null>(
@@ -239,8 +244,16 @@ export function App() {
   const [mkvExtractError, setMkvExtractError] = useState<string | null>(null);
   const [extractTranslateBanner, setExtractTranslateBanner] =
     useState<ExtractedTranslateBanner | null>(null);
+  const [studioEmbeddedNotice, setStudioEmbeddedNotice] = useState<{
+    kind: "extracting" | "auto-loaded" | "dirty-available" | "bitmap-only";
+    message: string;
+    track?: MkvSubtitleTrack;
+  } | null>(null);
   const mkvInspectSeqRef = useRef<number>(0);
   const mkvExtractSeqRef = useRef<number>(0);
+  const autoExtractedVideoUriRef = useRef<string | null>(null);
+  const pendingFocusCueAfterAutoExtractRef = useRef<boolean>(false);
+  const playerTimeMsRef = useRef<number>(0);
   const translatePanelRef = useRef<HTMLDivElement | null>(null);
 
   const [deviceSettings, setDeviceSettings] = useState<NativeDeviceSettings>(
@@ -269,7 +282,10 @@ export function App() {
     const wakeLock = new WakeLockController();
     wakeLockRef.current = wakeLock;
 
-    const unsub = playerAdapter.subscribe((snap) => setPlayerSnapshot(snap));
+    const unsub = playerAdapter.subscribe((snap) => {
+      playerTimeMsRef.current = snap.currentTimeMs;
+      setPlayerSnapshot(snap);
+    });
     return () => {
       unsub();
       wakeLockRef.current = null;
@@ -418,6 +434,7 @@ export function App() {
         revisionRef.current = Math.max(1, latest.revision ?? 1);
         setDoc(latest.doc);
         setCurrentFilePath(latest.filePath);
+        setIsDefaultSampleDoc(false);
         setActiveCueId(latest.doc.cues[0]?.id ?? null);
       }
     })();
@@ -469,6 +486,7 @@ export function App() {
           coalesceRef.current = null;
         }
 
+        setIsDefaultSampleDoc(false);
         setHasUnsavedEdits(true);
         scheduleProjectPersist(next, immediatePersist);
         return next;
@@ -746,6 +764,37 @@ export function App() {
     [playerSnapshot.source]
   );
 
+  const showMkvTrackControls = useMemo(() => {
+    if (!canInspectCurrentVideo) return false;
+    const source = playerSnapshot.source;
+    if (
+      source &&
+      isAndroidContentSource(source) &&
+      !mkvInspecting &&
+      mkvInspectedUri === source.uri &&
+      mkvTracks.length === 0 &&
+      !mkvInspectError
+    ) {
+      return false;
+    }
+    return true;
+  }, [
+    canInspectCurrentVideo,
+    playerSnapshot.source,
+    mkvInspecting,
+    mkvInspectedUri,
+    mkvTracks.length,
+    mkvInspectError,
+  ]);
+
+  const formatMkvTrackLabel = useCallback((track: MkvSubtitleTrack): string => {
+    const meta: string[] = [];
+    if (track.name?.trim()) meta.push(track.name.trim());
+    if (track.language?.trim()) meta.push(track.language.trim().toUpperCase());
+    meta.push(track.format.toUpperCase());
+    return `Track #${track.trackNumber} (${meta.join(" · ")})`;
+  }, []);
+
   const runMkvInspection = useCallback(
     async (
       source: {
@@ -761,6 +810,7 @@ export function App() {
 
       if (!source || !canInspectMkvSource(source)) {
         setMkvTracks([]);
+        setMkvInspectedUri(null);
         setMkvInspecting(false);
         setMkvInspectError(null);
         return;
@@ -772,10 +822,12 @@ export function App() {
         const tracks = await inspectMkvTracks(source);
         if (mkvInspectSeqRef.current !== seq) return;
         setMkvTracks(tracks);
+        setMkvInspectedUri(source.uri);
       } catch (err) {
         if (mkvInspectSeqRef.current !== seq) return;
         const msg = err instanceof Error ? err.message : String(err);
         setMkvTracks([]);
+        setMkvInspectedUri(source.uri);
         setMkvInspectError(msg);
       } finally {
         if (mkvInspectSeqRef.current === seq) {
@@ -793,21 +845,48 @@ export function App() {
       playerSnapshot.source &&
       canInspectMkvSource(playerSnapshot.source) &&
       !mkvInspecting &&
-      mkvTracks.length === 0
+      mkvInspectedUri !== playerSnapshot.source.uri
     ) {
       void runMkvInspection(playerSnapshot.source);
     }
-  }, [playerSnapshot.source, mkvInspecting, mkvTracks.length, runMkvInspection]);
+  }, [
+    playerSnapshot.source,
+    mkvInspecting,
+    mkvInspectedUri,
+    runMkvInspection,
+  ]);
 
-  const handleExtractMkvTrack = useCallback(
-    async (track: MkvSubtitleTrack, openTranslate: boolean) => {
+  const extractAndLoadMkvTrack = useCallback(
+    async (
+      track: MkvSubtitleTrack,
+      options: {
+        openTranslate?: boolean;
+        focusCurrentTimeCue?: boolean;
+        isAuto?: boolean;
+      } = {}
+    ) => {
       const currentSource = playerSnapshot.source;
       if (!currentSource) return;
+
+      const {
+        openTranslate = false,
+        focusCurrentTimeCue = false,
+        isAuto = false,
+      } = options;
 
       const seq = mkvExtractSeqRef.current + 1;
       mkvExtractSeqRef.current = seq;
       setMkvExtractingTrack(track.trackNumber);
       setMkvExtractError(null);
+      autoExtractedVideoUriRef.current = currentSource.uri;
+
+      if (isAuto) {
+        setStudioEmbeddedNotice({
+          kind: "extracting",
+          message: `Loading embedded ${formatMkvTrackLabel(track)} into Studio…`,
+          track,
+        });
+      }
 
       try {
         const extracted = await extractMkvTrack(
@@ -825,8 +904,8 @@ export function App() {
         revisionRef.current = 1;
         setDoc(parsed);
         setCurrentFilePath(undefined);
+        setIsDefaultSampleDoc(false);
         setHasUnsavedEdits(false);
-        setActiveCueId(parsed.cues[0]?.id ?? null);
         setQcFilter("all");
         scheduleProjectPersist(parsed, true, undefined);
 
@@ -838,11 +917,30 @@ export function App() {
         }
 
         // Switch cleanly to Studio Mode without interrupting video playback
-        if (isFullscreen) {
-          void handleSetFullscreen(false);
+        if (!isAuto) {
+          if (isFullscreen) {
+            void handleSetFullscreen(false);
+          }
+          setShellMode("studio");
+          setMkvModalOpen(false);
         }
-        setShellMode("studio");
-        setMkvModalOpen(false);
+
+        if (focusCurrentTimeCue && parsed.cues.length > 0) {
+          const nearestIdx = findNearestCueIndexAtTime(
+            parsed.cues,
+            playerTimeMsRef.current
+          );
+          const targetCue =
+            nearestIdx >= 0 ? parsed.cues[nearestIdx] : parsed.cues[0];
+          setActiveCueId(targetCue.id);
+          setScrollToCueRequest({
+            cueId: targetCue.id,
+            focusTarget: true,
+            nonce: Date.now(),
+          });
+        } else {
+          setActiveCueId(parsed.cues[0]?.id ?? null);
+        }
 
         if (openTranslate) {
           setExtractTranslateBanner({
@@ -850,6 +948,7 @@ export function App() {
             suggestedSourceLang: track.language ?? null,
             nonce: Date.now(),
           });
+          setStudioEmbeddedNotice(null);
           requestAnimationFrame(() => {
             translatePanelRef.current?.scrollIntoView({
               behavior: "smooth",
@@ -858,15 +957,28 @@ export function App() {
           });
         } else {
           setExtractTranslateBanner(null);
+          setStudioEmbeddedNotice({
+            kind: "auto-loaded",
+            message: isAuto
+              ? `Auto-loaded embedded ${formatMkvTrackLabel(track)} (${parsed.cues.length} cues)`
+              : `Loaded embedded ${formatMkvTrackLabel(track)} (${parsed.cues.length} cues)`,
+            track,
+          });
         }
 
-        showToast(
-          `Extracted Track #${track.trackNumber} (${parsed.cues.length} cues) → ${extracted.suggestedFilename}`
-        );
+        if (!isAuto) {
+          showToast(
+            `Extracted Track #${track.trackNumber} (${parsed.cues.length} cues) → ${extracted.suggestedFilename}`
+          );
+        }
       } catch (err) {
         if (mkvExtractSeqRef.current !== seq) return;
         const msg = err instanceof Error ? err.message : String(err);
         setMkvExtractError(msg);
+        if (isAuto) {
+          setStudioEmbeddedNotice(null);
+          showToast(`Failed to auto-load embedded subtitle track: ${msg}`);
+        }
       } finally {
         if (mkvExtractSeqRef.current === seq) {
           setMkvExtractingTrack(null);
@@ -875,12 +987,103 @@ export function App() {
     },
     [
       playerSnapshot.source,
+      formatMkvTrackLabel,
       isFullscreen,
       handleSetFullscreen,
       scheduleProjectPersist,
       showToast,
     ]
   );
+
+  const handleExtractMkvTrack = useCallback(
+    (track: MkvSubtitleTrack, openTranslate: boolean) =>
+      extractAndLoadMkvTrack(track, { openTranslate, isAuto: false }),
+    [extractAndLoadMkvTrack]
+  );
+
+  // Automatically extract the preferred embedded MKV subtitle track when entering Studio Mode
+  // (also handles inspection completing after Studio Mode is already open, or opening a new MKV in Studio Mode)
+  useEffect(() => {
+    const source = playerSnapshot.source;
+    if (
+      shellMode !== "studio" ||
+      !source ||
+      mkvInspecting ||
+      mkvInspectedUri !== source.uri ||
+      mkvTracks.length === 0 ||
+      isTranslating
+    ) {
+      return;
+    }
+
+    if (autoExtractedVideoUriRef.current === source.uri) {
+      return;
+    }
+
+    const activePlayerSubTrack =
+      playerSnapshot.subtitleTracks.find(
+        (t) => t.id === playerSnapshot.activeSubtitleTrackId
+      ) ?? null;
+    const preferred = selectPreferredMkvTrack(
+      mkvTracks,
+      activePlayerSubTrack,
+      playerSnapshot.subtitleTracks
+    );
+
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled || autoExtractedVideoUriRef.current === source.uri) {
+        return;
+      }
+
+      if (!preferred) {
+        autoExtractedVideoUriRef.current = source.uri;
+        pendingFocusCueAfterAutoExtractRef.current = false;
+        setStudioEmbeddedNotice({
+          kind: "bitmap-only",
+          message:
+            "Embedded subtitles are bitmap (PGS/VobSub) and require OCR.",
+        });
+        return;
+      }
+
+      if (hasUnsavedEdits && !isDefaultSampleDoc) {
+        autoExtractedVideoUriRef.current = source.uri;
+        pendingFocusCueAfterAutoExtractRef.current = false;
+        setStudioEmbeddedNotice({
+          kind: "dirty-available",
+          message: `Embedded subtitles detected in this video — ${formatMkvTrackLabel(preferred)}`,
+          track: preferred,
+        });
+        return;
+      }
+
+      const shouldFocusCue = pendingFocusCueAfterAutoExtractRef.current;
+      pendingFocusCueAfterAutoExtractRef.current = false;
+      await extractAndLoadMkvTrack(preferred, {
+        isAuto: true,
+        focusCurrentTimeCue: shouldFocusCue,
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    shellMode,
+    playerSnapshot.source,
+    playerSnapshot.subtitleTracks,
+    playerSnapshot.activeSubtitleTrackId,
+    mkvInspecting,
+    mkvInspectedUri,
+    mkvTracks,
+    isTranslating,
+    hasUnsavedEdits,
+    isDefaultSampleDoc,
+    formatMkvTrackLabel,
+    extractAndLoadMkvTrack,
+  ]);
 
   const handleToggleTheme = () => {
     const nextDark = !isDark;
@@ -894,10 +1097,15 @@ export function App() {
   const handleOpenVideoFile = async () => {
     const result = await openVideoFile();
     if (result.cancelled) return;
-    // Cancel any in-flight extraction from a previous video
+    // Cancel any in-flight extraction from a previous video and reset auto-extract state
     mkvExtractSeqRef.current += 1;
+    autoExtractedVideoUriRef.current = null;
+    pendingFocusCueAfterAutoExtractRef.current = false;
     setMkvExtractingTrack(null);
     setMkvExtractError(null);
+    setMkvTracks([]);
+    setMkvInspectedUri(null);
+    setStudioEmbeddedNotice(null);
 
     const nextSource = {
       name: result.name,
@@ -915,11 +1123,15 @@ export function App() {
     if (!trimmed) return;
     mkvInspectSeqRef.current += 1;
     mkvExtractSeqRef.current += 1;
+    autoExtractedVideoUriRef.current = null;
+    pendingFocusCueAfterAutoExtractRef.current = false;
     setMkvTracks([]);
+    setMkvInspectedUri(null);
     setMkvInspecting(false);
     setMkvInspectError(null);
     setMkvExtractingTrack(null);
     setMkvExtractError(null);
+    setStudioEmbeddedNotice(null);
 
     await playerAdapter.load(
       {
@@ -964,6 +1176,17 @@ export function App() {
     if (isFullscreen) {
       void handleSetFullscreen(false);
     }
+    const source = playerSnapshot.source;
+    const willAutoExtract =
+      Boolean(source) &&
+      canInspectMkvSource(source) &&
+      autoExtractedVideoUriRef.current !== source?.uri &&
+      (!hasUnsavedEdits || isDefaultSampleDoc);
+
+    if (willAutoExtract) {
+      pendingFocusCueAfterAutoExtractRef.current = true;
+    }
+
     const nearestIdx = findNearestCueIndexAtTime(
       doc.cues,
       playerSnapshot.currentTimeMs
@@ -971,7 +1194,7 @@ export function App() {
     const targetCue = nearestIdx >= 0 ? doc.cues[nearestIdx] : doc.cues[0];
     setShellMode("studio");
     setQcFilter("all");
-    if (targetCue) {
+    if (!willAutoExtract && targetCue) {
       setActiveCueId(targetCue.id);
       setScrollToCueRequest({
         cueId: targetCue.id,
@@ -991,8 +1214,10 @@ export function App() {
     revisionRef.current = 1;
     setDoc(parsed);
     setCurrentFilePath(result.filePath);
+    setIsDefaultSampleDoc(false);
     setHasUnsavedEdits(false);
     setExtractTranslateBanner(null);
+    setStudioEmbeddedNotice(null);
     setActiveCueId(parsed.cues[0]?.id ?? null);
     setQcFilter("all");
     scheduleProjectPersist(parsed, true, result.filePath);
@@ -1228,7 +1453,7 @@ export function App() {
               <span className="hidden sm:inline">Open Video</span>
             </button>
 
-            {canInspectCurrentVideo && (
+            {showMkvTrackControls && (
               <button
                 type="button"
                 onClick={handleOpenMkvModal}
@@ -1426,7 +1651,7 @@ export function App() {
               activeCues={playingCues}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
-              canInspectMkv={canInspectCurrentVideo}
+              canInspectMkv={showMkvTrackControls}
               mkvTrackCount={mkvTracks.length}
               mkvInspecting={mkvInspecting}
               onOpenMkvTracks={handleOpenMkvModal}
@@ -1475,6 +1700,71 @@ export function App() {
                 : "min-w-0 space-y-3 lg:flex-1"
             }
           >
+            {studioEmbeddedNotice && (
+              <div
+                role="status"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+                  studioEmbeddedNotice.kind === "bitmap-only"
+                    ? "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                    : studioEmbeddedNotice.kind === "dirty-available"
+                      ? "border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200"
+                      : "border-indigo-500/35 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {studioEmbeddedNotice.kind === "extracting" ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
+                  ) : (
+                    <Languages className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="font-medium">
+                    {studioEmbeddedNotice.message}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {studioEmbeddedNotice.kind === "dirty-available" &&
+                    studioEmbeddedNotice.track && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void extractAndLoadMkvTrack(
+                            studioEmbeddedNotice.track!,
+                            { isAuto: false }
+                          )
+                        }
+                        className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                      >
+                        Load Track #{studioEmbeddedNotice.track.trackNumber}
+                      </button>
+                    )}
+
+                  {studioEmbeddedNotice.kind !== "extracting" && (
+                    <button
+                      type="button"
+                      onClick={handleOpenMkvModal}
+                      className="rounded-lg border border-current/25 bg-white/70 px-2.5 py-1 text-[11px] font-semibold hover:bg-white dark:bg-[#090D16]/70 dark:hover:bg-[#090D16]"
+                    >
+                      {studioEmbeddedNotice.kind === "auto-loaded"
+                        ? "Switch Track"
+                        : "Choose Track"}
+                    </button>
+                  )}
+
+                  {studioEmbeddedNotice.kind !== "extracting" && (
+                    <button
+                      type="button"
+                      onClick={() => setStudioEmbeddedNotice(null)}
+                      aria-label="Dismiss embedded subtitle notice"
+                      className="rounded-md p-1 opacity-70 hover:opacity-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

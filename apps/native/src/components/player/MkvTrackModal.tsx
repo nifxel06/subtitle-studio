@@ -108,6 +108,8 @@ export function MkvTrackModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="mkv-tracks-modal-title"
+      data-air-video-controls=""
+      data-gesture-ignore="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();

@@ -5,13 +5,14 @@ use matroska_demuxer::{
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 const IO_BUFFER_CAPACITY: usize = 256 * 1024;
 const DEFAULT_FALLBACK_DURATION_MS: u64 = 3_000;
 const MAX_NEXT_CUE_GAP_DURATION_MS: u64 = 4_000;
+const EBML_MAGIC_HEADER: [u8; 4] = [0x1A, 0x45, 0xDF, 0xA3];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -552,9 +553,32 @@ pub fn build_suggested_filename(
     format!("{safe_stem}.{lang_suffix}.{output_ext}")
 }
 
+fn has_ebml_magic_header<R: Read + Seek>(reader: &mut R) -> Result<bool, String> {
+    let mut magic = [0u8; 4];
+    let mut filled = 0usize;
+    while filled < magic.len() {
+        match reader.read(&mut magic[filled..]) {
+            Ok(0) => return Ok(false),
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(err) => {
+                return Err(format!("Failed to read video container header: {err}"));
+            }
+        }
+    }
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|err| format!("Failed to rewind video reader: {err}"))?;
+    Ok(magic == EBML_MAGIC_HEADER)
+}
+
 pub fn inspect_tracks_from_reader<R: Read + Seek>(
-    reader: R,
+    mut reader: R,
 ) -> Result<Vec<MkvSubtitleTrack>, String> {
+    if !has_ebml_magic_header(&mut reader)? {
+        return Ok(Vec::new());
+    }
+
     let mkv = MatroskaFile::open(reader)
         .map_err(|err| format!("Failed to parse MKV/WebM container headers: {err}"))?;
 
@@ -990,5 +1014,17 @@ mod tests {
         let bitmap_err = extract_track_from_reader(Cursor::new(bytes), "/videos/ep01.mkv", 2)
             .expect_err("bitmap track should fail extraction");
         assert!(bitmap_err.contains("OCR"));
+    }
+
+    #[test]
+    fn non_matroska_header_returns_empty_tracks_cleanly() {
+        let mp4_ftyp = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
+        let tracks = inspect_tracks_from_reader(Cursor::new(mp4_ftyp.as_slice()))
+            .expect("non-MKV MP4 header must not error");
+        assert!(tracks.is_empty());
+
+        let empty_tracks = inspect_tracks_from_reader(Cursor::new(b"".as_slice()))
+            .expect("empty input must return empty tracks cleanly");
+        assert!(empty_tracks.is_empty());
     }
 }

@@ -67,6 +67,7 @@ export interface TransportBarProps {
   onChangeStudioSplitPreset?: (preset: StudioSplitPreset) => void;
   onToggleStudioVideoCollapsed?: () => void;
   onStreamPopoverChange?: (open: boolean) => void;
+  onHudInteractionChange?: (interacting: boolean) => void;
 }
 
 const ENGINE_LABELS: Record<VideoEnginePreference, string> = {
@@ -121,6 +122,7 @@ export function TransportBar({
   onChangeStudioSplitPreset,
   onToggleStudioVideoCollapsed,
   onStreamPopoverChange,
+  onHudInteractionChange,
 }: TransportBarProps) {
   const [streamOpen, setStreamOpen] = useState(false);
   const [streamUrlInput, setStreamUrlInput] = useState("");
@@ -144,12 +146,15 @@ export function TransportBar({
 
   return (
     <div
-      data-air-video-controls="true"
+      data-air-video-controls=""
       data-gesture-ignore="true"
+      onPointerDown={() => onHudInteractionChange?.(true)}
+      onPointerUp={() => onHudInteractionChange?.(false)}
+      onPointerCancel={() => onHudInteractionChange?.(false)}
       className={`space-y-2 ${
         compact
           ? "border-t border-slate-200 bg-white/95 px-3 py-2.5 dark:border-slate-800 dark:bg-[#131C31]/95"
-          : "rounded-xl bg-slate-950/85 px-3.5 py-2.5 text-slate-100 backdrop-blur-md"
+          : "rounded-xl bg-slate-950/75 px-3.5 py-2.5 text-slate-100 backdrop-blur-md"
       }`}
     >
       {/* Timeline Scrubber with generous touch target wrapper */}
@@ -170,6 +175,10 @@ export function TransportBar({
             step={50}
             disabled={!hasSource}
             value={Math.min(snapshot.currentTimeMs, maxDuration)}
+            onPointerDown={() => onHudInteractionChange?.(true)}
+            onPointerUp={() => onHudInteractionChange?.(false)}
+            onPointerCancel={() => onHudInteractionChange?.(false)}
+            onBlur={() => onHudInteractionChange?.(false)}
             onChange={(e) => onSeek(Number(e.target.value))}
             className="native-touch-scrubber h-1.5 w-full cursor-pointer accent-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
           />
@@ -466,7 +475,11 @@ export function TransportBar({
       )}
 
       {/* Secondary Row: Studio Overlay Mode + Tracks + MKV + Engine + Split Presets */}
-      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+      <div
+        className="flex flex-wrap items-center gap-2 text-[11px]"
+        onFocusCapture={() => onHudInteractionChange?.(true)}
+        onBlurCapture={() => onHudInteractionChange?.(false)}
+      >
         <label className="inline-flex items-center gap-1">
           <Subtitles className="h-3.5 w-3.5 text-sky-500" />
           <select

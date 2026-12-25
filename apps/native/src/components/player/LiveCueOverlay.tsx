@@ -27,7 +27,7 @@ export function LiveCueOverlay({
 
   return (
     <div
-      data-air-video-controls="true"
+      data-air-video-controls=""
       aria-live="polite"
       className={`pointer-events-none flex w-full flex-col items-center gap-1 px-3 text-center ${
         fullscreen

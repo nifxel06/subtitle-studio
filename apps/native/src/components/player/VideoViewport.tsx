@@ -13,10 +13,12 @@ import {
   AlertCircle,
   Film,
   Loader2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Volume2,
 } from "lucide-react";
 import type { OrientationMode } from "../../lib/native/displayControl";
@@ -26,6 +28,11 @@ import type {
   PlayerSnapshot,
   VideoEnginePreference,
 } from "../../lib/native/playerAdapter";
+import {
+  computeEffectiveHudVisible,
+  isImmersiveWatchUi,
+  shouldAutoHideHud,
+} from "./fullscreenHud";
 import { LiveCueOverlay, type SubtitleOverlayMode } from "./LiveCueOverlay";
 import { TransportBar } from "./TransportBar";
 import {
@@ -110,11 +117,13 @@ export function VideoViewport({
 }: VideoViewportProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const subtitleOverlayRef = useRef<HTMLDivElement | null>(null);
   const controlsOverlayRef = useRef<HTMLDivElement | null>(null);
   const dockedBarRef = useRef<HTMLDivElement | null>(null);
 
   const [hudVisible, setHudVisible] = useState(true);
   const [streamPopoverOpen, setStreamPopoverOpen] = useState(false);
+  const [hudInteracting, setHudInteracting] = useState(false);
   const [gestureFeedback, setGestureFeedback] =
     useState<GestureFeedback | null>(null);
 
@@ -130,7 +139,29 @@ export function VideoViewport({
   const swipeRef = useRef<SwipeSession | null>(null);
 
   const isWatch = shellMode === "watch";
-  const isImmersiveWatch = isWatch || isFullscreen;
+  const isImmersiveWatch = isImmersiveWatchUi(isFullscreen, shellMode);
+
+  const effectiveWatchHudVisible = computeEffectiveHudVisible({
+    isFullscreen,
+    shellMode,
+    hudVisible,
+    status: snapshot.status,
+    streamPopoverOpen,
+    hudInteracting,
+  });
+
+  const collectControlRegions = useCallback((): Element[] => {
+    const regions: Element[] = [];
+    if (subtitleOverlayRef.current) regions.push(subtitleOverlayRef.current);
+    if (controlsOverlayRef.current) regions.push(controlsOverlayRef.current);
+    if (dockedBarRef.current) regions.push(dockedBarRef.current);
+    if (typeof document !== "undefined") {
+      for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+        regions.push(dialog);
+      }
+    }
+    return regions;
+  }, []);
 
   const scheduleLayoutRefresh = useCallback(() => {
     requestAnimationFrame(() => {
@@ -148,27 +179,22 @@ export function VideoViewport({
   // Attach persistent <video> element once and keep it mounted across Watch/Studio/Fullscreen transitions
   useEffect(() => {
     const videoEl = videoRef.current;
-    const regions: Element[] = [];
-    if (controlsOverlayRef.current) regions.push(controlsOverlayRef.current);
-    if (dockedBarRef.current) regions.push(dockedBarRef.current);
-
-    adapter.attachElement(videoEl, regions);
+    adapter.attachElement(videoEl, collectControlRegions());
     return () => {
       adapter.attachElement(null);
     };
-  }, [adapter]);
+  }, [adapter, collectControlRegions]);
 
-  // Refresh native surface geometry whenever layout, fullscreen, orientation, or split preset changes
+  // Re-register control regions & refresh native surface geometry on layout, fullscreen, or HUD transitions
   useEffect(() => {
-    const regions: Element[] = [];
-    if (controlsOverlayRef.current) regions.push(controlsOverlayRef.current);
-    if (dockedBarRef.current) regions.push(dockedBarRef.current);
-    adapter.registerControlRegions(regions);
+    adapter.registerControlRegions(collectControlRegions());
     scheduleLayoutRefresh();
   }, [
     adapter,
+    collectControlRegions,
     shellMode,
     isFullscreen,
+    effectiveWatchHudVisible,
     orientationMode,
     studioSplitPreset,
     studioVideoCollapsed,
@@ -208,23 +234,83 @@ export function VideoViewport({
     }
   }, []);
 
-  const scheduleAutoHide = useCallback(() => {
-    clearHideTimer();
-    if (
-      isImmersiveWatch &&
-      snapshot.status === "playing" &&
-      !streamPopoverOpen
-    ) {
-      hideTimerRef.current = setTimeout(() => {
-        setHudVisible(false);
-      }, HUD_AUTO_HIDE_MS);
+  // Guarantee controls are visible immediately on Fullscreen / Watch entry (zero-flash render-time adjustment)
+  const [prevModeFlags, setPrevModeFlags] = useState({
+    isFullscreen,
+    isWatch,
+  });
+  if (
+    prevModeFlags.isFullscreen !== isFullscreen ||
+    prevModeFlags.isWatch !== isWatch
+  ) {
+    const enteredFullscreen = !prevModeFlags.isFullscreen && isFullscreen;
+    const enteredWatch = !prevModeFlags.isWatch && isWatch;
+    setPrevModeFlags({ isFullscreen, isWatch });
+    if (enteredFullscreen || enteredWatch) {
+      setHudVisible(true);
+      setHudInteracting(false);
+    } else if (!isFullscreen && !isWatch) {
+      setHudInteracting(false);
     }
-  }, [clearHideTimer, isImmersiveWatch, snapshot.status, streamPopoverOpen]);
+  }
+
+  // Manage HUD auto-hide timer deterministically based on playback & interaction state
+  useEffect(() => {
+    clearHideTimer();
+    const shouldHide = shouldAutoHideHud({
+      isFullscreen,
+      shellMode,
+      hudVisible,
+      status: snapshot.status,
+      streamPopoverOpen,
+      hudInteracting,
+    });
+    if (!shouldHide) return;
+
+    hideTimerRef.current = setTimeout(() => {
+      hideTimerRef.current = null;
+      setHudVisible(false);
+    }, HUD_AUTO_HIDE_MS);
+
+    return () => {
+      clearHideTimer();
+    };
+  }, [
+    clearHideTimer,
+    isFullscreen,
+    shellMode,
+    hudVisible,
+    snapshot.status,
+    streamPopoverOpen,
+    hudInteracting,
+  ]);
 
   const bumpHudVisibility = useCallback(() => {
     setHudVisible(true);
-    scheduleAutoHide();
-  }, [scheduleAutoHide]);
+    clearHideTimer();
+    if (
+      shouldAutoHideHud({
+        isFullscreen,
+        shellMode,
+        hudVisible: true,
+        status: snapshot.status,
+        streamPopoverOpen,
+        hudInteracting,
+      })
+    ) {
+      hideTimerRef.current = setTimeout(() => {
+        hideTimerRef.current = null;
+        setHudVisible(false);
+      }, HUD_AUTO_HIDE_MS);
+    }
+  }, [
+    clearHideTimer,
+    isFullscreen,
+    shellMode,
+    snapshot.status,
+    streamPopoverOpen,
+    hudInteracting,
+  ]);
 
   const showTransientFeedback = useCallback(
     (feedback: GestureFeedback, durationMs = 850) => {
@@ -260,7 +346,7 @@ export function VideoViewport({
     }
   }, [isImmersiveWatch]);
 
-  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handleGesturePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isImmersiveWatch || !snapshot.source) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (isInteractiveGestureTarget(e.target)) return;
@@ -281,7 +367,7 @@ export function VideoViewport({
     };
   };
 
-  const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handleGesturePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isImmersiveWatch) return;
 
     const session = swipeRef.current;
@@ -331,7 +417,7 @@ export function VideoViewport({
     }
   };
 
-  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handleGesturePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const session = swipeRef.current;
     if (!session || session.pointerId !== e.pointerId) return;
     swipeRef.current = null;
@@ -367,15 +453,7 @@ export function VideoViewport({
       singleTapTimerRef.current = setTimeout(() => {
         singleTapTimerRef.current = null;
         if (!tapMachineRef.current.consumePendingSingleTap(now)) return;
-        setHudVisible((prev) => {
-          const next = !prev;
-          if (next) {
-            scheduleAutoHide();
-          } else {
-            clearHideTimer();
-          }
-          return next;
-        });
+        setHudVisible((prev) => !prev);
       }, resolution.delayMs);
     } else if (resolution.type === "seek") {
       void adapter.stepBy(resolution.stepMs);
@@ -403,21 +481,17 @@ export function VideoViewport({
     }
   };
 
-  const handleStagePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handleGesturePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (swipeRef.current && swipeRef.current.pointerId === e.pointerId) {
       swipeRef.current = null;
     }
   };
 
-  const effectiveWatchHudVisible =
-    isImmersiveWatch &&
-    (hudVisible || snapshot.status !== "playing" || streamPopoverOpen);
-
   return (
     <section
       className={
         isFullscreen
-          ? "fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-black"
+          ? "native-video-fullscreen-shell fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-black"
           : `overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-[#131C31] ${
               isWatch ? "flex flex-1 flex-col" : "sticky top-16 z-10 lg:static"
             }`
@@ -426,13 +500,7 @@ export function VideoViewport({
       {/* Persistent Video Aperture Stage */}
       <div
         ref={stageRef}
-        onPointerDown={handleStagePointerDown}
-        onPointerMove={handleStagePointerMove}
-        onPointerUp={handleStagePointerUp}
-        onPointerCancel={handleStagePointerCancel}
         className={`native-video-aperture relative w-full bg-black ${
-          isImmersiveWatch ? "native-gesture-layer" : ""
-        } ${
           isFullscreen
             ? "min-h-0 flex-1"
             : isWatch
@@ -442,19 +510,31 @@ export function VideoViewport({
                 : "aspect-video"
         }`}
       >
-        {/* ONE persistent <video> element — never unmounts on Watch/Studio/Fullscreen/Collapse */}
+        {/* Layer z-0: ONE persistent <video> element — never unmounts on Watch/Studio/Fullscreen/Collapse */}
         <video
           ref={videoRef}
           playsInline
-          className="h-full w-full object-contain"
+          className="relative z-0 h-full w-full object-contain"
         />
+
+        {/* Layer z-10: Dedicated Watch/Fullscreen touch & pointer gesture capture layer */}
+        {isImmersiveWatch && snapshot.source && (
+          <div
+            aria-hidden="true"
+            onPointerDown={handleGesturePointerDown}
+            onPointerMove={handleGesturePointerMove}
+            onPointerUp={handleGesturePointerUp}
+            onPointerCancel={handleGesturePointerCancel}
+            className="native-gesture-layer absolute inset-0 z-10"
+          />
+        )}
 
         {/* Idle / Empty State */}
         {!snapshot.source && (
           <div
-            data-air-video-controls="true"
+            data-air-video-controls=""
             data-gesture-ignore="true"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-slate-900 via-[#0E172A] to-[#090D16] p-4 text-center text-white"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-slate-900 via-[#0E172A] to-[#090D16] p-4 text-center text-white"
           >
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-500/30 bg-sky-500/10">
               <Film className="h-6 w-6 text-sky-400" />
@@ -480,7 +560,7 @@ export function VideoViewport({
         {/* Loading Spinner */}
         {snapshot.status === "loading" && (
           <div
-            data-air-video-controls="true"
+            data-air-video-controls=""
             className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/40"
           >
             <div className="inline-flex items-center gap-2 rounded-xl bg-slate-950/90 px-3.5 py-2 text-xs font-medium text-white">
@@ -493,7 +573,7 @@ export function VideoViewport({
         {/* Transient Gesture Feedback Pill (Double-Tap Seek / Play-Pause / Volume Swipe) */}
         {gestureFeedback && (
           <div
-            data-air-video-controls="true"
+            data-air-video-controls=""
             role="status"
             aria-live="polite"
             className={`pointer-events-none absolute inset-y-0 z-30 flex items-center ${
@@ -528,7 +608,7 @@ export function VideoViewport({
         {/* Error Banner */}
         {snapshot.error && (
           <div
-            data-air-video-controls="true"
+            data-air-video-controls=""
             data-gesture-ignore="true"
             role="alert"
             className="absolute left-3 right-3 top-3 z-30 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/90 px-3 py-2 text-xs text-rose-100"
@@ -538,9 +618,11 @@ export function VideoViewport({
           </div>
         )}
 
-        {/* Live Editable Studio Subtitle Overlay */}
+        {/* Layer z-20: Live Editable Studio Subtitle Overlay */}
         <div
-          className={`pointer-events-none absolute inset-x-0 z-10 ${
+          ref={subtitleOverlayRef}
+          data-air-video-controls=""
+          className={`pointer-events-none absolute inset-x-0 z-20 ${
             isImmersiveWatch && effectiveWatchHudVisible
               ? "bottom-28 sm:bottom-32"
               : isFullscreen
@@ -557,8 +639,12 @@ export function VideoViewport({
           />
         </div>
 
-        {/* Watch Mode / Fullscreen Floating HUD Container */}
-        <div ref={controlsOverlayRef} data-air-video-controls="true">
+        {/* Layer z-30: Watch Mode / Fullscreen Floating HUD Container (strictly absolute inset-0) */}
+        <div
+          ref={controlsOverlayRef}
+          data-air-video-controls=""
+          className="pointer-events-none absolute inset-0 z-30"
+        >
           {isImmersiveWatch && (
             <WatchOverlay
               visible={effectiveWatchHudVisible}
@@ -592,13 +678,43 @@ export function VideoViewport({
               onToggleFullscreen={onToggleFullscreen}
               onToggleOrientation={onToggleOrientation}
               onStreamPopoverChange={setStreamPopoverOpen}
+              onHudInteractionChange={setHudInteracting}
             />
+          )}
+
+          {/* Subtle fallback corner controls when HUD auto-hides in fullscreen */}
+          {isFullscreen && !effectiveWatchHudVisible && (
+            <div
+              data-air-video-controls=""
+              data-gesture-ignore="true"
+              className="safe-area-hud pointer-events-none absolute inset-0 z-30 flex items-start justify-end"
+            >
+              <div className="pointer-events-auto flex items-center gap-1.5 opacity-45 transition-opacity hover:opacity-100 focus-within:opacity-100">
+                <button
+                  type="button"
+                  onClick={bumpHudVisibility}
+                  aria-label="Show player controls"
+                  className="native-touch-target inline-flex items-center gap-1 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-medium text-white backdrop-blur-md hover:bg-slate-900"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Controls</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleFullscreen}
+                  aria-label="Exit fullscreen"
+                  className="native-touch-target inline-flex items-center justify-center rounded-lg bg-slate-950/75 p-1.5 text-white backdrop-blur-md hover:bg-slate-900"
+                >
+                  <Minimize2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
 
       {/* Studio Mode Docked Transport Bar */}
-      <div ref={dockedBarRef} data-air-video-controls="true">
+      <div ref={dockedBarRef} data-air-video-controls="">
         {!isImmersiveWatch && (
           <TransportBar
             snapshot={snapshot}

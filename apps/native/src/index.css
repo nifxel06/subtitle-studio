@@ -69,30 +69,26 @@ body {
   background: var(--scrollbar-thumb-hover);
 }
 
-/* Tauri native video surface aperture (Linux GtkOverlay / Android SurfaceView) */
+/* Tauri native video surface aperture (Linux GtkOverlay / Windows D3D11 / Android SurfaceView) */
+html.tauri-native-video .native-video-fullscreen-shell,
 html.tauri-native-video .native-video-aperture,
 html.tauri-native-video .native-video-aperture video {
   background-color: transparent !important;
   background-image: none !important;
 }
 
-html.tauri-native-video [data-air-video-controls="true"] {
-  position: relative;
-  z-index: 20;
-}
-
 /* M4: Edge-to-edge fullscreen safe-area insets & touch gesture ergonomics */
 .safe-area-hud {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
 }
 
 .safe-area-subtitle {
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
 }
 
 .native-gesture-layer {

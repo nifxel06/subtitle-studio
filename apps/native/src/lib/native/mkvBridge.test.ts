@@ -4,12 +4,14 @@ import {
   extractMkvTrack,
   inspectMkvTracks,
   resolveMkvInvokeSource,
+  selectPreferredMkvTrack,
   type MkvExtractedSubtitle,
   type MkvSubtitleTrack,
 } from "./mkvBridge";
+import type { MediaTrackItem } from "./playerAdapter";
 
 describe("mkvBridge — source eligibility & IPC invocation", () => {
-  it("detects inspectable MKV/WebM/MKA sources across desktop, Windows, and Android SAF", () => {
+  it("detects inspectable MKV/WebM/MKA sources across desktop, Windows, and opaque Android SAF content:// URIs", () => {
     const tauriDeps = { isTauri: () => true };
     const browserDeps = { isTauri: () => false };
 
@@ -46,19 +48,19 @@ describe("mkvBridge — source eligibility & IPC invocation", () => {
       )
     ).toBe(true);
 
-    // Android SAF opaque content:// URI whose display name ends with .webm
+    // Android SAF opaque content:// URI with NO file extension in name or URI
     expect(
       canInspectMkvSource(
         {
-          rawPath: "content://media/picker/0/12345",
-          uri: "content://media/picker/0/12345",
-          name: "sample.webm",
+          rawPath: "content://com.android.providers.media.documents/document/video%3A1000048219",
+          uri: "content://com.android.providers.media.documents/document/video%3A1000048219",
+          name: "1000048219",
         },
         tauriDeps
       )
     ).toBe(true);
 
-    // Non-MKV formats, HTTP streams, Object URLs, and non-Tauri browser preview must return false
+    // Non-MKV desktop paths, HTTP streams, Object URLs, and non-Tauri browser preview must return false
     expect(canInspectMkvSource("/videos/movie.mp4", tauriDeps)).toBe(false);
     expect(
       canInspectMkvSource("https://cdn.example.com/movie.mkv", tauriDeps)
@@ -70,6 +72,9 @@ describe("mkvBridge — source eligibility & IPC invocation", () => {
       )
     ).toBe(false);
     expect(canInspectMkvSource("/home/user/ep01.mkv", browserDeps)).toBe(false);
+    expect(
+      canInspectMkvSource("content://media/picker/0/12345", browserDeps)
+    ).toBe(false);
   });
 
   it("prefers rawPath over uri when resolving IPC source arguments", () => {
@@ -87,6 +92,89 @@ describe("mkvBridge — source eligibility & IPC invocation", () => {
     ).toBe("content://media/picker/0/999");
 
     expect(resolveMkvInvokeSource(null)).toBeNull();
+  });
+
+  it("selectPreferredMkvTrack matches active player track, prefers default non-forced, and skips bitmap tracks", () => {
+    const bitmapPgs: MkvSubtitleTrack = {
+      trackNumber: 2,
+      codecId: "S_HDMV/PGS",
+      format: "bitmap",
+      extractable: false,
+      unsupportedReason: "Bitmap subtitle track (PGS/VobSub) requires OCR.",
+      language: "jpn",
+      name: "Japanese PGS",
+      isDefault: true,
+      isForced: false,
+    };
+    const forcedSigns: MkvSubtitleTrack = {
+      trackNumber: 3,
+      codecId: "S_TEXT/ASS",
+      format: "ass",
+      extractable: true,
+      unsupportedReason: null,
+      language: "eng",
+      name: "Signs & Songs",
+      isDefault: true,
+      isForced: true,
+    };
+    const englishFull: MkvSubtitleTrack = {
+      trackNumber: 4,
+      codecId: "S_TEXT/ASS",
+      format: "ass",
+      extractable: true,
+      unsupportedReason: null,
+      language: "eng",
+      name: "English Full",
+      isDefault: true,
+      isForced: false,
+    };
+    const malaySrt: MkvSubtitleTrack = {
+      trackNumber: 5,
+      codecId: "S_TEXT/UTF8",
+      format: "srt",
+      extractable: true,
+      unsupportedReason: null,
+      language: "msa",
+      name: "Bahasa Melayu",
+      isDefault: false,
+      isForced: false,
+    };
+
+    const tracks = [bitmapPgs, forcedSigns, englishFull, malaySrt];
+
+    // 1. Matches active player track by ISO-639-1 ("ms") <-> ISO-639-2 ("msa") + title
+    const activeMalay: MediaTrackItem = {
+      id: "sub-ms-0",
+      kind: "subtitle",
+      label: "Bahasa Melayu [ms]",
+      language: "ms",
+      selected: true,
+      default: false,
+      forced: false,
+    };
+    expect(selectPreferredMkvTrack(tracks, activeMalay, [activeMalay])).toEqual(
+      malaySrt
+    );
+
+    // 2. Without active track, prefers default non-forced over forced default & skips PGS
+    expect(selectPreferredMkvTrack(tracks, null, [])).toEqual(englishFull);
+
+    // 3. When active track points at a non-extractable bitmap track, falls back to best extractable track
+    const activeBitmap: MediaTrackItem = {
+      id: "sub-2",
+      kind: "subtitle",
+      label: "Japanese PGS [ja]",
+      language: "ja",
+      selected: true,
+      default: true,
+      forced: false,
+    };
+    expect(selectPreferredMkvTrack(tracks, activeBitmap, [activeBitmap])).toEqual(
+      englishFull
+    );
+
+    // 4. Returns null when only bitmap tracks exist
+    expect(selectPreferredMkvTrack([bitmapPgs], null, [])).toBeNull();
   });
 
   it("invokes mkv_inspect_tracks and mkv_extract_track with exact IPC payloads", async () => {

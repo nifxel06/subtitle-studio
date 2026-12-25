@@ -46,6 +46,7 @@ export interface WatchOverlayProps {
   onToggleFullscreen: () => void;
   onToggleOrientation: () => void;
   onStreamPopoverChange: (open: boolean) => void;
+  onHudInteractionChange?: (interacting: boolean) => void;
 }
 
 export function WatchOverlay({
@@ -78,18 +79,22 @@ export function WatchOverlay({
   onToggleFullscreen,
   onToggleOrientation,
   onStreamPopoverChange,
+  onHudInteractionChange,
 }: WatchOverlayProps) {
   return (
     <div
-      data-air-video-controls="true"
-      className={`pointer-events-none absolute inset-0 z-20 flex flex-col justify-between transition-opacity duration-200 ${
+      data-air-video-controls=""
+      className={`pointer-events-none absolute inset-0 z-30 flex flex-col justify-between transition-opacity duration-200 ${
         isFullscreen ? "safe-area-hud" : "p-3 sm:p-4"
       } ${visible ? "opacity-100" : "opacity-0"}`}
     >
       {/* Top Watch HUD Bar */}
       <div
         data-gesture-ignore="true"
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/80 px-3 py-2 text-white backdrop-blur-md ${
+        onPointerDown={() => onHudInteractionChange?.(true)}
+        onPointerUp={() => onHudInteractionChange?.(false)}
+        onPointerCancel={() => onHudInteractionChange?.(false)}
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 px-3 py-2 text-white backdrop-blur-md ${
           visible ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
@@ -225,6 +230,7 @@ export function WatchOverlay({
           onToggleFullscreen={onToggleFullscreen}
           onToggleOrientation={onToggleOrientation}
           onStreamPopoverChange={onStreamPopoverChange}
+          onHudInteractionChange={onHudInteractionChange}
         />
       </div>
     </div>

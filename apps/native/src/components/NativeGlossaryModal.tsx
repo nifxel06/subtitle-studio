@@ -166,6 +166,8 @@ export function NativeGlossaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Glossary and Term Lock Manager"
+      data-air-video-controls=""
+      data-gesture-ignore="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
     >
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#131C31]">
