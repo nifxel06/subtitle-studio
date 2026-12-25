@@ -25,7 +25,9 @@ import {
   Download,
   Film,
   FolderOpen,
+  Languages,
   ListVideo,
+  Loader2,
   MonitorPlay,
   Moon,
   Redo2,
@@ -42,20 +44,28 @@ import {
 } from "./components/NativeCueGrid";
 import { NativeExportModal } from "./components/NativeExportModal";
 import { NativeGlossaryModal } from "./components/NativeGlossaryModal";
-import { NativeTranslatePanel } from "./components/NativeTranslatePanel";
+import {
+  NativeTranslatePanel,
+  type ExtractedTranslateBanner,
+} from "./components/NativeTranslatePanel";
 import type { SubtitleOverlayMode } from "./components/player/LiveCueOverlay";
+import { MkvTrackModal } from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
 import {
+  canInspectMkvSource,
   createPlayerAdapter,
   extractBaseFileName,
+  extractMkvTrack,
   findActiveCuesAtTime,
   findNearestCueIndexAtTime,
+  inspectMkvTracks,
   nativeProfileAdapter,
   openSubtitleFile,
   openVideoFile,
   saveSubtitleFile,
   shouldWrapLoop,
   type LoopRange,
+  type MkvSubtitleTrack,
   type NativeDeviceSettings,
   type PlayerSnapshot,
   type VideoEnginePreference,
@@ -197,6 +207,23 @@ export function App() {
   const [termLockEnabled, setTermLockEnabled] = useState<boolean>(true);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+
+  // Embedded MKV track inspection & extraction state
+  const [mkvModalOpen, setMkvModalOpen] = useState(false);
+  const [mkvTracks, setMkvTracks] = useState<MkvSubtitleTrack[]>([]);
+  const [mkvInspecting, setMkvInspecting] = useState(false);
+  const [mkvInspectError, setMkvInspectError] = useState<string | null>(null);
+  const [mkvExtractingTrack, setMkvExtractingTrack] = useState<number | null>(
+    null
+  );
+  const [mkvExtractError, setMkvExtractError] = useState<string | null>(null);
+  const [extractTranslateBanner, setExtractTranslateBanner] =
+    useState<ExtractedTranslateBanner | null>(null);
+  const mkvInspectSeqRef = useRef<number>(0);
+  const mkvExtractSeqRef = useRef<number>(0);
+  const translatePanelRef = useRef<HTMLDivElement | null>(null);
+
   const [deviceSettings, setDeviceSettings] = useState<NativeDeviceSettings>(
     {}
   );
@@ -379,6 +406,7 @@ export function App() {
           coalesceRef.current = null;
         }
 
+        setHasUnsavedEdits(true);
         scheduleProjectPersist(next, immediatePersist);
         return next;
       });
@@ -395,6 +423,7 @@ export function App() {
       [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
     );
     setDoc(previous);
+    setHasUnsavedEdits(true);
     scheduleProjectPersist(previous, true);
   }, [isTranslating, undoStack, doc, scheduleProjectPersist]);
 
@@ -407,6 +436,7 @@ export function App() {
       [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
     );
     setDoc(nextDoc);
+    setHasUnsavedEdits(true);
     scheduleProjectPersist(nextDoc, true);
   }, [isTranslating, redoStack, doc, scheduleProjectPersist]);
 
@@ -524,7 +554,12 @@ export function App() {
         return;
       }
 
-      if (glossaryOpen || exportOpen || isEditableElement(e.target)) {
+      if (
+        glossaryOpen ||
+        exportOpen ||
+        mkvModalOpen ||
+        isEditableElement(e.target)
+      ) {
         return;
       }
 
@@ -562,10 +597,143 @@ export function App() {
     handleRedo,
     glossaryOpen,
     exportOpen,
+    mkvModalOpen,
     playerSnapshot.source,
     playerSnapshot.muted,
     playerAdapter,
   ]);
+
+  const canInspectCurrentVideo = useMemo(
+    () => canInspectMkvSource(playerSnapshot.source),
+    [playerSnapshot.source]
+  );
+
+  const runMkvInspection = useCallback(
+    async (
+      source: {
+        name: string;
+        uri: string;
+        rawPath?: string;
+        isObjectUrl?: boolean;
+      } | null
+    ) => {
+      const seq = mkvInspectSeqRef.current + 1;
+      mkvInspectSeqRef.current = seq;
+      setMkvExtractError(null);
+
+      if (!source || !canInspectMkvSource(source)) {
+        setMkvTracks([]);
+        setMkvInspecting(false);
+        setMkvInspectError(null);
+        return;
+      }
+
+      setMkvInspecting(true);
+      setMkvInspectError(null);
+      try {
+        const tracks = await inspectMkvTracks(source);
+        if (mkvInspectSeqRef.current !== seq) return;
+        setMkvTracks(tracks);
+      } catch (err) {
+        if (mkvInspectSeqRef.current !== seq) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setMkvTracks([]);
+        setMkvInspectError(msg);
+      } finally {
+        if (mkvInspectSeqRef.current === seq) {
+          setMkvInspecting(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleOpenMkvModal = useCallback(() => {
+    setMkvExtractError(null);
+    setMkvModalOpen(true);
+    if (
+      playerSnapshot.source &&
+      canInspectMkvSource(playerSnapshot.source) &&
+      !mkvInspecting &&
+      mkvTracks.length === 0
+    ) {
+      void runMkvInspection(playerSnapshot.source);
+    }
+  }, [playerSnapshot.source, mkvInspecting, mkvTracks.length, runMkvInspection]);
+
+  const handleExtractMkvTrack = useCallback(
+    async (track: MkvSubtitleTrack, openTranslate: boolean) => {
+      const currentSource = playerSnapshot.source;
+      if (!currentSource) return;
+
+      const seq = mkvExtractSeqRef.current + 1;
+      mkvExtractSeqRef.current = seq;
+      setMkvExtractingTrack(track.trackNumber);
+      setMkvExtractError(null);
+
+      try {
+        const extracted = await extractMkvTrack(
+          currentSource,
+          track.trackNumber
+        );
+        if (mkvExtractSeqRef.current !== seq) return;
+
+        const bytes = new TextEncoder().encode(extracted.content);
+        const parsed = parseSubtitles(bytes, extracted.suggestedFilename);
+
+        setUndoStack([]);
+        setRedoStack([]);
+        coalesceRef.current = null;
+        revisionRef.current = 1;
+        setDoc(parsed);
+        setCurrentFilePath(undefined);
+        setHasUnsavedEdits(false);
+        setActiveCueId(parsed.cues[0]?.id ?? null);
+        setQcFilter("all");
+        scheduleProjectPersist(parsed, true, undefined);
+
+        // Make sure Studio edits/translations immediately preview over the video
+        if (openTranslate) {
+          setOverlayMode("bilingual");
+        } else {
+          setOverlayMode((prev) => (prev === "off" ? "source" : prev));
+        }
+
+        // Switch cleanly to Studio Mode without interrupting video playback
+        setShellMode("studio");
+        setMkvModalOpen(false);
+
+        if (openTranslate) {
+          setExtractTranslateBanner({
+            message: `Extracted ${parsed.cues.length} cues from Track #${track.trackNumber} — choose target language & start translation`,
+            suggestedSourceLang: track.language ?? null,
+            nonce: Date.now(),
+          });
+          requestAnimationFrame(() => {
+            translatePanelRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "nearest",
+            });
+          });
+        } else {
+          setExtractTranslateBanner(null);
+        }
+
+        showToast(
+          `Extracted Track #${track.trackNumber} (${parsed.cues.length} cues) → ${extracted.suggestedFilename}`
+        );
+      } catch (err) {
+        if (mkvExtractSeqRef.current !== seq) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setMkvExtractError(msg);
+      } finally {
+        if (mkvExtractSeqRef.current === seq) {
+          setMkvExtractingTrack(null);
+        }
+      }
+    },
+    [playerSnapshot.source, scheduleProjectPersist, showToast]
+  );
 
   const handleToggleTheme = () => {
     const nextDark = !isDark;
@@ -579,21 +747,33 @@ export function App() {
   const handleOpenVideoFile = async () => {
     const result = await openVideoFile();
     if (result.cancelled) return;
-    await playerAdapter.load(
-      {
-        name: result.name,
-        uri: result.uri,
-        rawPath: result.rawPath,
-        isObjectUrl: result.isObjectUrl,
-      },
-      { autoplay: false }
-    );
+    // Cancel any in-flight extraction from a previous video
+    mkvExtractSeqRef.current += 1;
+    setMkvExtractingTrack(null);
+    setMkvExtractError(null);
+
+    const nextSource = {
+      name: result.name,
+      uri: result.uri,
+      rawPath: result.rawPath,
+      isObjectUrl: result.isObjectUrl,
+    };
+    await playerAdapter.load(nextSource, { autoplay: false });
     showToast(`Loaded video: ${result.name}`);
+    void runMkvInspection(nextSource);
   };
 
   const handleOpenStreamUrl = async (url: string) => {
     const trimmed = url.trim();
     if (!trimmed) return;
+    mkvInspectSeqRef.current += 1;
+    mkvExtractSeqRef.current += 1;
+    setMkvTracks([]);
+    setMkvInspecting(false);
+    setMkvInspectError(null);
+    setMkvExtractingTrack(null);
+    setMkvExtractError(null);
+
     await playerAdapter.load(
       {
         name: extractBaseFileName(trimmed) || trimmed,
@@ -661,6 +841,8 @@ export function App() {
     revisionRef.current = 1;
     setDoc(parsed);
     setCurrentFilePath(result.filePath);
+    setHasUnsavedEdits(false);
+    setExtractTranslateBanner(null);
     setActiveCueId(parsed.cues[0]?.id ?? null);
     setQcFilter("all");
     scheduleProjectPersist(parsed, true, result.filePath);
@@ -683,6 +865,7 @@ export function App() {
     });
     if (res.saved) {
       if (res.filePath) setCurrentFilePath(res.filePath);
+      setHasUnsavedEdits(false);
       showToast(`Saved ${res.fileName ?? doc.fileName}`);
     } else if (res.error) {
       showToast(res.error);
@@ -865,7 +1048,7 @@ export function App() {
                   Subtitle Studio
                 </h1>
                 <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                  Native M2
+                  Native M3
                 </span>
               </div>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
@@ -884,6 +1067,26 @@ export function App() {
               <Film className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Open Video</span>
             </button>
+
+            {canInspectCurrentVideo && (
+              <button
+                type="button"
+                onClick={handleOpenMkvModal}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+              >
+                {mkvInspecting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Languages className="h-3.5 w-3.5" />
+                )}
+                <span>MKV Tracks</span>
+                {!mkvInspecting && mkvTracks.length > 0 && (
+                  <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.2 text-[10px] font-semibold">
+                    {mkvTracks.length}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -1051,6 +1254,10 @@ export function App() {
               activeCues={playingCues}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
+              canInspectMkv={canInspectCurrentVideo}
+              mkvTrackCount={mkvTracks.length}
+              mkvInspecting={mkvInspecting}
+              onOpenMkvTracks={handleOpenMkvModal}
               onOpenVideoFile={() => void handleOpenVideoFile()}
               onOpenStreamUrl={(url) => void handleOpenStreamUrl(url)}
               onToggleLoopActiveCue={() => setLoopActiveCue((prev) => !prev)}
@@ -1061,7 +1268,7 @@ export function App() {
             />
 
             {/* Direct Translate Panel docked under video in Studio Mode */}
-            <div className={isWatch ? "hidden" : "block"}>
+            <div ref={translatePanelRef} className={isWatch ? "hidden" : "block"}>
               <NativeTranslatePanel
                 doc={doc}
                 qcProfile={qcProfile}
@@ -1069,6 +1276,8 @@ export function App() {
                 termLockEnabled={termLockEnabled}
                 isTranslating={isTranslating}
                 initialSettings={deviceSettings}
+                extractBanner={extractTranslateBanner}
+                onDismissExtractBanner={() => setExtractTranslateBanner(null)}
                 onSetTranslating={setIsTranslating}
                 onApplyBatchUpdates={handleApplyBatchUpdates}
                 onApplyTranslatedDoc={handleApplyTranslatedDoc}
@@ -1210,8 +1419,26 @@ export function App() {
         onClose={() => setExportOpen(false)}
         onExportSaved={(filePath, fileName) => {
           if (filePath) setCurrentFilePath(filePath);
+          setHasUnsavedEdits(false);
           showToast(`Exported ${fileName ?? doc.fileName}`);
         }}
+      />
+
+      <MkvTrackModal
+        open={mkvModalOpen}
+        videoName={playerSnapshot.source?.name ?? null}
+        tracks={mkvTracks}
+        inspecting={mkvInspecting}
+        inspectError={mkvInspectError}
+        extractingTrackNumber={mkvExtractingTrack}
+        extractError={mkvExtractError}
+        hasUnsavedStudioEdits={hasUnsavedEdits}
+        currentCueCount={doc.cues.length}
+        onClose={() => setMkvModalOpen(false)}
+        onRefresh={() => void runMkvInspection(playerSnapshot.source)}
+        onExtractTrack={(track, openTranslate) =>
+          void handleExtractMkvTrack(track, openTranslate)
+        }
       />
     </div>
   );

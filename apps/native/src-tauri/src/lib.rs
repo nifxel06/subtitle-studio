@@ -1,3 +1,4 @@
+mod mkv;
 mod storage;
 
 use serde::Serialize;
@@ -40,6 +41,8 @@ pub fn run() {
             storage::storage_write_json,
             storage::storage_delete_json,
             storage::storage_list_keys,
+            mkv::mkv_inspect_tracks,
+            mkv::mkv_extract_track,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Subtitle Studio");

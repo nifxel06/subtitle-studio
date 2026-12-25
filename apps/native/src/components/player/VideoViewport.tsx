@@ -21,6 +21,10 @@ export interface VideoViewportProps {
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
   bilingualOrder?: BilingualLineOrder;
+  canInspectMkv?: boolean;
+  mkvTrackCount?: number;
+  mkvInspecting?: boolean;
+  onOpenMkvTracks?: () => void;
   onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onToggleLoopActiveCue: () => void;
@@ -38,6 +42,10 @@ export function VideoViewport({
   loopActiveCue,
   overlayMode,
   bilingualOrder = "target-top",
+  canInspectMkv = false,
+  mkvTrackCount = 0,
+  mkvInspecting = false,
+  onOpenMkvTracks,
   onOpenVideoFile,
   onOpenStreamUrl,
   onToggleLoopActiveCue,
@@ -229,6 +237,10 @@ export function VideoViewport({
               snapshot={snapshot}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
+              canInspectMkv={canInspectMkv}
+              mkvTrackCount={mkvTrackCount}
+              mkvInspecting={mkvInspecting}
+              onOpenMkvTracks={onOpenMkvTracks}
               onOpenVideoFile={onOpenVideoFile}
               onOpenStreamUrl={onOpenStreamUrl}
               onTogglePlayPause={() => void adapter.togglePlayPause()}
@@ -260,6 +272,10 @@ export function VideoViewport({
             loopActiveCue={loopActiveCue}
             overlayMode={overlayMode}
             compact
+            canInspectMkv={canInspectMkv}
+            mkvTrackCount={mkvTrackCount}
+            mkvInspecting={mkvInspecting}
+            onOpenMkvTracks={onOpenMkvTracks}
             onOpenVideoFile={onOpenVideoFile}
             onOpenStreamUrl={onOpenStreamUrl}
             onTogglePlayPause={() => void adapter.togglePlayPause()}

@@ -6,6 +6,8 @@ import {
   Cpu,
   Film,
   Globe,
+  Languages,
+  Loader2,
   MonitorPlay,
   Pause,
   Play,
@@ -29,6 +31,10 @@ export interface TransportBarProps {
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
   compact?: boolean;
+  canInspectMkv?: boolean;
+  mkvTrackCount?: number;
+  mkvInspecting?: boolean;
+  onOpenMkvTracks?: () => void;
   onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
@@ -59,6 +65,10 @@ export function TransportBar({
   loopActiveCue,
   overlayMode,
   compact = false,
+  canInspectMkv = false,
+  mkvTrackCount = 0,
+  mkvInspecting = false,
+  onOpenMkvTracks,
   onOpenVideoFile,
   onOpenStreamUrl,
   onTogglePlayPause,
@@ -392,6 +402,31 @@ export function TransportBar({
               </option>
             ))}
           </select>
+        )}
+
+        {canInspectMkv && onOpenMkvTracks && (
+          <button
+            type="button"
+            onClick={onOpenMkvTracks}
+            title="Inspect & extract embedded MKV subtitle tracks"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+              compact
+                ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                : "border-indigo-400/40 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35"
+            }`}
+          >
+            {mkvInspecting ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Languages className="h-3 w-3" />
+            )}
+            <span>MKV Tracks</span>
+            {!mkvInspecting && mkvTrackCount > 0 && (
+              <span className="rounded-full bg-indigo-500/25 px-1.5 text-[10px] font-semibold">
+                {mkvTrackCount}
+              </span>
+            )}
+          </button>
         )}
 
         {snapshot.capabilities.availableEngines.length > 1 && (

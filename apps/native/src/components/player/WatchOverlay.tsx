@@ -1,4 +1,4 @@
-import { Edit3, Film, SlidersHorizontal } from "lucide-react";
+import { Edit3, Film, Languages, Loader2, SlidersHorizontal } from "lucide-react";
 import type {
   PlayerSnapshot,
   VideoEnginePreference,
@@ -11,6 +11,10 @@ export interface WatchOverlayProps {
   snapshot: PlayerSnapshot;
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
+  canInspectMkv?: boolean;
+  mkvTrackCount?: number;
+  mkvInspecting?: boolean;
+  onOpenMkvTracks?: () => void;
   onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
@@ -33,6 +37,10 @@ export function WatchOverlay({
   snapshot,
   loopActiveCue,
   overlayMode,
+  canInspectMkv = false,
+  mkvTrackCount = 0,
+  mkvInspecting = false,
+  onOpenMkvTracks,
   onOpenVideoFile,
   onOpenStreamUrl,
   onTogglePlayPause,
@@ -72,7 +80,26 @@ export function WatchOverlay({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canInspectMkv && onOpenMkvTracks && (
+            <button
+              type="button"
+              onClick={onOpenMkvTracks}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              {mkvInspecting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Languages className="h-3.5 w-3.5" />
+              )}
+              <span>Extract &amp; Translate</span>
+              {!mkvInspecting && mkvTrackCount > 0 && (
+                <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-bold">
+                  {mkvTrackCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={onEditCurrentCue}
@@ -99,6 +126,10 @@ export function WatchOverlay({
           shellMode="watch"
           loopActiveCue={loopActiveCue}
           overlayMode={overlayMode}
+          canInspectMkv={canInspectMkv}
+          mkvTrackCount={mkvTrackCount}
+          mkvInspecting={mkvInspecting}
+          onOpenMkvTracks={onOpenMkvTracks}
           onOpenVideoFile={onOpenVideoFile}
           onOpenStreamUrl={onOpenStreamUrl}
           onTogglePlayPause={onTogglePlayPause}

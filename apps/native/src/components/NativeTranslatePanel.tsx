@@ -24,6 +24,7 @@ import {
   Sparkles,
   Square,
   Wifi,
+  X,
 } from "lucide-react";
 import {
   DEFAULT_OLLAMA_BASE_URL,
@@ -40,6 +41,12 @@ import {
 
 export type NativeTranslateEngineMode = "ollama" | "ai" | "mt" | "hybrid";
 
+export interface ExtractedTranslateBanner {
+  message: string;
+  suggestedSourceLang?: string | null;
+  nonce: number;
+}
+
 export interface NativeTranslatePanelProps {
   doc: SubtitleDocument;
   qcProfile: QcProfileId;
@@ -47,6 +54,8 @@ export interface NativeTranslatePanelProps {
   termLockEnabled: boolean;
   isTranslating: boolean;
   initialSettings?: NativeDeviceSettings;
+  extractBanner?: ExtractedTranslateBanner | null;
+  onDismissExtractBanner?: () => void;
   onSetTranslating: (running: boolean) => void;
   onApplyBatchUpdates: (updates: Record<string, string>) => void;
   onApplyTranslatedDoc: (doc: SubtitleDocument) => void;
@@ -177,6 +186,8 @@ export function NativeTranslatePanel({
   termLockEnabled,
   isTranslating,
   initialSettings,
+  extractBanner,
+  onDismissExtractBanner,
   onSetTranslating,
   onApplyBatchUpdates,
   onApplyTranslatedDoc,
@@ -428,6 +439,44 @@ export function NativeTranslatePanel({
           Direct HTTP
         </span>
       </div>
+
+      {extractBanner && (
+        <div
+          role="status"
+          className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200"
+        >
+          <div className="space-y-1.5">
+            <p className="font-medium">{extractBanner.message}</p>
+            {extractBanner.suggestedSourceLang &&
+              (() => {
+                const matched = findLanguageByCodeOrName(
+                  extractBanner.suggestedSourceLang
+                );
+                if (!matched || matched.code === sourceLang) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setSourceLang(matched.code)}
+                    className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                  >
+                    <Languages className="h-3 w-3" />
+                    Use detected source: {matched.name} ({matched.code})
+                  </button>
+                );
+              })()}
+          </div>
+          {onDismissExtractBanner && (
+            <button
+              type="button"
+              onClick={onDismissExtractBanner}
+              aria-label="Dismiss extraction notice"
+              className="rounded-md p-0.5 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Mode Switcher */}
       <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-[#090D16]">
