@@ -30,6 +30,11 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: "vendor-video",
+              test: /node_modules[\\/]@get-air[\\/]/,
+              priority: 18,
+            },
+            {
               name: "vendor-ui",
               test: /node_modules[\\/](lucide-react|@tanstack[\\/]react-virtual)[\\/]/,
               priority: 15,

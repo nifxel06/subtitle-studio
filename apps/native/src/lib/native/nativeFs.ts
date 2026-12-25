@@ -14,6 +14,31 @@ export const SUBTITLE_FILE_EXTENSIONS = [
   "lrc",
 ] as const;
 
+export const VIDEO_FILE_EXTENSIONS = [
+  "mkv",
+  "mp4",
+  "m4v",
+  "webm",
+  "mov",
+  "avi",
+  "ts",
+  "flv",
+] as const;
+
+export interface OpenedVideoFile {
+  cancelled: false;
+  name: string;
+  uri: string;
+  rawPath?: string;
+  isObjectUrl?: boolean;
+}
+
+export interface OpenVideoCancelled {
+  cancelled: true;
+}
+
+export type OpenVideoResult = OpenedVideoFile | OpenVideoCancelled;
+
 export interface OpenedSubtitleFile {
   cancelled: false;
   bytes: Uint8Array;
@@ -262,3 +287,136 @@ export async function saveSubtitleFile(
     };
   }
 }
+
+/**
+ * Normalize a local video path or URI into a valid playback URI:
+ * - Android `content://`, `file://`, `http(s)://`, and `blob:` URIs pass through untouched.
+ * - Windows drive paths (`C:\Users\My Video.mkv`) become `file:///C:/Users/My%20Video.mkv`.
+ * - Windows UNC paths (`\\server\share\file.mkv`) become `file://server/share/file.mkv`.
+ * - POSIX paths (`/home/user/My Video #1.mkv`) become `file:///home/user/My%20Video%20%231.mkv`.
+ */
+export function normalizeVideoPathToUri(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed) return "";
+
+  if (/^(?:content|file|https?|blob):/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Windows UNC path: \\server\share\path\to\video.mkv
+  if (trimmed.startsWith("\\\\")) {
+    const withoutPrefix = trimmed.slice(2).replace(/\\/g, "/");
+    const [host, ...segments] = withoutPrefix.split("/");
+    const encodedRest = segments
+      .filter((seg) => seg.length > 0)
+      .map((seg) => encodeURIComponent(seg))
+      .join("/");
+    return `file://${host}/${encodedRest}`;
+  }
+
+  // Windows drive path: C:\path\to\video.mkv or C:/path/to/video.mkv
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed)) {
+    const normalized = trimmed.replace(/\\/g, "/");
+    const drive = normalized.slice(0, 2); // e.g. "C:"
+    const rest = normalized.slice(2);
+    const encoded = rest
+      .split("/")
+      .map((seg) => (seg.length > 0 ? encodeURIComponent(seg) : ""))
+      .join("/");
+    return `file:///${drive}${encoded.startsWith("/") ? encoded : `/${encoded}`}`;
+  }
+
+  // POSIX path
+  const encoded = trimmed
+    .split("/")
+    .map((seg) => (seg.length > 0 ? encodeURIComponent(seg) : ""))
+    .join("/");
+  return `file://${encoded.startsWith("/") ? encoded : `/${encoded}`}`;
+}
+
+export function revokeVideoObjectUrl(uri?: string | null): void {
+  if (!uri || !uri.startsWith("blob:")) return;
+  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    try {
+      URL.revokeObjectURL(uri);
+    } catch {
+      // Ignore revoke errors
+    }
+  }
+}
+
+function openVideoInBrowser(): Promise<OpenVideoResult> {
+  if (typeof document === "undefined" || typeof URL === "undefined") {
+    return Promise.resolve({ cancelled: true });
+  }
+
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = `video/*,${VIDEO_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",")}`;
+    let settled = false;
+
+    const finish = (result: OpenVideoResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) {
+        finish({ cancelled: true });
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      finish({
+        cancelled: false,
+        name: file.name,
+        uri: objectUrl,
+        isObjectUrl: true,
+      });
+    });
+
+    input.addEventListener("cancel", () => finish({ cancelled: true }));
+    input.click();
+  });
+}
+
+/**
+ * Open a local video file via native OS dialog (returning normalized URI + rawPath for M3 MKV extraction),
+ * or an HTML file picker Object URL in browser preview mode.
+ */
+export async function openVideoFile(
+  deps: NativeFsDeps = {}
+): Promise<OpenVideoResult> {
+  const inTauri = deps.isTauri ? deps.isTauri() : isTauriRuntime();
+  if (!inTauri) {
+    return openVideoInBrowser();
+  }
+
+  const runOpen = deps.openDialog ?? openDialog;
+  const selected = await runOpen({
+    multiple: false,
+    directory: false,
+    title: "Open Video File",
+    filters: [
+      {
+        name: "Video Files",
+        extensions: [...VIDEO_FILE_EXTENSIONS],
+      },
+    ],
+  });
+
+  if (!selected || Array.isArray(selected)) {
+    return { cancelled: true };
+  }
+
+  return {
+    cancelled: false,
+    name: extractBaseFileName(selected),
+    uri: normalizeVideoPathToUri(selected),
+    rawPath: selected,
+    isObjectUrl: false,
+  };
+}
+

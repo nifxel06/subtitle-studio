@@ -3,14 +3,13 @@ import {
   QC_PROFILES,
   analyzeSubtitles,
   autoRepair,
-  formatSrtTimestamp,
   mergeCueWithNext,
   parseSubtitles,
   serializeSubtitle,
   splitCueInList,
-  stripSubtitleFormatting,
   type CueQcIssue,
   type QcProfileId,
+  type SubtitleCue,
   type SubtitleDocument,
 } from "@subtitle-studio/core/subtitles";
 import {
@@ -26,6 +25,7 @@ import {
   Download,
   Film,
   FolderOpen,
+  ListVideo,
   MonitorPlay,
   Moon,
   Redo2,
@@ -36,15 +36,29 @@ import {
   Wrench,
 } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
-import { NativeCueGrid } from "./components/NativeCueGrid";
+import {
+  NativeCueGrid,
+  type ScrollToCueRequest,
+} from "./components/NativeCueGrid";
 import { NativeExportModal } from "./components/NativeExportModal";
 import { NativeGlossaryModal } from "./components/NativeGlossaryModal";
 import { NativeTranslatePanel } from "./components/NativeTranslatePanel";
+import type { SubtitleOverlayMode } from "./components/player/LiveCueOverlay";
+import { VideoViewport } from "./components/player/VideoViewport";
 import {
+  createPlayerAdapter,
+  extractBaseFileName,
+  findActiveCuesAtTime,
+  findNearestCueIndexAtTime,
   nativeProfileAdapter,
   openSubtitleFile,
+  openVideoFile,
   saveSubtitleFile,
+  shouldWrapLoop,
+  type LoopRange,
   type NativeDeviceSettings,
+  type PlayerSnapshot,
+  type VideoEnginePreference,
 } from "./lib/native";
 import {
   SAMPLE_GLOSSARY_TERMS,
@@ -118,6 +132,17 @@ function cloneDocDeep(doc: SubtitleDocument): SubtitleDocument {
   };
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
 export function App() {
   const [isDark, setIsDark] = useState<boolean>(readInitialDark);
   const [shellMode, setShellMode] = useState<ShellMode>("studio");
@@ -129,6 +154,19 @@ export function App() {
   );
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
+
+  // Persistent PlayerAdapter & reactive snapshot (never recreated across Watch/Studio toggles)
+  const [playerAdapter] = useState(() => createPlayerAdapter());
+  const [playerSnapshot, setPlayerSnapshot] = useState<PlayerSnapshot>(() =>
+    playerAdapter.getSnapshot()
+  );
+  const [followPlayback, setFollowPlayback] = useState<boolean>(true);
+  const [loopActiveCue, setLoopActiveCue] = useState<boolean>(false);
+  const [overlayMode, setOverlayMode] =
+    useState<SubtitleOverlayMode>("bilingual");
+  const [scrollToCueRequest, setScrollToCueRequest] =
+    useState<ScrollToCueRequest | null>(null);
+  const lastLoopWrapAtRef = useRef<number>(0);
 
   // 50-step Bounded Undo / Redo state
   const [undoStack, setUndoStack] = useState<SubtitleDocument[]>([]);
@@ -180,6 +218,15 @@ export function App() {
     loading: true,
   });
 
+  // Subscribe to persistent PlayerAdapter and clean up on app unmount
+  useEffect(() => {
+    const unsub = playerAdapter.subscribe((snap) => setPlayerSnapshot(snap));
+    return () => {
+      unsub();
+      void playerAdapter.destroy();
+    };
+  }, [playerAdapter]);
+
   useEffect(() => {
     currentFilePathRef.current = currentFilePath;
   }, [currentFilePath]);
@@ -228,7 +275,7 @@ export function App() {
     []
   );
 
-  // Hydrate runtime info, persisted project, glossaries, and device settings
+  // Hydrate runtime info, persisted project, glossaries, and device-local settings (incl. videoEnginePreference)
   useEffect(() => {
     let active = true;
 
@@ -247,7 +294,6 @@ export function App() {
 
       if (!active) return;
 
-      // Seed sample terms on brand-new empty default glossary so M1 workbench demonstrates Term Lock out of the box
       const isFreshDefault =
         hydratedGlossaries.glossaries.length === 1 &&
         hydratedGlossaries.glossaries[0].id === DEFAULT_GLOSSARY_ID &&
@@ -271,6 +317,12 @@ export function App() {
       setTermLockEnabled(hydratedGlossaries.termLockEnabled);
       setDeviceSettings(savedSettings);
 
+      if (savedSettings.videoEnginePreference) {
+        void playerAdapter.setEnginePreference(
+          savedSettings.videoEnginePreference
+        );
+      }
+
       if (savedProjects.length > 0) {
         const latest = savedProjects[0];
         revisionRef.current = Math.max(1, latest.revision ?? 1);
@@ -286,7 +338,7 @@ export function App() {
         clearTimeout(persistTimerRef.current);
       }
     };
-  }, []);
+  }, [playerAdapter]);
 
   const commitDocChange = useCallback(
     (
@@ -339,7 +391,9 @@ export function App() {
     coalesceRef.current = null;
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((stack) => stack.slice(0, -1));
-    setRedoStack((stack) => [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS));
+    setRedoStack((stack) =>
+      [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
+    );
     setDoc(previous);
     scheduleProjectPersist(previous, true);
   }, [isTranslating, undoStack, doc, scheduleProjectPersist]);
@@ -349,27 +403,12 @@ export function App() {
     coalesceRef.current = null;
     const nextDoc = redoStack[redoStack.length - 1];
     setRedoStack((stack) => stack.slice(0, -1));
-    setUndoStack((stack) => [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS));
+    setUndoStack((stack) =>
+      [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
+    );
     setDoc(nextDoc);
     scheduleProjectPersist(nextDoc, true);
   }, [isTranslating, redoStack, doc, scheduleProjectPersist]);
-
-  // Global keyboard shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        handleUndo();
-      } else if ((key === "z" && e.shiftKey) || key === "y") {
-        e.preventDefault();
-        handleRedo();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo]);
 
   const activeGlossary = useMemo(
     () => glossaries.find((g) => g.id === activeGlossaryId) ?? glossaries[0],
@@ -427,6 +466,107 @@ export function App() {
     [doc.cues, activeCueId]
   );
 
+  // Active cues at current video timestamp (live reactive to edits & Split/Merge)
+  const playingCues = useMemo(
+    () =>
+      playerSnapshot.source
+        ? findActiveCuesAtTime(doc.cues, playerSnapshot.currentTimeMs)
+        : [],
+    [doc.cues, playerSnapshot.source, playerSnapshot.currentTimeMs]
+  );
+
+  const playingCueIds = useMemo(
+    () => new Set(playingCues.map((c) => c.id)),
+    [playingCues]
+  );
+
+  const activeLoopRange: LoopRange | null = useMemo(() => {
+    if (!loopActiveCue || !activeCue) return null;
+    return { startMs: activeCue.startMs, endMs: activeCue.endMs };
+  }, [loopActiveCue, activeCue]);
+
+  // Loop Active Cue enforcement during playback
+  useEffect(() => {
+    if (
+      !activeLoopRange ||
+      playerSnapshot.status !== "playing" ||
+      !playerSnapshot.source
+    ) {
+      return;
+    }
+    if (shouldWrapLoop(playerSnapshot.currentTimeMs, activeLoopRange)) {
+      const now = Date.now();
+      if (now - lastLoopWrapAtRef.current > 180) {
+        lastLoopWrapAtRef.current = now;
+        void playerAdapter.seek(activeLoopRange.startMs);
+      }
+    }
+  }, [
+    activeLoopRange,
+    playerSnapshot.status,
+    playerSnapshot.source,
+    playerSnapshot.currentTimeMs,
+    playerAdapter,
+  ]);
+
+  // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback controls)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey) {
+        const key = e.key.toLowerCase();
+        if (key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          handleUndo();
+        } else if ((key === "z" && e.shiftKey) || key === "y") {
+          e.preventDefault();
+          handleRedo();
+        }
+        return;
+      }
+
+      if (glossaryOpen || exportOpen || isEditableElement(e.target)) {
+        return;
+      }
+
+      if (e.code === "Space") {
+        if (playerSnapshot.source) {
+          e.preventDefault();
+          void playerAdapter.togglePlayPause();
+        }
+      } else if (e.key === "ArrowLeft") {
+        if (playerSnapshot.source) {
+          e.preventDefault();
+          void playerAdapter.stepBy(e.shiftKey ? -500 : -5000);
+        }
+      } else if (e.key === "ArrowRight") {
+        if (playerSnapshot.source) {
+          e.preventDefault();
+          void playerAdapter.stepBy(e.shiftKey ? 500 : 5000);
+        }
+      } else if (e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        void playerAdapter.setMuted(!playerSnapshot.muted);
+      } else if (e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        setLoopActiveCue((prev) => !prev);
+      } else if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setShellMode((prev) => (prev === "watch" ? "studio" : "watch"));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    handleUndo,
+    handleRedo,
+    glossaryOpen,
+    exportOpen,
+    playerSnapshot.source,
+    playerSnapshot.muted,
+    playerAdapter,
+  ]);
+
   const handleToggleTheme = () => {
     const nextDark = !isDark;
     setIsDark(nextDark);
@@ -434,6 +574,81 @@ export function App() {
     void nativeProfileAdapter.saveDeviceSettings({
       theme: nextDark ? "dark" : "light",
     });
+  };
+
+  const handleOpenVideoFile = async () => {
+    const result = await openVideoFile();
+    if (result.cancelled) return;
+    await playerAdapter.load(
+      {
+        name: result.name,
+        uri: result.uri,
+        rawPath: result.rawPath,
+        isObjectUrl: result.isObjectUrl,
+      },
+      { autoplay: false }
+    );
+    showToast(`Loaded video: ${result.name}`);
+  };
+
+  const handleOpenStreamUrl = async (url: string) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    await playerAdapter.load(
+      {
+        name: extractBaseFileName(trimmed) || trimmed,
+        uri: trimmed,
+        isObjectUrl: false,
+      },
+      { autoplay: false }
+    );
+    showToast(`Loaded stream: ${trimmed}`);
+  };
+
+  const handleChangeEngine = async (engine: VideoEnginePreference) => {
+    await playerAdapter.setEnginePreference(engine);
+    setDeviceSettings((prev) => ({ ...prev, videoEnginePreference: engine }));
+    void nativeProfileAdapter.saveDeviceSettings({
+      videoEnginePreference: engine,
+    });
+    showToast(`Video engine set to ${engine}`);
+  };
+
+  const handleSeekToCue = (cue: SubtitleCue) => {
+    setActiveCueId(cue.id);
+    if (playerSnapshot.source) {
+      void playerAdapter.seek(cue.startMs);
+    }
+  };
+
+  const handlePlayLoopCue = (cue: SubtitleCue) => {
+    setActiveCueId(cue.id);
+    if (loopActiveCue && activeCueId === cue.id) {
+      setLoopActiveCue(false);
+      return;
+    }
+    setLoopActiveCue(true);
+    if (playerSnapshot.source) {
+      void playerAdapter.seek(cue.startMs).then(() => playerAdapter.play());
+    }
+  };
+
+  const handleEditCurrentCueFromWatch = () => {
+    const nearestIdx = findNearestCueIndexAtTime(
+      doc.cues,
+      playerSnapshot.currentTimeMs
+    );
+    const targetCue = nearestIdx >= 0 ? doc.cues[nearestIdx] : doc.cues[0];
+    setShellMode("studio");
+    setQcFilter("all");
+    if (targetCue) {
+      setActiveCueId(targetCue.id);
+      setScrollToCueRequest({
+        cueId: targetCue.id,
+        focusTarget: true,
+        nonce: Date.now(),
+      });
+    }
   };
 
   const handleOpenFile = async () => {
@@ -634,11 +849,12 @@ export function App() {
   };
 
   const activeTermCount = activeTerms.filter((t) => t.enabled).length;
+  const isWatch = shellMode === "watch";
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#090D16] dark:text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#090D16] dark:text-slate-100">
       {/* Header Toolbar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800/80 dark:bg-[#131C31]/95">
+      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800/80 dark:bg-[#131C31]/95">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
@@ -649,7 +865,7 @@ export function App() {
                   Subtitle Studio
                 </h1>
                 <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                  Native M1
+                  Native M2
                 </span>
               </div>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
@@ -662,11 +878,20 @@ export function App() {
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => void handleOpenVideoFile()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+            >
+              <Film className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Open Video</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleOpenFile()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span className="hidden sm:inline">Open File</span>
+              <span className="hidden sm:inline">Open Sub</span>
             </button>
 
             <button
@@ -730,9 +955,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShellMode("watch")}
-                aria-pressed={shellMode === "watch"}
+                aria-pressed={isWatch}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  shellMode === "watch"
+                  isWatch
                     ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
                     : "text-slate-600 dark:text-slate-400"
                 }`}
@@ -743,9 +968,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShellMode("studio")}
-                aria-pressed={shellMode === "studio"}
+                aria-pressed={!isWatch}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  shellMode === "studio"
+                  !isWatch
                     ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
                     : "text-slate-600 dark:text-slate-400"
                 }`}
@@ -790,7 +1015,7 @@ export function App() {
       {toastMessage && (
         <div
           role="status"
-          className="mx-auto mt-3 max-w-[1440px] px-3 sm:px-4"
+          className="mx-auto mt-2.5 w-full max-w-[1440px] px-3 sm:px-4"
         >
           <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2 text-xs font-medium text-sky-900 dark:text-sky-200">
             {toastMessage}
@@ -798,58 +1023,67 @@ export function App() {
         </div>
       )}
 
-      {/* Main Layout */}
-      <main className="mx-auto max-w-[1440px] space-y-4 px-3 py-4 sm:px-4">
-        {/* Watch Mode Viewport Placeholder (M2 tauri-plugin-video ready) */}
-        {shellMode === "watch" && (
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <Film className="h-4 w-4 text-sky-500" />
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Watch Mode Viewport (Reserved for M2 tauri-plugin-video)
-                </h2>
-              </div>
-              {activeCue && (
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                  {formatSrtTimestamp(activeCue.startMs)} →{" "}
-                  {formatSrtTimestamp(activeCue.endMs)}
-                </span>
-              )}
-            </div>
-            <div className="relative flex aspect-video max-h-[420px] w-full flex-col justify-between bg-gradient-to-br from-slate-900 via-[#0E172A] to-[#090D16] p-4 text-white">
-              <span className="self-start rounded-full border border-slate-700/80 bg-slate-900/80 px-2.5 py-0.5 text-[11px] text-slate-300">
-                Native Hardware Media Surface • M2 Slot
-              </span>
-              {activeCue && (
-                <div className="mx-auto max-w-2xl text-center">
-                  <div className="inline-flex flex-col gap-1 rounded-xl bg-black/75 px-4 py-2.5">
-                    <p className="text-sm font-semibold text-white sm:text-base">
-                      {stripSubtitleFormatting(
-                        activeCue.translatedText || activeCue.rawText
-                      )}
-                    </p>
-                    {activeCue.translatedText && (
-                      <p className="text-xs text-sky-200/90 sm:text-sm">
-                        {stripSubtitleFormatting(activeCue.rawText)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
+      {/* Unified Persistent Layout — VideoViewport NEVER unmounts when switching Watch <-> Studio */}
+      <main
+        className={`mx-auto flex w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-4 sm:py-4 ${
+          isWatch ? "min-h-0 flex-col" : "flex-col"
+        }`}
+      >
+        <div
+          className={
+            isWatch
+              ? "flex min-h-0 flex-1 flex-col"
+              : "grid grid-cols-1 gap-4 lg:grid-cols-12"
+          }
+        >
+          {/* Persistent Video Column (Full Viewport in Watch Mode; Left Split Pane in Studio Mode) */}
+          <div
+            className={
+              isWatch
+                ? "flex min-h-0 flex-1 flex-col"
+                : "space-y-4 lg:col-span-5"
+            }
+          >
+            <VideoViewport
+              adapter={playerAdapter}
+              snapshot={playerSnapshot}
+              shellMode={shellMode}
+              activeCues={playingCues}
+              loopActiveCue={loopActiveCue}
+              overlayMode={overlayMode}
+              onOpenVideoFile={() => void handleOpenVideoFile()}
+              onOpenStreamUrl={(url) => void handleOpenStreamUrl(url)}
+              onToggleLoopActiveCue={() => setLoopActiveCue((prev) => !prev)}
+              onChangeOverlayMode={setOverlayMode}
+              onChangeEngine={(eng) => void handleChangeEngine(eng)}
+              onChangeShellMode={setShellMode}
+              onEditCurrentCue={handleEditCurrentCueFromWatch}
+            />
 
-        {/* Studio Mode Workbench Grid */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Left / Main: QC Bar + Virtualized CueGrid */}
-          <div className="space-y-3 lg:col-span-8">
+            {/* Direct Translate Panel docked under video in Studio Mode */}
+            <div className={isWatch ? "hidden" : "block"}>
+              <NativeTranslatePanel
+                doc={doc}
+                qcProfile={qcProfile}
+                termLockTerms={activeTerms}
+                termLockEnabled={termLockEnabled}
+                isTranslating={isTranslating}
+                initialSettings={deviceSettings}
+                onSetTranslating={setIsTranslating}
+                onApplyBatchUpdates={handleApplyBatchUpdates}
+                onApplyTranslatedDoc={handleApplyTranslatedDoc}
+                onSaveDeviceSettings={handleSaveDeviceSettings}
+              />
+            </div>
+          </div>
+
+          {/* Studio CueGrid & QC Workbench Column (hidden without unmounting video in Watch Mode) */}
+          <div className={isWatch ? "hidden" : "space-y-3 lg:col-span-7"}>
             <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-                    <span>QC Profile:</span>
+                    <span>QC:</span>
                     <select
                       value={qcProfile}
                       onChange={(e) => setQcProfile(e.target.value as QcProfileId)}
@@ -874,10 +1108,24 @@ export function App() {
                     <Wrench className="h-3.5 w-3.5 text-amber-500" />
                     Auto-Repair
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFollowPlayback((prev) => !prev)}
+                    aria-pressed={followPlayback}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      followPlayback
+                        ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                        : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-400"
+                    }`}
+                  >
+                    <ListVideo className="h-3.5 w-3.5" />
+                    Follow Playback
+                  </button>
                 </div>
 
                 <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  Showing {filteredCues.length}/{doc.cues.length} • Undo{" "}
+                  {filteredCues.length}/{doc.cues.length} cues • Undo{" "}
                   {undoStack.length}/{MAX_UNDO_SNAPSHOTS}
                 </span>
               </div>
@@ -923,29 +1171,19 @@ export function App() {
               totalCueCount={doc.cues.length}
               qcByCueId={qcSummary.byCueId}
               activeCueId={activeCue?.id ?? null}
+              playingCueIds={playingCueIds}
+              loopingCueId={loopActiveCue ? (activeCue?.id ?? null) : null}
+              followPlayback={followPlayback}
+              scrollToCueRequest={scrollToCueRequest}
               isTranslating={isTranslating}
               onSelectCue={setActiveCueId}
+              onSeekToCue={handleSeekToCue}
+              onPlayLoopCue={handlePlayLoopCue}
               onChangeSource={handleChangeSource}
               onChangeTarget={handleChangeTarget}
               onToggleLock={handleToggleLock}
               onSplitCue={handleSplitCue}
               onMergeWithNext={handleMergeWithNext}
-            />
-          </div>
-
-          {/* Right Rail: Native Direct Translate Panel */}
-          <div className="lg:col-span-4">
-            <NativeTranslatePanel
-              doc={doc}
-              qcProfile={qcProfile}
-              termLockTerms={activeTerms}
-              termLockEnabled={termLockEnabled}
-              isTranslating={isTranslating}
-              initialSettings={deviceSettings}
-              onSetTranslating={setIsTranslating}
-              onApplyBatchUpdates={handleApplyBatchUpdates}
-              onApplyTranslatedDoc={handleApplyTranslatedDoc}
-              onSaveDeviceSettings={handleSaveDeviceSettings}
             />
           </div>
         </div>

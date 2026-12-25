@@ -37,6 +37,7 @@ export interface NativeDeviceSettings {
   targetLang?: string;
   aiConfig?: ProviderConfig;
   mtConfig?: MtProviderConfig;
+  videoEnginePreference?: "auto" | "gstreamer" | "mpv" | "media3" | "libvlc";
 }
 
 interface StoredProfilesDocument {

@@ -68,3 +68,16 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+
+/* Tauri native video surface aperture (Linux GtkOverlay / Android SurfaceView) */
+html.tauri-native-video .native-video-aperture,
+html.tauri-native-video .native-video-aperture video {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html.tauri-native-video [data-air-video-controls="true"] {
+  position: relative;
+  z-index: 20;
+}
+
