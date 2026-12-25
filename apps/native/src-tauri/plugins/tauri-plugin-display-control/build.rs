@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
     "set_keep_screen_on",
     "set_orientation",
     "get_display_capabilities",
+    "get_safe_area_insets",
 ];
 
 fn main() {

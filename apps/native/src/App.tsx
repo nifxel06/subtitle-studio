@@ -3,6 +3,7 @@ import {
   QC_PROFILES,
   analyzeSubtitles,
   autoRepair,
+  formatSrtTimestamp,
   mergeCueWithNext,
   parseSubtitles,
   serializeSubtitle,
@@ -21,18 +22,22 @@ import {
 } from "@subtitle-studio/core/glossary";
 import {
   BookMarked,
-  Cpu,
+  ChevronDown,
   Download,
   Film,
   FolderOpen,
+  Globe,
   Languages,
   ListVideo,
   Loader2,
   MonitorPlay,
   Moon,
+  MoreHorizontal,
+  Play,
   Redo2,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Undo2,
   Wrench,
@@ -54,6 +59,7 @@ import { MkvTrackModal } from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
 import {
   WakeLockController,
+  applySafeAreaCssVars,
   canInspectMkvSource,
   createPlayerAdapter,
   extractBaseFileName,
@@ -62,6 +68,7 @@ import {
   findNearestCueIndexAtTime,
   getBrowserFallbackCapabilities,
   getDisplayCapabilities,
+  getNativeSafeAreaInsets,
   inspectMkvTracks,
   isAndroidContentSource,
   nativeProfileAdapter,
@@ -90,6 +97,7 @@ import {
 import { getAppRuntimeInfo, type AppRuntimeInfo } from "./lib/tauriRuntime";
 
 type ShellMode = "watch" | "studio";
+type StudioRightTab = "editor" | "translate";
 type QcFilter = "all" | "flagged" | CueQcIssue;
 
 const THEME_STORAGE_KEY = "subtitle-studio-theme";
@@ -167,6 +175,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 export function App() {
   const [isDark, setIsDark] = useState<boolean>(readInitialDark);
   const [shellMode, setShellMode] = useState<ShellMode>("studio");
+  const [studioTab, setStudioTab] = useState<StudioRightTab>("editor");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("netflix-adult");
   const [qcFilter, setQcFilter] = useState<QcFilter>("all");
   const [doc, setDoc] = useState<SubtitleDocument>(createSampleDocument);
@@ -175,6 +184,17 @@ export function App() {
   );
   const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
+
+  // Header dropdown menus & Stream URL dialog
+  const [openMenuOpen, setOpenMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [streamModalOpen, setStreamModalOpen] = useState(false);
+  const [streamModalUrl, setStreamModalUrl] = useState("");
+  const openMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const safeAreaSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   // Persistent PlayerAdapter & reactive snapshot (never recreated across Watch/Studio toggles)
   const [playerAdapter] = useState(() => createPlayerAdapter());
@@ -189,7 +209,7 @@ export function App() {
     useState<ScrollToCueRequest | null>(null);
   const lastLoopWrapAtRef = useRef<number>(0);
 
-  // M4: Cross-platform Fullscreen, Orientation Lock, Wake-Lock & Responsive Studio Split
+  // Cross-platform Fullscreen, Orientation Lock, Wake-Lock & Responsive Studio Split
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [orientationMode, setOrientationMode] =
     useState<OrientationMode>("auto");
@@ -254,7 +274,6 @@ export function App() {
   const autoExtractedVideoUriRef = useRef<string | null>(null);
   const pendingFocusCueAfterAutoExtractRef = useRef<boolean>(false);
   const playerTimeMsRef = useRef<number>(0);
-  const translatePanelRef = useRef<HTMLDivElement | null>(null);
 
   const [deviceSettings, setDeviceSettings] = useState<NativeDeviceSettings>(
     {}
@@ -276,6 +295,67 @@ export function App() {
     isTauri: false,
     loading: true,
   });
+
+  const syncSafeAreaInsets = useCallback(async () => {
+    const insets = await getNativeSafeAreaInsets();
+    applySafeAreaCssVars(insets);
+  }, []);
+
+  // Sync Android system bar / cutout insets into --native-safe-* CSS vars on mount, resize, and orientation change
+  useEffect(() => {
+    void syncSafeAreaInsets();
+    const handleMetricsChange = () => {
+      void syncSafeAreaInsets();
+    };
+    window.addEventListener("resize", handleMetricsChange);
+    window.addEventListener("orientationchange", handleMetricsChange);
+    return () => {
+      window.removeEventListener("resize", handleMetricsChange);
+      window.removeEventListener("orientationchange", handleMetricsChange);
+      if (safeAreaSettleTimerRef.current) {
+        clearTimeout(safeAreaSettleTimerRef.current);
+      }
+    };
+  }, [syncSafeAreaInsets]);
+
+  // Dismiss header dropdown popovers on outside pointerdown or Escape
+  useEffect(() => {
+    if (!openMenuOpen && !moreMenuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        openMenuRef.current &&
+        target &&
+        openMenuRef.current.contains(target)
+      ) {
+        return;
+      }
+      if (
+        moreMenuRef.current &&
+        target &&
+        moreMenuRef.current.contains(target)
+      ) {
+        return;
+      }
+      setOpenMenuOpen(false);
+      setMoreMenuOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenMenuOpen(false);
+        setMoreMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuOpen, moreMenuOpen]);
 
   // Subscribe to persistent PlayerAdapter and clean up on app unmount
   useEffect(() => {
@@ -622,14 +702,24 @@ export function App() {
 
   const handleSetFullscreen = useCallback(
     async (next: boolean) => {
+      setOpenMenuOpen(false);
+      setMoreMenuOpen(false);
       setIsFullscreen(next);
       await setNativeFullscreen(next);
       if (!next && orientationMode !== "auto") {
         setOrientationMode("auto");
         await setOrientationLock("auto");
       }
+      void syncSafeAreaInsets();
+      if (safeAreaSettleTimerRef.current) {
+        clearTimeout(safeAreaSettleTimerRef.current);
+      }
+      safeAreaSettleTimerRef.current = setTimeout(() => {
+        safeAreaSettleTimerRef.current = null;
+        void syncSafeAreaInsets();
+      }, 150);
     },
-    [orientationMode]
+    [orientationMode, syncSafeAreaInsets]
   );
 
   const handleToggleFullscreen = useCallback(() => {
@@ -683,6 +773,7 @@ export function App() {
         glossaryOpen ||
         exportOpen ||
         mkvModalOpen ||
+        streamModalOpen ||
         isEditableElement(e.target)
       ) {
         return;
@@ -751,6 +842,7 @@ export function App() {
     glossaryOpen,
     exportOpen,
     mkvModalOpen,
+    streamModalOpen,
     isFullscreen,
     shellMode,
     playerSnapshot.source,
@@ -949,12 +1041,7 @@ export function App() {
             nonce: Date.now(),
           });
           setStudioEmbeddedNotice(null);
-          requestAnimationFrame(() => {
-            translatePanelRef.current?.scrollIntoView({
-              behavior: "smooth",
-              block: "nearest",
-            });
-          });
+          setStudioTab("translate");
         } else {
           setExtractTranslateBanner(null);
           setStudioEmbeddedNotice({
@@ -1193,6 +1280,7 @@ export function App() {
     );
     const targetCue = nearestIdx >= 0 ? doc.cues[nearestIdx] : doc.cues[0];
     setShellMode("studio");
+    setStudioTab("editor");
     setQcFilter("all");
     if (!willAutoExtract && targetCue) {
       setActiveCueId(targetCue.id);
@@ -1415,108 +1503,213 @@ export function App() {
         ? "lg:w-[52%]"
         : "lg:w-[44%]";
 
+  const previewCue = playingCues[0] ?? activeCue ?? null;
+  const isPreviewCuePlaying = Boolean(playingCues[0]);
+
+  const handleSubmitStreamModal = () => {
+    const trimmed = streamModalUrl.trim();
+    if (!trimmed) return;
+    setStreamModalOpen(false);
+    setStreamModalUrl("");
+    void handleOpenStreamUrl(trimmed);
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#090D16] dark:text-slate-100">
-      {/* Header Toolbar (hidden via CSS in fullscreen so VideoViewport never unmounts) */}
+    <div
+      className={`flex flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#0B101B] dark:text-slate-100 ${
+        isWatch && !isFullscreen
+          ? "h-dvh overflow-hidden"
+          : isFullscreen
+            ? "min-h-dvh"
+            : "min-h-dvh lg:h-dvh lg:overflow-hidden"
+      }`}
+    >
+      {/* Calm Single-Row 48px Header (padded below Android status bar via --safe-inset-top; hidden via CSS in fullscreen) */}
       <header
-        className={`sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800/80 dark:bg-[#131C31]/95 ${
+        data-air-video-controls=""
+        className={`safe-area-header sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-white/8 dark:bg-[#111827]/95 ${
           isFullscreen ? "hidden" : ""
         }`}
       >
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
-          {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size={32} title="Subtitle Studio" />
+        <div className="mx-auto flex h-12 max-w-[1600px] flex-nowrap items-center justify-between gap-2 px-3 sm:px-4">
+          {/* Left: Brand Logo + Title + Subtle File Subtitle */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <BrandLogo size={26} title="Subtitle Studio" />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-baseline gap-2">
                 <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
                   Subtitle Studio
                 </h1>
-                <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                  Native M4
+                <span className="hidden truncate text-[11px] text-slate-500 md:inline dark:text-slate-400">
+                  {doc.fileName} · {doc.cues.length} cues
                 </span>
               </div>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                {doc.fileName} • {doc.cues.length} cues
-              </p>
             </div>
           </div>
 
-          {/* Primary File & Edit Actions */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Center: Single Authoritative Mode Switcher */}
+          <div
+            role="group"
+            aria-label="Workspace mode"
+            className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]"
+          >
             <button
               type="button"
-              onClick={() => void handleOpenVideoFile()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+              onClick={() => handleChangeShellMode("watch")}
+              aria-pressed={isWatch}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                isWatch
+                  ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
             >
-              <Film className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Open Video</span>
+              <MonitorPlay className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Watch</span>
             </button>
+            <button
+              type="button"
+              onClick={() => handleChangeShellMode("studio")}
+              aria-pressed={!isWatch}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                !isWatch
+                  ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Studio</span>
+            </button>
+          </div>
 
-            {showMkvTrackControls && (
+          {/* Right: Uncluttered Action Cluster */}
+          <div className="flex flex-1 flex-nowrap items-center justify-end gap-1">
+            {/* Open ▾ Dropdown Popover */}
+            <div ref={openMenuRef} className="relative">
               <button
                 type="button"
-                onClick={handleOpenMkvModal}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                onClick={() => {
+                  setOpenMenuOpen((prev) => !prev);
+                  setMoreMenuOpen(false);
+                }}
+                aria-expanded={openMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
               >
-                {mkvInspecting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Languages className="h-3.5 w-3.5" />
-                )}
-                <span>MKV Tracks</span>
-                {!mkvInspecting && mkvTracks.length > 0 && (
-                  <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.2 text-[10px] font-semibold">
-                    {mkvTracks.length}
-                  </span>
-                )}
+                <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                <span className="hidden sm:inline">Open</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => void handleOpenFile()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span className="hidden sm:inline">Open Sub</span>
-            </button>
+              {openMenuOpen && (
+                <div
+                  data-air-video-controls=""
+                  data-air-video-popover="true"
+                  role="menu"
+                  aria-label="Open media or subtitles"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#182235]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuOpen(false);
+                      void handleOpenVideoFile();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <Film className="h-3.5 w-3.5 text-sky-500" />
+                    <span>Open Video…</span>
+                  </button>
 
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuOpen(false);
+                      void handleOpenFile();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Open Subtitle…</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuOpen(false);
+                      setStreamModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-indigo-400" />
+                    <span>Open Stream URL…</span>
+                  </button>
+
+                  {showMkvTrackControls && (
+                    <>
+                      <div className="my-1 border-t border-slate-200 dark:border-white/8" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuOpen(false);
+                          handleOpenMkvModal();
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-indigo-700 transition hover:bg-indigo-500/10 dark:text-indigo-300"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {mkvInspecting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Languages className="h-3.5 w-3.5" />
+                          )}
+                          <span>Embedded MKV Tracks</span>
+                        </span>
+                        {!mkvInspecting && mkvTracks.length > 0 && (
+                          <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.2 text-[10px] font-semibold tabular-nums">
+                            {mkvTracks.length}
+                          </span>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Subtle Ghost Save Button with Unsaved Dot */}
             <button
               type="button"
               onClick={() => void handleQuickSave()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Save subtitle file"
+              title={
+                hasUnsavedEdits
+                  ? "Save subtitle (unsaved edits)"
+                  : "Save subtitle"
+              }
+              className="relative inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
             >
-              <Save className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="hidden sm:inline">Save</span>
+              <Save className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+              <span className="hidden md:inline">Save</span>
+              {hasUnsavedEdits && (
+                <span
+                  aria-label="Unsaved changes"
+                  className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                />
+              )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setExportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setGlossaryOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <BookMarked className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>Glossary ({activeTermCount})</span>
-            </button>
-
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-[#090D16]">
+            {/* Compact Undo / Redo Icon Buttons */}
+            <div className="hidden items-center gap-0.5 sm:inline-flex">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={isTranslating || undoStack.length === 0}
                 title="Undo (Ctrl/Cmd+Z)"
                 aria-label="Undo"
-                className="rounded-md p-1.5 text-slate-700 hover:bg-white disabled:opacity-40 dark:text-slate-200 dark:hover:bg-[#131C31]"
+                className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
               >
                 <Undo2 className="h-3.5 w-3.5" />
               </button>
@@ -1526,76 +1719,124 @@ export function App() {
                 disabled={isTranslating || redoStack.length === 0}
                 title="Redo (Ctrl/Cmd+Shift+Z)"
                 aria-label="Redo"
-                className="rounded-md p-1.5 text-slate-700 hover:bg-white disabled:opacity-40 dark:text-slate-200 dark:hover:bg-[#131C31]"
+                className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
               >
                 <Redo2 className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
 
-          {/* Mode Switcher + IPC Pill + Theme */}
-          <div className="flex items-center gap-2">
-            <div
-              role="group"
-              aria-label="Workspace mode"
-              className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-[#090D16]"
-            >
-              <button
-                type="button"
-                onClick={() => handleChangeShellMode("watch")}
-                aria-pressed={isWatch}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  isWatch
-                    ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                <MonitorPlay className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Watch</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeShellMode("studio")}
-                aria-pressed={!isWatch}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  !isWatch
-                    ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Studio</span>
-              </button>
-            </div>
-
-            <div
-              className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 xl:inline-flex dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-300"
-              title={`Runtime: ${runtimeState.info.mode} (${runtimeState.info.platform}/${runtimeState.info.arch})`}
-            >
-              <Cpu className="h-3 w-3 text-sky-500" />
-              <span>
-                {runtimeState.loading
-                  ? "IPC…"
-                  : runtimeState.isTauri
-                    ? `${runtimeState.info.platform}/${runtimeState.info.arch}`
-                    : "Browser Preview"}
-              </span>
-            </div>
-
+            {/* Single Primary Blue Accent Button in Header */}
             <button
               type="button"
-              onClick={handleToggleTheme}
-              aria-label={
-                isDark ? "Switch to light theme" : "Switch to dark theme"
-              }
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
+              onClick={() => setExportOpen(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white transition hover:bg-sky-500"
             >
-              {isDark ? (
-                <Sun className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Moon className="h-4 w-4 text-indigo-600" />
-              )}
+              <Download className="h-3.5 w-3.5" />
+              <span>Export</span>
             </button>
+
+            {/* More (⋯) Dropdown Popover */}
+            <div ref={moreMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen((prev) => !prev);
+                  setOpenMenuOpen(false);
+                }}
+                aria-expanded={moreMenuOpen}
+                aria-haspopup="menu"
+                aria-label="More options"
+                title="More options"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  data-air-video-controls=""
+                  data-air-video-popover="true"
+                  role="menu"
+                  aria-label="More options"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#182235]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setGlossaryOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <BookMarked className="h-3.5 w-3.5 text-indigo-500" />
+                      <span>Glossary</span>
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                      {activeTermCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      handleToggleTheme();
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {isDark ? (
+                        <Sun className="h-3.5 w-3.5 text-amber-400" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                      )}
+                      <span>Theme</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {isDark ? "Dark" : "Light"}
+                    </span>
+                  </button>
+
+                  {/* Compact Undo/Redo items on very narrow screens where header buttons collapse */}
+                  <div className="my-1 border-t border-slate-200 sm:hidden dark:border-white/8" />
+                  <div className="flex items-center gap-1 px-1 py-0.5 sm:hidden">
+                    <button
+                      type="button"
+                      disabled={isTranslating || undoStack.length === 0}
+                      onClick={() => {
+                        handleUndo();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTranslating || redoStack.length === 0}
+                      onClick={() => {
+                        handleRedo();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                    >
+                      <Redo2 className="h-3.5 w-3.5" />
+                      Redo
+                    </button>
+                  </div>
+
+                  {/* Menu divider ready for future Setup Guide item */}
+                  <div className="my-1.5 border-t border-slate-200 dark:border-white/8" />
+                  <div className="px-2.5 py-1 text-[11px] text-slate-400 dark:text-slate-500">
+                    Subtitle Studio · v1.0.8
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -1603,9 +1844,9 @@ export function App() {
       {toastMessage && !isFullscreen && (
         <div
           role="status"
-          className="mx-auto mt-2.5 w-full max-w-[1440px] px-3 sm:px-4"
+          className="mx-auto mt-2 w-full max-w-[1600px] px-3 sm:px-4"
         >
-          <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2 text-xs font-medium text-sky-900 dark:text-sky-200">
+          <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3.5 py-2 text-xs font-medium text-sky-900 dark:text-sky-200">
             {toastMessage}
           </div>
         </div>
@@ -1616,8 +1857,10 @@ export function App() {
         className={
           isFullscreen
             ? "flex min-h-0 flex-1 flex-col"
-            : `mx-auto flex w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-4 sm:py-4 ${
-                isWatch ? "min-h-0 flex-col" : "flex-col"
+            : `safe-area-main mx-auto flex w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-4 ${
+                isWatch
+                  ? "min-h-0 flex-col"
+                  : "flex-col lg:min-h-0 lg:overflow-hidden"
               }`
         }
       >
@@ -1625,15 +1868,15 @@ export function App() {
           className={
             isWatch || isFullscreen
               ? "flex min-h-0 flex-1 flex-col"
-              : "flex flex-col gap-4 lg:flex-row lg:items-start"
+              : "flex flex-1 flex-col gap-3.5 lg:min-h-0 lg:flex-row"
           }
         >
-          {/* Persistent Video Column (Full Viewport in Watch/Fullscreen; Configurable Split Pane in Studio) */}
+          {/* Option 1 Studio Left Column: Dedicated to VideoViewport + Quiet Active Cue Card */}
           <div
             className={
               isWatch || isFullscreen
                 ? "flex min-h-0 flex-1 flex-col"
-                : `space-y-4 lg:shrink-0 ${studioLeftWidthClass}`
+                : `flex flex-col gap-3 lg:h-full lg:shrink-0 lg:overflow-y-auto ${studioLeftWidthClass}`
             }
           >
             <VideoViewport
@@ -1668,47 +1911,104 @@ export function App() {
               onToggleStudioVideoCollapsed={() =>
                 setStudioVideoCollapsed((prev) => !prev)
               }
+              externalOverlayOpen={
+                openMenuOpen ||
+                moreMenuOpen ||
+                streamModalOpen ||
+                glossaryOpen ||
+                exportOpen ||
+                mkvModalOpen
+              }
             />
 
-            {/* Direct Translate Panel docked under video in Studio Mode */}
+            {/* Quiet Active Cue Preview Card underneath video in Studio Mode */}
             <div
-              ref={translatePanelRef}
-              className={isWatch || isFullscreen ? "hidden" : "block"}
+              className={
+                isWatch || isFullscreen
+                  ? "hidden"
+                  : "hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs lg:block dark:border-white/8 dark:bg-[#111827]"
+              }
             >
-              <NativeTranslatePanel
-                doc={doc}
-                qcProfile={qcProfile}
-                termLockTerms={activeTerms}
-                termLockEnabled={termLockEnabled}
-                isTranslating={isTranslating}
-                initialSettings={deviceSettings}
-                extractBanner={extractTranslateBanner}
-                onDismissExtractBanner={() => setExtractTranslateBanner(null)}
-                onSetTranslating={setIsTranslating}
-                onApplyBatchUpdates={handleApplyBatchUpdates}
-                onApplyTranslatedDoc={handleApplyTranslatedDoc}
-                onSaveDeviceSettings={handleSaveDeviceSettings}
-              />
+              {previewCue ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {isPreviewCuePlaying && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                        )}
+                        {isPreviewCuePlaying ? "Now Playing" : "Active Cue"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSeekToCue(previewCue)}
+                        title="Seek video to this cue"
+                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-700 transition hover:bg-sky-500/15 hover:text-sky-700 dark:bg-white/6 dark:text-slate-300 dark:hover:text-sky-300"
+                      >
+                        <Play className="h-2.5 w-2.5 text-sky-500" />
+                        {formatSrtTimestamp(previewCue.startMs)} →{" "}
+                        {formatSrtTimestamp(previewCue.endMs)}
+                      </button>
+                    </div>
+                    {studioTab === "translate" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudioTab("editor");
+                          setScrollToCueRequest({
+                            cueId: previewCue.id,
+                            focusTarget: false,
+                            nonce: Date.now(),
+                          });
+                        }}
+                        className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                      >
+                        Jump to Editor
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <p className="whitespace-pre-line text-slate-600 dark:text-slate-300">
+                      {previewCue.rawText}
+                    </p>
+                    <p
+                      className={`whitespace-pre-line ${
+                        previewCue.translatedText?.trim()
+                          ? "font-medium text-slate-900 dark:text-white"
+                          : "italic text-slate-400 dark:text-slate-500"
+                      }`}
+                    >
+                      {previewCue.translatedText?.trim() ||
+                        "No translation yet"}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Click any cue timestamp to seek.
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Studio CueGrid & QC Workbench Column (hidden without unmounting video in Watch/Fullscreen) */}
+          {/* Option 1 Studio Right Column: Tabbed Editor (N) | Translate Workspace */}
           <div
             className={
               isWatch || isFullscreen
                 ? "hidden"
-                : "min-w-0 space-y-3 lg:flex-1"
+                : "flex min-w-0 flex-1 flex-col gap-2.5 lg:h-full lg:min-h-0"
             }
           >
             {studioEmbeddedNotice && (
               <div
                 role="status"
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+                className={`flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-xs ${
                   studioEmbeddedNotice.kind === "bitmap-only"
-                    ? "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
                     : studioEmbeddedNotice.kind === "dirty-available"
-                      ? "border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200"
-                      : "border-indigo-500/35 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200"
+                      ? "border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200"
+                      : "border-indigo-500/30 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200"
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2">
@@ -1717,12 +2017,12 @@ export function App() {
                   ) : (
                     <Languages className="h-3.5 w-3.5 shrink-0" />
                   )}
-                  <span className="font-medium">
+                  <span className="truncate font-medium">
                     {studioEmbeddedNotice.message}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {studioEmbeddedNotice.kind === "dirty-available" &&
                     studioEmbeddedNotice.track && (
                       <button
@@ -1743,7 +2043,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={handleOpenMkvModal}
-                      className="rounded-lg border border-current/25 bg-white/70 px-2.5 py-1 text-[11px] font-semibold hover:bg-white dark:bg-[#090D16]/70 dark:hover:bg-[#090D16]"
+                      className="rounded-lg border border-current/25 bg-white/70 px-2.5 py-1 text-[11px] font-semibold hover:bg-white dark:bg-[#0B101B]/70 dark:hover:bg-[#0B101B]"
                     >
                       {studioEmbeddedNotice.kind === "auto-loaded"
                         ? "Switch Track"
@@ -1765,73 +2065,147 @@ export function App() {
               </div>
             )}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-                    <span>QC:</span>
-                    <select
-                      value={qcProfile}
-                      onChange={(e) => setQcProfile(e.target.value as QcProfileId)}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090D16] dark:text-white"
-                    >
-                      {(["youtube", "netflix-adult", "netflix-kids"] as const).map(
-                        (id) => (
-                          <option key={id} value={id}>
-                            {QC_PROFILES[id].label}
-                          </option>
-                        )
-                      )}
-                    </select>
-                  </label>
+            {/* Top Tab Strip: Editor (N) | Translate */}
+            <div className="flex shrink-0 items-center justify-between gap-2">
+              <div
+                role="tablist"
+                aria-label="Studio workspace panel"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#111827]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={studioTab === "editor"}
+                  onClick={() => setStudioTab("editor")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    studioTab === "editor"
+                      ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <span>Editor</span>
+                  <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 font-mono text-[10px] tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                    {doc.cues.length}
+                  </span>
+                </button>
 
-                  <button
-                    type="button"
-                    disabled={isTranslating}
-                    onClick={handleAutoRepair}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <Wrench className="h-3.5 w-3.5 text-amber-500" />
-                    Auto-Repair
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setFollowPlayback((prev) => !prev)}
-                    aria-pressed={followPlayback}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                      followPlayback
-                        ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                        : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-400"
-                    }`}
-                  >
-                    <ListVideo className="h-3.5 w-3.5" />
-                    Follow Playback
-                  </button>
-                </div>
-
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  {filteredCues.length}/{doc.cues.length} cues • Undo{" "}
-                  {undoStack.length}/{MAX_UNDO_SNAPSHOTS}
-                </span>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={studioTab === "translate"}
+                  onClick={() => setStudioTab("translate")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    studioTab === "translate"
+                      ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-sky-500" />
+                  <span>Translate</span>
+                  {isTranslating && (
+                    <span
+                      aria-label="Translation in progress"
+                      className="h-2 w-2 animate-pulse rounded-full bg-sky-500"
+                    />
+                  )}
+                </button>
               </div>
 
-              {/* QC Filter Pills */}
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <span className="hidden font-mono text-[11px] tabular-nums text-slate-400 sm:inline">
+                {studioTab === "editor"
+                  ? `${filteredCues.length}/${doc.cues.length} cues`
+                  : isTranslating
+                    ? "Translating…"
+                    : `${doc.cues.filter((c) => Boolean(c.translatedText?.trim())).length}/${doc.cues.length} translated`}
+              </span>
+            </div>
+
+            {/* Editor Panel (kept mounted via CSS hidden so tab switching is instant) */}
+            <div
+              role="tabpanel"
+              aria-label="Subtitle cue editor"
+              className={
+                studioTab === "editor"
+                  ? "flex min-h-0 flex-1 flex-col gap-2.5"
+                  : "hidden"
+              }
+            >
+              {/* Single-Row Horizontally Scrollable QC Strip */}
+              <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 no-scrollbar dark:border-white/8 dark:bg-[#111827]">
+                <select
+                  aria-label="QC preset"
+                  value={qcProfile}
+                  onChange={(e) => setQcProfile(e.target.value as QcProfileId)}
+                  className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200"
+                >
+                  {(["youtube", "netflix-adult", "netflix-kids"] as const).map(
+                    (id) => (
+                      <option key={id} value={id}>
+                        {QC_PROFILES[id].label}
+                      </option>
+                    )
+                  )}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={isTranslating}
+                  onClick={handleAutoRepair}
+                  title="Fix overlapping & reversed timestamps"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
+                >
+                  <Wrench className="h-3 w-3 text-amber-500" />
+                  <span>Auto-Repair</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFollowPlayback((prev) => !prev)}
+                  aria-pressed={followPlayback}
+                  title="Auto-scroll cue list to follow playback"
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                    followPlayback
+                      ? "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-400"
+                  }`}
+                >
+                  <ListVideo className="h-3 w-3" />
+                  <span>Follow</span>
+                </button>
+
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10"
+                />
+
                 {(
                   [
-                    { id: "all", label: `All (${doc.cues.length})` },
-                    { id: "flagged", label: `Flagged (${qcCounts.flagged})` },
-                    { id: "high-cps", label: `High CPS (${qcCounts.highCps})` },
-                    { id: "too-long", label: `Too Long (${qcCounts.tooLong})` },
-                    { id: "overlap", label: `Overlaps (${qcCounts.overlap})` },
+                    { id: "all", label: "All", count: doc.cues.length },
+                    { id: "flagged", label: "Flagged", count: qcCounts.flagged },
+                    {
+                      id: "high-cps",
+                      label: "High CPS",
+                      count: qcCounts.highCps,
+                    },
+                    {
+                      id: "too-long",
+                      label: "Too Long",
+                      count: qcCounts.tooLong,
+                    },
+                    {
+                      id: "overlap",
+                      label: "Overlaps",
+                      count: qcCounts.overlap,
+                    },
                     {
                       id: "glossary-mismatch",
-                      label: `Glossary Mismatch (${qcCounts.glossaryMismatch})`,
+                      label: "Glossary",
+                      count: qcCounts.glossaryMismatch,
                     },
                     {
                       id: "empty-translation",
-                      label: `Untranslated (${qcCounts.emptyTranslation})`,
+                      label: "Untranslated",
+                      count: qcCounts.emptyTranslation,
                     },
                   ] as const
                 ).map((pill) => (
@@ -1839,41 +2213,132 @@ export function App() {
                     key={pill.id}
                     type="button"
                     onClick={() => setQcFilter(pill.id)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                       qcFilter === pill.id
                         ? "bg-sky-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-slate-800"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/10"
                     }`}
                   >
-                    {pill.label}
+                    <span>{pill.label}</span>
+                    <span className="font-mono text-[10px] tabular-nums opacity-80">
+                      {pill.count}
+                    </span>
                   </button>
                 ))}
               </div>
-            </section>
 
-            <NativeCueGrid
-              cues={filteredCues}
-              allCueIndexById={allCueIndexById}
-              totalCueCount={doc.cues.length}
-              qcByCueId={qcSummary.byCueId}
-              activeCueId={activeCue?.id ?? null}
-              playingCueIds={playingCueIds}
-              loopingCueId={loopActiveCue ? (activeCue?.id ?? null) : null}
-              followPlayback={followPlayback}
-              scrollToCueRequest={scrollToCueRequest}
-              isTranslating={isTranslating}
-              onSelectCue={setActiveCueId}
-              onSeekToCue={handleSeekToCue}
-              onPlayLoopCue={handlePlayLoopCue}
-              onChangeSource={handleChangeSource}
-              onChangeTarget={handleChangeTarget}
-              onToggleLock={handleToggleLock}
-              onSplitCue={handleSplitCue}
-              onMergeWithNext={handleMergeWithNext}
-            />
+              <NativeCueGrid
+                cues={filteredCues}
+                allCueIndexById={allCueIndexById}
+                totalCueCount={doc.cues.length}
+                qcByCueId={qcSummary.byCueId}
+                activeCueId={activeCue?.id ?? null}
+                playingCueIds={playingCueIds}
+                loopingCueId={loopActiveCue ? (activeCue?.id ?? null) : null}
+                followPlayback={followPlayback}
+                scrollToCueRequest={scrollToCueRequest}
+                isTranslating={isTranslating}
+                onSelectCue={setActiveCueId}
+                onSeekToCue={handleSeekToCue}
+                onPlayLoopCue={handlePlayLoopCue}
+                onChangeSource={handleChangeSource}
+                onChangeTarget={handleChangeTarget}
+                onToggleLock={handleToggleLock}
+                onSplitCue={handleSplitCue}
+                onMergeWithNext={handleMergeWithNext}
+              />
+            </div>
+
+            {/* Translate Panel (ALWAYS mounted via CSS hidden so switching tabs never cancels active translations) */}
+            <div
+              role="tabpanel"
+              aria-label="Subtitle translation"
+              className={
+                studioTab === "translate"
+                  ? "flex min-h-0 flex-1 flex-col"
+                  : "hidden"
+              }
+            >
+              <NativeTranslatePanel
+                doc={doc}
+                qcProfile={qcProfile}
+                termLockTerms={activeTerms}
+                termLockEnabled={termLockEnabled}
+                isTranslating={isTranslating}
+                initialSettings={deviceSettings}
+                extractBanner={extractTranslateBanner}
+                onDismissExtractBanner={() => setExtractTranslateBanner(null)}
+                onSetTranslating={setIsTranslating}
+                onApplyBatchUpdates={handleApplyBatchUpdates}
+                onApplyTranslatedDoc={handleApplyTranslatedDoc}
+                onSaveDeviceSettings={handleSaveDeviceSettings}
+              />
+            </div>
           </div>
         </div>
       </main>
+
+      {/* Open Stream URL Dialog */}
+      {streamModalOpen && (
+        <div
+          data-air-video-controls=""
+          role="dialog"
+          aria-modal="true"
+          aria-label="Open stream URL"
+          onClick={() => setStreamModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-[#111827]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-sky-500" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Open Stream URL
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStreamModalOpen(false)}
+                aria-label="Close stream URL dialog"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/8 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              type="url"
+              autoFocus
+              value={streamModalUrl}
+              onChange={(e) => setStreamModalUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSubmitStreamModal();
+                if (e.key === "Escape") setStreamModalOpen(false);
+              }}
+              placeholder="https://example.com/video.mp4 or .m3u8"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setStreamModalOpen(false)}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/8"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitStreamModal}
+                className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
+              >
+                Load Stream
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       <NativeGlossaryModal

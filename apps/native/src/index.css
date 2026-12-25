@@ -24,14 +24,14 @@
 }
 
 html.dark {
-  --background: #090d16;
+  --background: #0b101b;
   --foreground: #f8fafc;
-  --surface: #131c31;
-  --surface-elevated: #1a2540;
-  --border: #24324d;
+  --surface: #111827;
+  --surface-elevated: #182235;
+  --border: rgba(255, 255, 255, 0.08);
   --accent: #38bdf8;
   --accent-secondary: #818cf8;
-  --scrollbar-track: #090d16;
+  --scrollbar-track: #0b101b;
   --scrollbar-thumb: #24324d;
   --scrollbar-thumb-hover: #334155;
   color-scheme: dark;
@@ -69,6 +69,15 @@ body {
   background: var(--scrollbar-thumb-hover);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Tauri native video surface aperture (Linux GtkOverlay / Windows D3D11 / Android SurfaceView) */
 html.tauri-native-video .native-video-fullscreen-shell,
 html.tauri-native-video .native-video-aperture,
@@ -77,18 +86,41 @@ html.tauri-native-video .native-video-aperture video {
   background-image: none !important;
 }
 
-/* M4: Edge-to-edge fullscreen safe-area insets & touch gesture ergonomics */
+:root {
+  --native-safe-top: 0px;
+  --native-safe-right: 0px;
+  --native-safe-bottom: 0px;
+  --native-safe-left: 0px;
+  --safe-inset-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
+  --safe-inset-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
+  --safe-inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
+  --safe-inset-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+}
+
+/* Edge-to-edge safe-area insets & touch gesture ergonomics */
+.safe-area-header {
+  padding-top: var(--safe-inset-top);
+  padding-right: var(--safe-inset-right);
+  padding-left: var(--safe-inset-left);
+}
+
+.safe-area-main {
+  padding-right: calc(0.75rem + var(--safe-inset-right));
+  padding-bottom: calc(0.75rem + var(--safe-inset-bottom));
+  padding-left: calc(0.75rem + var(--safe-inset-left));
+}
+
 .safe-area-hud {
-  padding-top: max(1rem, env(safe-area-inset-top));
-  padding-right: max(1rem, env(safe-area-inset-right));
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-top: max(0.875rem, var(--safe-inset-top));
+  padding-right: max(0.875rem, var(--safe-inset-right));
+  padding-bottom: max(0.875rem, var(--safe-inset-bottom));
+  padding-left: max(0.875rem, var(--safe-inset-left));
 }
 
 .safe-area-subtitle {
-  padding-right: max(1rem, env(safe-area-inset-right));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, var(--safe-inset-right));
+  padding-bottom: max(0.75rem, var(--safe-inset-bottom));
+  padding-left: max(1rem, var(--safe-inset-left));
 }
 
 .native-gesture-layer {

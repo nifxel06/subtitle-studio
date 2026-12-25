@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { formatVttTimestamp } from "@subtitle-studio/core/subtitles";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -7,19 +6,17 @@ import {
   ChevronUp,
   Columns2,
   Cpu,
-  Film,
   Globe,
   Languages,
   Loader2,
   Maximize2,
   Minimize2,
-  MonitorPlay,
   Pause,
   Play,
   Repeat,
   RotateCcw,
   RotateCw,
-  SlidersHorizontal,
+  Settings,
   Smartphone,
   Subtitles,
   Volume2,
@@ -49,7 +46,6 @@ export interface TransportBarProps {
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
-  onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
   onStepBy: (deltaMs: number) => void;
@@ -61,32 +57,53 @@ export interface TransportBarProps {
   onSelectAudioTrack: (trackId: string | null) => void;
   onSelectSubtitleTrack: (trackId: string | null) => void;
   onChangeEngine: (engine: VideoEnginePreference) => void;
-  onChangeShellMode: (mode: "watch" | "studio") => void;
   onToggleFullscreen?: () => void;
   onToggleOrientation?: () => void;
   onChangeStudioSplitPreset?: (preset: StudioSplitPreset) => void;
   onToggleStudioVideoCollapsed?: () => void;
-  onStreamPopoverChange?: (open: boolean) => void;
+  onPopoverOpenChange?: (open: boolean) => void;
   onHudInteractionChange?: (interacting: boolean) => void;
 }
 
 const ENGINE_LABELS: Record<VideoEnginePreference, string> = {
-  auto: "Engine: Auto",
+  auto: "Auto",
   gstreamer: "GStreamer",
   mpv: "mpv",
   media3: "Media3",
-  libvlc: "LibVLC (MKV/ASS)",
+  libvlc: "LibVLC",
 };
+
+const OVERLAY_MODES: ReadonlyArray<{
+  id: SubtitleOverlayMode;
+  label: string;
+}> = [
+  { id: "off", label: "Off" },
+  { id: "target", label: "Target" },
+  { id: "source", label: "Source" },
+  { id: "bilingual", label: "Bilingual" },
+];
 
 const SPLIT_PRESETS: ReadonlyArray<{
   id: StudioSplitPreset;
   label: string;
   title: string;
 }> = [
-  { id: "compact", label: "36%", title: "Compact video pane (36%)" },
-  { id: "balanced", label: "44%", title: "Balanced split pane (44%)" },
-  { id: "wide", label: "52%", title: "Wide video pane (52%)" },
+  { id: "compact", label: "36%", title: "Compact video width (36%)" },
+  { id: "balanced", label: "44%", title: "Balanced video width (44%)" },
+  { id: "wide", label: "52%", title: "Wide video width (52%)" },
 ];
+
+function formatCompactTime(ms: number): string {
+  const safeSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (hours > 0) {
+    return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
 
 export function TransportBar({
   snapshot,
@@ -104,7 +121,6 @@ export function TransportBar({
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
-  onOpenVideoFile,
   onOpenStreamUrl,
   onTogglePlayPause,
   onStepBy,
@@ -116,33 +132,100 @@ export function TransportBar({
   onSelectAudioTrack,
   onSelectSubtitleTrack,
   onChangeEngine,
-  onChangeShellMode,
   onToggleFullscreen,
   onToggleOrientation,
   onChangeStudioSplitPreset,
   onToggleStudioVideoCollapsed,
-  onStreamPopoverChange,
+  onPopoverOpenChange,
   onHudInteractionChange,
 }: TransportBarProps) {
-  const [streamOpen, setStreamOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [volumePopoverOpen, setVolumePopoverOpen] = useState(false);
   const [streamUrlInput, setStreamUrlInput] = useState("");
+
+  const settingsWrapRef = useRef<HTMLDivElement | null>(null);
+  const volumeWrapRef = useRef<HTMLDivElement | null>(null);
 
   const hasSource = Boolean(snapshot.source);
   const isPlaying = snapshot.status === "playing";
   const maxDuration = Math.max(snapshot.durationMs, snapshot.currentTimeMs, 1);
 
-  const toggleStreamPopover = (next: boolean) => {
-    setStreamOpen(next);
-    onStreamPopoverChange?.(next);
+  const notifyPopoverState = (nextSettings: boolean, nextVolume: boolean) => {
+    onPopoverOpenChange?.(nextSettings || nextVolume);
   };
+
+  const toggleSettings = () => {
+    const next = !settingsOpen;
+    setSettingsOpen(next);
+    if (next) setVolumePopoverOpen(false);
+    notifyPopoverState(next, false);
+  };
+
+  const closeAllPopovers = () => {
+    if (!settingsOpen && !volumePopoverOpen) return;
+    setSettingsOpen(false);
+    setVolumePopoverOpen(false);
+    notifyPopoverState(false, false);
+  };
+
+  useEffect(() => {
+    if (!settingsOpen && !volumePopoverOpen) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        settingsWrapRef.current &&
+        target &&
+        settingsWrapRef.current.contains(target)
+      ) {
+        return;
+      }
+      if (
+        volumeWrapRef.current &&
+        target &&
+        volumeWrapRef.current.contains(target)
+      ) {
+        return;
+      }
+      setSettingsOpen(false);
+      setVolumePopoverOpen(false);
+      onPopoverOpenChange?.(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setSettingsOpen(false);
+        setVolumePopoverOpen(false);
+        onPopoverOpenChange?.(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [settingsOpen, volumePopoverOpen, onPopoverOpenChange]);
 
   const handleLoadStream = () => {
     const trimmed = streamUrlInput.trim();
     if (!trimmed) return;
     onOpenStreamUrl(trimmed);
     setStreamUrlInput("");
-    toggleStreamPopover(false);
+    closeAllPopovers();
   };
+
+  const ghostBtnClass = compact
+    ? "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+    : "text-slate-200 hover:bg-white/15 hover:text-white";
+
+  const showSplitControls =
+    compact &&
+    shellMode === "studio" &&
+    !isFullscreen &&
+    Boolean(onChangeStudioSplitPreset);
 
   return (
     <div
@@ -151,22 +234,22 @@ export function TransportBar({
       onPointerDown={() => onHudInteractionChange?.(true)}
       onPointerUp={() => onHudInteractionChange?.(false)}
       onPointerCancel={() => onHudInteractionChange?.(false)}
-      className={`space-y-2 ${
+      className={`relative select-none ${
         compact
-          ? "border-t border-slate-200 bg-white/95 px-3 py-2.5 dark:border-slate-800 dark:bg-[#131C31]/95"
-          : "rounded-xl bg-slate-950/75 px-3.5 py-2.5 text-slate-100 backdrop-blur-md"
+          ? "border-t border-slate-200 bg-white px-3 py-2 dark:border-white/8 dark:bg-[#111827]"
+          : "rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-slate-100 shadow-lg backdrop-blur-md"
       }`}
     >
-      {/* Timeline Scrubber with generous touch target wrapper */}
+      {/* Row 1: Full-width slim timeline scrubber with compact tabular timestamps */}
       <div className="flex items-center gap-2.5">
         <span
-          className={`w-20 shrink-0 font-mono text-[11px] ${
+          className={`w-12 shrink-0 font-mono text-[11px] tabular-nums ${
             compact ? "text-slate-600 dark:text-slate-300" : "text-slate-200"
           }`}
         >
-          {formatVttTimestamp(snapshot.currentTimeMs)}
+          {formatCompactTime(snapshot.currentTimeMs)}
         </span>
-        <div className="flex flex-1 items-center py-2">
+        <div className="flex flex-1 items-center py-2.5">
           <input
             type="range"
             aria-label="Video playback timeline"
@@ -184,29 +267,30 @@ export function TransportBar({
           />
         </div>
         <span
-          className={`w-20 shrink-0 text-right font-mono text-[11px] ${
+          className={`w-12 shrink-0 text-right font-mono text-[11px] tabular-nums ${
             compact ? "text-slate-500 dark:text-slate-400" : "text-slate-300"
           }`}
         >
-          {formatVttTimestamp(snapshot.durationMs)}
+          {formatCompactTime(snapshot.durationMs)}
         </span>
       </div>
 
-      {/* Primary Controls Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Playback & Stepping */}
-        <div className="flex flex-wrap items-center gap-1">
+      {/* Row 2: Single flex-nowrap control bar */}
+      <div className="flex flex-nowrap items-center justify-between gap-1.5">
+        {/* Left group: Play/Pause, -5s, +5s, Loop, Volume */}
+        <div className="flex min-w-0 flex-nowrap items-center gap-1">
           <button
             type="button"
             disabled={!hasSource}
             onClick={onTogglePlayPause}
             aria-label={isPlaying ? "Pause video" : "Play video"}
-            className="native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white transition hover:bg-sky-500 disabled:opacity-40"
+            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+            className="native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white transition hover:bg-sky-500 disabled:opacity-40"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4" />
             ) : (
-              <Play className="h-4 w-4" />
+              <Play className="h-4 w-4 translate-x-[0.5px]" />
             )}
           </button>
 
@@ -215,44 +299,11 @@ export function TransportBar({
             disabled={!hasSource}
             onClick={() => onStepBy(-5000)}
             title="Back 5s (Left Arrow)"
-            className={`native-touch-target inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
+            aria-label="Seek back 5 seconds"
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition disabled:opacity-40 ${ghostBtnClass}`}
           >
-            <RotateCcw className="h-3 w-3" />
-            5s
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasSource}
-            onClick={() => onStepBy(-500)}
-            title="Back 0.5s (Shift+Left)"
-            className={`inline-flex items-center rounded-lg px-1.5 py-1 text-[11px] font-medium disabled:opacity-40 ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            0.5s
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasSource}
-            onClick={() => onStepBy(500)}
-            title="Forward 0.5s (Shift+Right)"
-            className={`inline-flex items-center rounded-lg px-1.5 py-1 text-[11px] font-medium disabled:opacity-40 ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
-          >
-            0.5s
-            <ChevronRight className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">5s</span>
           </button>
 
           <button
@@ -260,110 +311,364 @@ export function TransportBar({
             disabled={!hasSource}
             onClick={() => onStepBy(5000)}
             title="Forward 5s (Right Arrow)"
-            className={`native-touch-target inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
+            aria-label="Seek forward 5 seconds"
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition disabled:opacity-40 ${ghostBtnClass}`}
           >
-            5s
-            <RotateCw className="h-3 w-3" />
+            <span className="hidden xs:inline sm:inline">5s</span>
+            <RotateCw className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
             onClick={onToggleLoopActiveCue}
             aria-pressed={loopActiveCue}
+            aria-label="Loop active cue"
             title="Loop active cue (L)"
-            className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
               loopActiveCue
-                ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/50 dark:text-amber-300"
-                : compact
-                  ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-slate-800"
-                  : "bg-white/10 text-slate-200 hover:bg-white/20"
+                ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
+                : ghostBtnClass
             }`}
           >
-            <Repeat className="h-3 w-3" />
-            Loop
+            <Repeat className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Loop</span>
           </button>
-        </div>
 
-        {/* Volume + Open Video + Stream URL + Mode + Fullscreen */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={snapshot.muted ? "Unmute" : "Mute"}
-            className={`native-touch-target inline-flex h-7 w-7 items-center justify-center rounded-lg ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                : "bg-white/10 text-white hover:bg-white/20"
+          <span
+            aria-hidden="true"
+            className={`mx-0.5 h-4 w-px shrink-0 ${
+              compact ? "bg-slate-200 dark:bg-white/10" : "bg-white/15"
             }`}
-          >
-            {snapshot.muted || snapshot.volume === 0 ? (
-              <VolumeX className="h-3.5 w-3.5" />
-            ) : (
-              <Volume2 className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <input
-            type="range"
-            aria-label="Volume"
-            min={0}
-            max={1}
-            step={0.05}
-            value={snapshot.muted ? 0 : snapshot.volume}
-            onChange={(e) => onSetVolume(Number(e.target.value))}
-            className="w-16 cursor-pointer accent-sky-500"
           />
 
-          <button
-            type="button"
-            onClick={onOpenVideoFile}
-            className="inline-flex items-center gap-1 rounded-lg bg-sky-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-sky-500"
-          >
-            <Film className="h-3 w-3" />
-            Open Video
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleStreamPopover(!streamOpen)}
-            aria-expanded={streamOpen}
-            title="Open HTTP/HTTPS stream URL"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
-          >
-            <Globe className="h-3 w-3" />
-            URL
-          </button>
-
-          {supportsOrientationLock && onToggleOrientation && (
+          {/* Mute + inline slider on sm+, compact popover on narrow screens */}
+          <div ref={volumeWrapRef} className="relative flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={onToggleOrientation}
-              aria-pressed={orientationMode === "landscape"}
-              title={
-                orientationMode === "landscape"
-                  ? "Unlock screen rotation (Auto)"
-                  : "Lock landscape orientation"
-              }
-              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                orientationMode === "landscape"
-                  ? "bg-sky-500/20 text-sky-600 ring-1 ring-sky-500/40 dark:text-sky-300"
-                  : compact
-                    ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                    : "bg-white/10 text-white hover:bg-white/20"
+              onClick={() => {
+                if (typeof window !== "undefined" && window.innerWidth < 640) {
+                  const next = !volumePopoverOpen;
+                  setVolumePopoverOpen(next);
+                  if (next) setSettingsOpen(false);
+                  notifyPopoverState(false, next);
+                } else {
+                  onToggleMute();
+                }
+              }}
+              aria-label={snapshot.muted ? "Unmute" : "Mute"}
+              title={snapshot.muted ? "Unmute (M)" : "Mute (M)"}
+              className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${ghostBtnClass}`}
+            >
+              {snapshot.muted || snapshot.volume === 0 ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </button>
+
+            <input
+              type="range"
+              aria-label="Volume"
+              min={0}
+              max={1}
+              step={0.05}
+              value={snapshot.muted ? 0 : snapshot.volume}
+              onChange={(e) => onSetVolume(Number(e.target.value))}
+              className="hidden h-1 w-16 cursor-pointer accent-sky-500 sm:block"
+            />
+
+            {volumePopoverOpen && (
+              <div
+                data-air-video-controls=""
+                data-air-video-popover="true"
+                role="dialog"
+                aria-label="Volume controls"
+                className="absolute bottom-full left-0 z-50 mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-xl dark:border-white/10 dark:bg-[#182235]"
+              >
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                  aria-label={snapshot.muted ? "Unmute" : "Mute"}
+                >
+                  {snapshot.muted || snapshot.volume === 0 ? (
+                    <VolumeX className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  aria-label="Volume slider"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={snapshot.muted ? 0 : snapshot.volume}
+                  onChange={(e) => onSetVolume(Number(e.target.value))}
+                  className="h-1.5 w-24 cursor-pointer accent-sky-500"
+                />
+                <span className="w-8 text-right font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
+                  {Math.round((snapshot.muted ? 0 : snapshot.volume) * 100)}%
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right group: CC/MKV Tracks, Settings ⚙, Portrait collapse, Rotate (Android phone), Fullscreen */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+          {canInspectMkv && onOpenMkvTracks && (
+            <button
+              type="button"
+              onClick={onOpenMkvTracks}
+              title="Embedded MKV subtitle tracks"
+              aria-label="Embedded MKV subtitle tracks"
+              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
+                mkvTrackCount > 0
+                  ? compact
+                    ? "bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/30 hover:bg-indigo-500/20 dark:text-indigo-300"
+                    : "bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-400/40 hover:bg-indigo-500/35"
+                  : ghostBtnClass
               }`}
             >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>{orientationMode === "landscape" ? "Landscape" : "Rotate"}</span>
+              {mkvInspecting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Languages className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">CC</span>
+              {!mkvInspecting && mkvTrackCount > 0 && (
+                <span className="rounded-full bg-indigo-500/25 px-1.5 text-[10px] font-semibold tabular-nums">
+                  {mkvTrackCount}
+                </span>
+              )}
             </button>
           )}
 
+          {/* Player Settings ⚙ Popover Trigger & Menu */}
+          <div ref={settingsWrapRef} className="relative">
+            <button
+              type="button"
+              onClick={toggleSettings}
+              aria-expanded={settingsOpen}
+              aria-haspopup="dialog"
+              aria-label="Player settings"
+              title="Player settings"
+              className={`native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                settingsOpen
+                  ? "bg-sky-500/20 text-sky-600 ring-1 ring-sky-500/40 dark:text-sky-300"
+                  : ghostBtnClass
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            {settingsOpen && (
+              <div
+                data-air-video-controls=""
+                data-air-video-popover="true"
+                role="dialog"
+                aria-label="Player settings"
+                onFocusCapture={() => onHudInteractionChange?.(true)}
+                onBlurCapture={() => onHudInteractionChange?.(false)}
+                className="absolute bottom-full right-0 z-50 mb-2 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
+              >
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/8">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Player Settings
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Esc to close
+                  </span>
+                </div>
+
+                {/* Fine Seek Nudge (-0.5s / +0.5s) */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Fine Seek Nudge
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!hasSource}
+                      onClick={() => onStepBy(-500)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/10"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      -0.5s
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!hasSource}
+                      onClick={() => onStepBy(500)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/10"
+                    >
+                      +0.5s
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Subtitle Overlay */}
+                <div className="space-y-1.5">
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <Subtitles className="h-3.5 w-3.5 text-sky-500" />
+                    Live Subtitle Overlay
+                  </span>
+                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
+                    {OVERLAY_MODES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onChangeOverlayMode(item.id)}
+                        aria-pressed={overlayMode === item.id}
+                        className={`rounded-lg px-1.5 py-1 text-[11px] font-medium transition ${
+                          overlayMode === item.id
+                            ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
+                            : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Studio Video Width */}
+                {showSplitControls && (
+                  <div className="space-y-1.5">
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <Columns2 className="h-3.5 w-3.5 text-sky-500" />
+                      Studio Video Width
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
+                      {SPLIT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.title}
+                          aria-pressed={studioSplitPreset === preset.id}
+                          onClick={() => onChangeStudioSplitPreset?.(preset.id)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                            studioSplitPreset === preset.id
+                              ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
+                              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Audio & Embedded Subtitle Tracks */}
+                {(snapshot.audioTracks.length > 0 ||
+                  snapshot.subtitleTracks.length > 0) && (
+                  <div className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-white/8">
+                    {snapshot.audioTracks.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          Audio Track
+                        </span>
+                        <select
+                          aria-label="Audio track"
+                          value={snapshot.activeAudioTrackId ?? ""}
+                          onChange={(e) =>
+                            onSelectAudioTrack(e.target.value || null)
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
+                        >
+                          {snapshot.audioTracks.map((track) => (
+                            <option key={track.id} value={track.id}>
+                              {track.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    {snapshot.subtitleTracks.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          Embedded Subtitle Track
+                        </span>
+                        <select
+                          aria-label="Embedded video subtitle track"
+                          value={snapshot.activeSubtitleTrackId ?? ""}
+                          onChange={(e) =>
+                            onSelectSubtitleTrack(e.target.value || null)
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
+                        >
+                          <option value="">Off</option>
+                          {snapshot.subtitleTracks.map((track) => (
+                            <option key={track.id} value={track.id}>
+                              {track.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {/* Video Engine Selector */}
+                {snapshot.capabilities.availableEngines.length > 1 && (
+                  <label className="block space-y-1 border-t border-slate-200 pt-2.5 dark:border-white/8">
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <Cpu className="h-3.5 w-3.5 text-indigo-400" />
+                      Video Engine
+                    </span>
+                    <select
+                      aria-label="Video playback engine"
+                      value={snapshot.enginePreference}
+                      onChange={(e) =>
+                        onChangeEngine(e.target.value as VideoEnginePreference)
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
+                    >
+                      {snapshot.capabilities.availableEngines.map((eng) => (
+                        <option key={eng} value={eng}>
+                          {ENGINE_LABELS[eng]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {/* Stream URL Quick Loader */}
+                <div className="space-y-1.5 border-t border-slate-200 pt-2.5 dark:border-white/8">
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <Globe className="h-3.5 w-3.5 text-sky-500" />
+                    Stream URL
+                  </span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="url"
+                      value={streamUrlInput}
+                      onChange={(e) => setStreamUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleLoadStream();
+                        if (e.key === "Escape") closeAllPopovers();
+                      }}
+                      placeholder="https://… (.mp4 / .m3u8)"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleLoadStream}
+                      className="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500"
+                    >
+                      Load
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Portrait-only collapse video preview toggle */}
           {compact &&
             shellMode === "studio" &&
             !isFullscreen &&
@@ -372,54 +677,53 @@ export function TransportBar({
                 type="button"
                 onClick={onToggleStudioVideoCollapsed}
                 aria-expanded={!studioVideoCollapsed}
-                title={
+                aria-label={
                   studioVideoCollapsed
                     ? "Expand video preview"
-                    : "Collapse video preview to audio bar"
+                    : "Collapse video preview"
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200 lg:hidden dark:bg-[#090D16] dark:text-slate-200"
+                title={
+                  studioVideoCollapsed
+                    ? "Show video preview"
+                    : "Collapse video preview"
+                }
+                className={`native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition lg:hidden ${ghostBtnClass}`}
               >
                 {studioVideoCollapsed ? (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" />
-                    <span>Show Video</span>
-                  </>
+                  <ChevronDown className="h-4 w-4" />
                 ) : (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" />
-                    <span>Hide Video</span>
-                  </>
+                  <ChevronUp className="h-4 w-4" />
                 )}
               </button>
             )}
 
-          {!isFullscreen && (
+          {/* Orientation Lock (Android phones only) */}
+          {!compact && supportsOrientationLock && onToggleOrientation && (
             <button
               type="button"
-              onClick={() =>
-                onChangeShellMode(shellMode === "watch" ? "studio" : "watch")
+              onClick={onToggleOrientation}
+              aria-pressed={orientationMode === "landscape"}
+              aria-label={
+                orientationMode === "landscape"
+                  ? "Unlock screen rotation"
+                  : "Lock landscape orientation"
               }
-              title="Toggle Watch / Studio Mode (E)"
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
-                compact
-                  ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                  : "bg-white/10 text-white hover:bg-white/20"
+              title={
+                orientationMode === "landscape"
+                  ? "Unlock rotation (Auto)"
+                  : "Lock landscape"
+              }
+              className={`native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                orientationMode === "landscape"
+                  ? "bg-sky-500/25 text-sky-300 ring-1 ring-sky-400/40"
+                  : ghostBtnClass
               }`}
             >
-              {shellMode === "watch" ? (
-                <>
-                  <SlidersHorizontal className="h-3 w-3" />
-                  Studio
-                </>
-              ) : (
-                <>
-                  <MonitorPlay className="h-3 w-3" />
-                  Watch
-                </>
-              )}
+              <Smartphone className="h-4 w-4" />
             </button>
           )}
 
+          {/* Fullscreen Toggle */}
           {supportsFullscreen && onToggleFullscreen && (
             <button
               type="button"
@@ -429,195 +733,20 @@ export function TransportBar({
               title={
                 isFullscreen ? "Exit Fullscreen (F / Esc)" : "Fullscreen (F)"
               }
-              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
+              className={`native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                 isFullscreen
                   ? "bg-sky-600 text-white hover:bg-sky-500"
-                  : compact
-                    ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                    : "bg-white/10 text-white hover:bg-white/20"
+                  : ghostBtnClass
               }`}
             >
               {isFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5" />
+                <Minimize2 className="h-4 w-4" />
               ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
+                <Maximize2 className="h-4 w-4" />
               )}
-              <span className="hidden sm:inline">
-                {isFullscreen ? "Exit" : "Fullscreen"}
-              </span>
             </button>
           )}
         </div>
-      </div>
-
-      {/* Stream URL Inline Popover */}
-      {streamOpen && (
-        <div className="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-slate-900/95 p-2">
-          <input
-            type="url"
-            value={streamUrlInput}
-            onChange={(e) => setStreamUrlInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleLoadStream();
-              if (e.key === "Escape") toggleStreamPopover(false);
-            }}
-            placeholder="https://example.com/sample.mp4 or .m3u8"
-            className="flex-1 rounded-md border border-slate-700 bg-[#090D16] px-2.5 py-1 text-xs text-white outline-none focus:border-sky-500"
-          />
-          <button
-            type="button"
-            onClick={handleLoadStream}
-            className="rounded-md bg-sky-600 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-500"
-          >
-            Load
-          </button>
-        </div>
-      )}
-
-      {/* Secondary Row: Studio Overlay Mode + Tracks + MKV + Engine + Split Presets */}
-      <div
-        className="flex flex-wrap items-center gap-2 text-[11px]"
-        onFocusCapture={() => onHudInteractionChange?.(true)}
-        onBlurCapture={() => onHudInteractionChange?.(false)}
-      >
-        <label className="inline-flex items-center gap-1">
-          <Subtitles className="h-3.5 w-3.5 text-sky-500" />
-          <select
-            aria-label="Studio subtitle overlay mode"
-            value={overlayMode}
-            onChange={(e) =>
-              onChangeOverlayMode(e.target.value as SubtitleOverlayMode)
-            }
-            className={`rounded-md border px-1.5 py-0.5 text-[11px] ${
-              compact
-                ? "border-slate-300 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-100"
-                : "border-slate-700 bg-slate-900 text-slate-100"
-            }`}
-          >
-            <option value="bilingual">Overlay: Bilingual</option>
-            <option value="target">Overlay: Target</option>
-            <option value="source">Overlay: Source</option>
-            <option value="off">Overlay: Off</option>
-          </select>
-        </label>
-
-        {snapshot.audioTracks.length > 0 && (
-          <select
-            aria-label="Audio track"
-            value={snapshot.activeAudioTrackId ?? ""}
-            onChange={(e) => onSelectAudioTrack(e.target.value || null)}
-            className={`max-w-44 truncate rounded-md border px-1.5 py-0.5 text-[11px] ${
-              compact
-                ? "border-slate-300 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-100"
-                : "border-slate-700 bg-slate-900 text-slate-100"
-            }`}
-          >
-            {snapshot.audioTracks.map((track) => (
-              <option key={track.id} value={track.id}>
-                {track.label}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {snapshot.subtitleTracks.length > 0 && (
-          <select
-            aria-label="Embedded video subtitle track"
-            value={snapshot.activeSubtitleTrackId ?? ""}
-            onChange={(e) => onSelectSubtitleTrack(e.target.value || null)}
-            className={`max-w-44 truncate rounded-md border px-1.5 py-0.5 text-[11px] ${
-              compact
-                ? "border-slate-300 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-100"
-                : "border-slate-700 bg-slate-900 text-slate-100"
-            }`}
-          >
-            <option value="">Embedded Sub: Off</option>
-            {snapshot.subtitleTracks.map((track) => (
-              <option key={track.id} value={track.id}>
-                {track.label}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {canInspectMkv && onOpenMkvTracks && (
-          <button
-            type="button"
-            onClick={onOpenMkvTracks}
-            title="Inspect & extract embedded MKV subtitle tracks"
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
-              compact
-                ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
-                : "border-indigo-400/40 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/35"
-            }`}
-          >
-            {mkvInspecting ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Languages className="h-3 w-3" />
-            )}
-            <span>MKV Tracks</span>
-            {!mkvInspecting && mkvTrackCount > 0 && (
-              <span className="rounded-full bg-indigo-500/25 px-1.5 text-[10px] font-semibold">
-                {mkvTrackCount}
-              </span>
-            )}
-          </button>
-        )}
-
-        {snapshot.capabilities.availableEngines.length > 1 && (
-          <label className="inline-flex items-center gap-1">
-            <Cpu className="h-3.5 w-3.5 text-indigo-400" />
-            <select
-              aria-label="Video playback engine"
-              value={snapshot.enginePreference}
-              onChange={(e) =>
-                onChangeEngine(e.target.value as VideoEnginePreference)
-              }
-              className={`rounded-md border px-1.5 py-0.5 text-[11px] ${
-                compact
-                  ? "border-slate-300 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-100"
-                  : "border-slate-700 bg-slate-900 text-slate-100"
-              }`}
-            >
-              {snapshot.capabilities.availableEngines.map((eng) => (
-                <option key={eng} value={eng}>
-                  {ENGINE_LABELS[eng]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {/* Tablet/Desktop Split-Pane Width Presets in Studio Mode */}
-        {compact &&
-          shellMode === "studio" &&
-          !isFullscreen &&
-          onChangeStudioSplitPreset && (
-            <div
-              role="group"
-              aria-label="Studio video pane width"
-              className="ml-auto hidden items-center gap-0.5 rounded-md border border-slate-200 bg-slate-100 p-0.5 lg:inline-flex dark:border-slate-700 dark:bg-[#090D16]"
-            >
-              <Columns2 className="mx-1 h-3 w-3 text-slate-400" />
-              {SPLIT_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => onChangeStudioSplitPreset(preset.id)}
-                  aria-pressed={studioSplitPreset === preset.id}
-                  title={preset.title}
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
-                    studioSplitPreset === preset.id
-                      ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          )}
       </div>
     </div>
   );

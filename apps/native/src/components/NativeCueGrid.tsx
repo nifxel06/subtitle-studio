@@ -8,7 +8,6 @@ import {
 } from "@subtitle-studio/core/subtitles";
 import {
   AlertTriangle,
-  CheckCircle2,
   GitMerge,
   Lock,
   Play,
@@ -45,6 +44,14 @@ export interface NativeCueGridProps {
   onMergeWithNext: (cueId: string) => void;
 }
 
+const QC_ISSUE_LABELS: Record<string, string> = {
+  "high-cps": "High CPS",
+  "too-long": "Too Long",
+  overlap: "Overlap",
+  "glossary-mismatch": "Glossary",
+  "empty-translation": "Untranslated",
+};
+
 export function NativeCueGrid({
   cues,
   allCueIndexById,
@@ -75,7 +82,7 @@ export function NativeCueGrid({
     count: cues.length,
     getScrollElement: () => scrollParentRef.current,
     getItemKey: (index) => cues[index]?.id ?? index,
-    estimateSize: () => 152,
+    estimateSize: () => 132,
     overscan: 6,
   });
 
@@ -108,7 +115,9 @@ export function NativeCueGrid({
     if (scrollToCueRequest.focusTarget) {
       const targetId = `trg-${scrollToCueRequest.cueId}`;
       const timer = setTimeout(() => {
-        const el = document.getElementById(targetId) as HTMLTextAreaElement | null;
+        const el = document.getElementById(
+          targetId
+        ) as HTMLTextAreaElement | null;
         if (el) {
           el.focus();
           el.setSelectionRange(el.value.length, el.value.length);
@@ -120,7 +129,7 @@ export function NativeCueGrid({
 
   if (cues.length === 0) {
     return (
-      <div className="flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center dark:border-slate-700 dark:bg-[#090D16]/60">
+      <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 p-6 text-center dark:border-white/10 dark:bg-[#111827]/60">
         <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
           No cues match the current filter.
         </p>
@@ -148,7 +157,7 @@ export function NativeCueGrid({
       onBlurCapture={() => {
         hasFocusedInputRef.current = false;
       }}
-      className="h-[560px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2 dark:border-slate-800 dark:bg-[#090D16]/60"
+      className="h-[540px] overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65"
     >
       <div
         style={{
@@ -168,6 +177,10 @@ export function NativeCueGrid({
           const isLoopingThisCue = loopingCueId === cue.id;
           const splittable = !isTranslating && canSplitCue(cue);
           const mergeable = !isTranslating && docIndex < totalCueCount - 1;
+          const hasIssues = Boolean(qc && qc.issues.length > 0);
+          const hasGlossaryHints = Boolean(
+            qc?.glossaryMismatches && qc.glossaryMismatches.length > 0
+          );
 
           return (
             <div
@@ -181,22 +194,22 @@ export function NativeCueGrid({
                 width: "100%",
                 transform: `translateY(${virtualRow.start}px)`,
               }}
-              className="pb-2"
+              className="pb-1.5"
             >
               <div
                 onClick={() => onSelectCue(cue.id)}
-                className={`rounded-xl border p-3 transition ${
+                className={`rounded-xl border px-3 py-2.5 transition ${
                   isPlayingCue
-                    ? "border-sky-500 bg-sky-50/70 ring-1 ring-sky-500/40 dark:border-sky-400 dark:bg-[#172542] dark:ring-sky-400/35"
+                    ? "border-sky-500/70 bg-sky-50/60 ring-1 ring-sky-500/30 dark:border-sky-400/70 dark:bg-[#142038] dark:ring-sky-400/25"
                     : isSelected
-                      ? "border-indigo-500/60 bg-white shadow-xs dark:border-indigo-400/60 dark:bg-[#131C31]"
-                      : "border-slate-200 bg-white/95 hover:border-slate-300 dark:border-slate-800 dark:bg-[#131C31]/85 dark:hover:border-slate-700"
+                      ? "border-indigo-500/50 bg-white shadow-xs dark:border-indigo-400/50 dark:bg-[#151F33]"
+                      : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
                 }`}
               >
-                {/* Row Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-[#090D16] dark:text-sky-300">
+                {/* Compact Row Header: index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-white/6 dark:text-sky-300">
                       {isPlayingCue && (
                         <span
                           aria-label="Currently playing"
@@ -214,7 +227,7 @@ export function NativeCueGrid({
                         onSeekToCue?.(cue);
                       }}
                       title="Seek video to cue start"
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] text-slate-600 transition hover:bg-sky-500/15 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-300"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-600 transition hover:bg-sky-500/12 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-300"
                     >
                       <Play className="h-2.5 w-2.5 text-sky-500" />
                       {formatSrtTimestamp(cue.startMs)} →{" "}
@@ -222,34 +235,58 @@ export function NativeCueGrid({
                     </button>
 
                     {qc && (
-                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {qc.cps.toFixed(1)} CPS · {qc.maxLineLength} ch
+                      <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-400">
+                        {qc.cps.toFixed(1)} CPS · {qc.maxLineLength}ch
                       </span>
                     )}
+
+                    {/* Compact inline QC issue chips (ONLY on flagged cues — no noisy QC Clean footers) */}
+                    {hasIssues &&
+                      qc?.issues.map((issue) => (
+                        <span
+                          key={issue}
+                          className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                            issue === "glossary-mismatch"
+                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          <AlertTriangle
+                            className="h-2.5 w-2.5"
+                            aria-hidden="true"
+                          />
+                          {QC_ISSUE_LABELS[issue] ?? issue}
+                        </span>
+                      ))}
                   </div>
 
-                  {/* Row Actions */}
+                  {/* Crisp Icon Row Actions */}
                   <div
-                    className="flex flex-wrap items-center gap-1"
+                    className="flex shrink-0 items-center gap-0.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {onPlayLoopCue && (
                       <button
                         type="button"
                         onClick={() => onPlayLoopCue(cue)}
+                        aria-label={
+                          isLoopingThisCue
+                            ? "Stop looping this cue"
+                            : "Loop this cue"
+                        }
+                        aria-pressed={isLoopingThisCue}
                         title={
                           isLoopingThisCue
                             ? "Stop looping this cue"
                             : "Play & loop this cue"
                         }
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition ${
                           isLoopingThisCue
-                            ? "bg-amber-500/20 text-amber-700 ring-1 ring-amber-500/40 dark:text-amber-300"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-slate-800"
+                            ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
+                            : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                         }`}
                       >
-                        <Repeat className="h-3 w-3" aria-hidden="true" />
-                        {isLoopingThisCue ? "Looping" : "Loop"}
+                        <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     )}
 
@@ -257,55 +294,60 @@ export function NativeCueGrid({
                       type="button"
                       disabled={isTranslating}
                       onClick={() => onToggleLock(cue.id)}
+                      aria-label={
+                        cue.userEdited
+                          ? "Unlock cue for AI translation"
+                          : "Lock cue from AI overwrites"
+                      }
+                      aria-pressed={Boolean(cue.userEdited)}
                       title={
                         cue.userEdited
                           ? "Locked (protected from AI overwrites)"
-                          : "Unlocked (AI translation may overwrite)"
+                          : "Lock cue from AI overwrites"
                       }
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-40 ${
                         cue.userEdited
-                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-400 dark:hover:bg-slate-800"
+                          ? "bg-indigo-500/15 text-indigo-600 ring-1 ring-indigo-500/35 dark:text-indigo-300"
+                          : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                       }`}
                     >
                       {cue.userEdited ? (
-                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
-                        <Unlock className="h-3 w-3" aria-hidden="true" />
+                        <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      {cue.userEdited ? "Locked" : "Lock"}
                     </button>
 
                     <button
                       type="button"
                       disabled={!splittable}
                       onClick={() => onSplitCue(cue.id)}
+                      aria-label="Split cue"
                       title="Split cue into two balanced cues"
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                     >
-                      <Scissors className="h-3 w-3" aria-hidden="true" />
-                      Split
+                      <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
                     <button
                       type="button"
                       disabled={!mergeable}
                       onClick={() => onMergeWithNext(cue.id)}
+                      aria-label="Merge with next cue"
                       title="Merge cue with the next cue"
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                     >
-                      <GitMerge className="h-3 w-3" aria-hidden="true" />
-                      Merge
+                      <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
                 {/* Editable Source & Target Columns */}
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor={`src-${cue.id}`}
-                      className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                      className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400"
                     >
                       Source
                     </label>
@@ -315,14 +357,14 @@ export function NativeCueGrid({
                       disabled={isTranslating}
                       onChange={(e) => onChangeSource(cue.id, e.target.value)}
                       onHeightChange={() => virtualizer.measure()}
-                      minHeight={46}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs leading-relaxed text-slate-800 outline-none focus:border-sky-500 disabled:opacity-60 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-200"
+                      minHeight={42}
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-slate-800 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor={`trg-${cue.id}`}
-                      className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400"
+                      className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-sky-600/90 dark:text-sky-400/90"
                     >
                       Translation
                     </label>
@@ -330,42 +372,22 @@ export function NativeCueGrid({
                       id={`trg-${cue.id}`}
                       value={cue.translatedText ?? ""}
                       disabled={isTranslating}
-                      placeholder="Enter translation or run Translate…"
+                      placeholder="Enter translation…"
                       onChange={(e) => onChangeTarget(cue.id, e.target.value)}
                       onHeightChange={() => virtualizer.measure()}
-                      minHeight={46}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 outline-none focus:border-sky-500 disabled:opacity-60 dark:border-slate-700/80 dark:bg-[#0B1220] dark:text-white"
+                      minHeight={42}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0D1424] dark:text-white"
                     />
                   </div>
                 </div>
 
-                {/* QC Badges & Glossary Mismatch Hints */}
-                {qc && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {qc.issues.length === 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                        QC Clean
-                      </span>
-                    ) : (
-                      qc.issues.map((issue) => (
-                        <span
-                          key={issue}
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-                            issue === "glossary-mismatch"
-                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          }`}
-                        >
-                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                          {issue}
-                        </span>
-                      ))
-                    )}
-                    {qc.glossaryMismatches?.map((item) => (
+                {/* Compact Term Lock Mismatch Hint (only when present) */}
+                {hasGlossaryHints && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    {qc?.glossaryMismatches?.map((item) => (
                       <span
                         key={`${item.termId}-${item.source}`}
-                        className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-700 dark:text-rose-300"
+                        className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-700 dark:text-rose-300"
                       >
                         Term Lock: “{item.source}” → “{item.expected}”
                       </span>

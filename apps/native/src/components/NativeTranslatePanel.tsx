@@ -18,12 +18,12 @@ import {
   CheckCircle2,
   Languages,
   Loader2,
+  Lock,
   Play,
   RefreshCw,
   Server,
   Sparkles,
   Square,
-  Wifi,
   X,
 } from "lucide-react";
 import {
@@ -316,7 +316,7 @@ export function NativeTranslatePanel({
   };
 
   const handleTestConnection = async () => {
-    setConnectionStatus("Testing direct Rust HTTP connection…");
+    setConnectionStatus("Testing connection…");
     persistCurrentSettings();
     if (mode === "ollama") {
       await handleFetchOllamaModels();
@@ -368,7 +368,7 @@ export function NativeTranslatePanel({
         });
         onApplyTranslatedDoc(result.doc);
         setRunMessage(
-          `Direct MT finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+          `MT finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
         );
       } else if (mode === "hybrid") {
         const result = await polishTranslatedDocumentDirect({
@@ -404,7 +404,7 @@ export function NativeTranslatePanel({
         });
         onApplyTranslatedDoc(result.doc);
         setRunMessage(
-          `${mode === "ollama" ? "Direct Ollama" : "Direct BYOK AI"} finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+          `${mode === "ollama" ? "Ollama" : "AI"} finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
         );
       }
     } catch (err) {
@@ -421,29 +421,24 @@ export function NativeTranslatePanel({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+    <section className="flex h-full min-h-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-[#111827]">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-white/8">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Native Direct Translate
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              CORS-free Rust HTTP • Zero /api/mt-proxy • Keys stay on-device
-            </p>
-          </div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Translate
+          </h2>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-          <Wifi className="h-3 w-3" />
-          Direct HTTP
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+          <Lock className="h-3 w-3" />
+          Local &amp; Private
         </span>
       </div>
 
       {extractBanner && (
         <div
           role="status"
-          className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200"
+          className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200"
         >
           <div className="space-y-1.5">
             <p className="font-medium">{extractBanner.message}</p>
@@ -479,7 +474,7 @@ export function NativeTranslatePanel({
       )}
 
       {/* Mode Switcher */}
-      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-[#090D16]">
+      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/8 dark:bg-[#0B101B]">
         {(
           [
             { id: "ollama", label: "Ollama" },
@@ -495,7 +490,7 @@ export function NativeTranslatePanel({
             onClick={() => setMode(tab.id)}
             className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
               mode === tab.id
-                ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
+                ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
@@ -513,39 +508,39 @@ export function NativeTranslatePanel({
           onChange={setSourceLang}
         />
         <LanguageSearchInput
-          label="Target Language (126+)"
+          label="Target Language"
           value={targetLang}
           onChange={setTargetLang}
         />
       </div>
 
       {/* Engine Configuration */}
-      <div className="mt-3 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090D16]">
+      <div className="mt-3 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-white/8 dark:bg-[#0B101B]">
         {mode === "ollama" && (
           <>
             <div>
               <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 <Server className="h-3 w-3" />
-                Ollama Server URL (Local, LAN, or HTTPS)
+                Ollama Server URL
               </label>
               <div className="flex gap-1.5">
                 <input
                   type="url"
                   value={ollamaBaseUrl}
                   onChange={(e) => setOllamaBaseUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:11434 or https://ollama.nifael06.site"
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                  placeholder="http://127.0.0.1:11434 or https://ollama.example.com"
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
                 <button
                   type="button"
                   disabled={fetchingOllama || isTranslating}
                   onClick={() => void handleFetchOllamaModels()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-white/8"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${fetchingOllama ? "animate-spin" : ""}`}
                   />
-                  /api/tags
+                  Fetch Models
                 </button>
               </div>
             </div>
@@ -558,7 +553,7 @@ export function NativeTranslatePanel({
                 <select
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 >
                   {ollamaModels.map((m) => (
                     <option key={m.name} value={m.name}>
@@ -573,7 +568,7 @@ export function NativeTranslatePanel({
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
                   placeholder="qwen3:14b"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
               )}
             </div>
@@ -593,7 +588,7 @@ export function NativeTranslatePanel({
                     setAiModel(PROVIDER_DEFAULTS[next].defaultModel);
                     setAiBaseUrl(PROVIDER_DEFAULTS[next].defaultBaseUrl);
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 >
                   {BYOK_AI_PROVIDERS.map((p) => (
                     <option key={p} value={p}>
@@ -608,7 +603,7 @@ export function NativeTranslatePanel({
                   type="text"
                   value={aiModel}
                   onChange={(e) => setAiModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
               </label>
             </div>
@@ -616,9 +611,9 @@ export function NativeTranslatePanel({
               type="password"
               value={aiApiKey}
               onChange={(e) => setAiApiKey(e.target.value)}
-              placeholder="BYOK API key (stored locally on this device only)"
+              placeholder="API key (stored locally on this device only)"
               autoComplete="off"
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
             />
             {aiProvider === "custom" && (
               <input
@@ -626,20 +621,20 @@ export function NativeTranslatePanel({
                 value={aiBaseUrl}
                 onChange={(e) => setAiBaseUrl(e.target.value)}
                 placeholder="OpenAI-compatible Base URL (e.g. http://127.0.0.1:11434/v1)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
           </div>
         )}
 
         {(mode === "mt" || mode === "hybrid") && (
-          <div className="space-y-2 border-t border-slate-200 pt-2 first:border-t-0 first:pt-0 dark:border-slate-800">
+          <div className="space-y-2 border-t border-slate-200 pt-2 first:border-t-0 first:pt-0 dark:border-white/8">
             <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-              Direct MT Engine
+              Machine Translation Engine
               <select
                 value={mtProvider}
                 onChange={(e) => setMtProvider(e.target.value as MtProviderId)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               >
                 {DIRECT_MT_PROVIDERS.map((p) => (
                   <option key={p} value={p}>
@@ -655,7 +650,7 @@ export function NativeTranslatePanel({
                 onChange={(e) => setMtApiKey(e.target.value)}
                 placeholder={`${MT_PROVIDER_META[mtProvider].label} API key`}
                 autoComplete="off"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mtProvider === "microsoft-translator" && (
@@ -664,7 +659,7 @@ export function NativeTranslatePanel({
                 value={mtRegion}
                 onChange={(e) => setMtRegion(e.target.value)}
                 placeholder="Azure Region (e.g. southeastasia)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mtProvider === "libretranslate" && (
@@ -673,7 +668,7 @@ export function NativeTranslatePanel({
                 value={mtBaseUrl}
                 onChange={(e) => setMtBaseUrl(e.target.value)}
                 placeholder="LibreTranslate URL (e.g. http://127.0.0.1:5000)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mode === "hybrid" && (
@@ -687,7 +682,7 @@ export function NativeTranslatePanel({
                     className={`rounded-md px-2 py-0.5 font-medium ${
                       hybridScope === sc
                         ? "bg-sky-600 text-white"
-                        : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                        : "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300"
                     }`}
                   >
                     {sc === "all" ? "All Cues" : "QC Flagged Only"}
@@ -704,7 +699,7 @@ export function NativeTranslatePanel({
             value={toneNote}
             onChange={(e) => setToneNote(e.target.value)}
             placeholder="Optional tone/style instruction (e.g. concise anime subs)"
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
           />
         )}
       </div>
@@ -715,7 +710,7 @@ export function NativeTranslatePanel({
           <Languages className="h-3.5 w-3.5 text-sky-500" />
           Term Lock:{" "}
           {termLockEnabled
-            ? `${termLockTerms.filter((t) => t.enabled).length} active terms injected`
+            ? `${termLockTerms.filter((t) => t.enabled).length} active terms`
             : "Paused"}
         </span>
         <button
@@ -729,7 +724,7 @@ export function NativeTranslatePanel({
       </div>
 
       {connectionStatus && (
-        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-300">
+        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
           {connectionStatus}
         </p>
       )}
@@ -769,9 +764,11 @@ export function NativeTranslatePanel({
               {progress.completedCues}/{progress.totalCues} cues (batch{" "}
               {progress.currentBatch}/{progress.totalBatches})
             </span>
-            <span className="font-mono">${progress.spentUsd.toFixed(4)}</span>
+            <span className="font-mono tabular-nums">
+              ${progress.spentUsd.toFixed(4)}
+            </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
             <div
               className="h-full rounded-full bg-sky-500 transition-all"
               style={{

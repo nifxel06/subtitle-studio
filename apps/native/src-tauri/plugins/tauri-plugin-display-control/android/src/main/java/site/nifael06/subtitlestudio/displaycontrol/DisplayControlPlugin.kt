@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.WindowManager
+import android.webkit.WebView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -13,6 +15,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import kotlin.math.ceil
 
 @InvokeArg
 class ToggleArgs {
@@ -26,6 +29,91 @@ class OrientationArgs {
 
 @TauriPlugin
 class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
+    private var hostWebView: WebView? = null
+    private var lastInsetCss: String? = null
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        hostWebView = webView
+        activity.runOnUiThread {
+            val window = activity.window
+            val decor = window.decorView
+            val controller = WindowInsetsControllerCompat(window, decor)
+            controller.isAppearanceLightStatusBars = false
+            ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
+                pushSafeAreaInsets(insets, force = false)
+                ViewCompat.onApplyWindowInsets(view, insets)
+            }
+            ViewCompat.getRootWindowInsets(decor)?.let { insets ->
+                pushSafeAreaInsets(insets, force = true)
+            }
+            ViewCompat.requestApplyInsets(decor)
+        }
+    }
+
+    private fun readSafeAreaDp(insets: WindowInsetsCompat?): DoubleArray {
+        val bars = insets?.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        )
+        val density = activity.resources.displayMetrics.density.toDouble().coerceAtLeast(1.0)
+        val top = ((bars?.top ?: 0).toDouble() / density).coerceAtLeast(0.0)
+        val right = ((bars?.right ?: 0).toDouble() / density).coerceAtLeast(0.0)
+        val bottom = ((bars?.bottom ?: 0).toDouble() / density).coerceAtLeast(0.0)
+        val left = ((bars?.left ?: 0).toDouble() / density).coerceAtLeast(0.0)
+        return doubleArrayOf(top, right, bottom, left)
+    }
+
+    private fun pushSafeAreaInsets(insets: WindowInsetsCompat, force: Boolean) {
+        val webView = hostWebView ?: return
+        val dp = readSafeAreaDp(insets)
+        val topPx = ceil(dp[0]).toInt()
+        val rightPx = ceil(dp[1]).toInt()
+        val bottomPx = ceil(dp[2]).toInt()
+        val leftPx = ceil(dp[3]).toInt()
+
+        val signature = "$topPx,$rightPx,$bottomPx,$leftPx"
+        if (!force && signature == lastInsetCss) {
+            return
+        }
+        lastInsetCss = signature
+
+        val js = """
+            (function(){
+              var r = document.documentElement;
+              if (!r) return;
+              r.style.setProperty('--native-safe-top', '${topPx}px');
+              r.style.setProperty('--native-safe-right', '${rightPx}px');
+              r.style.setProperty('--native-safe-bottom', '${bottomPx}px');
+              r.style.setProperty('--native-safe-left', '${leftPx}px');
+              window.dispatchEvent(new Event('resize'));
+            })();
+        """.trimIndent()
+        webView.post {
+            try {
+                webView.evaluateJavascript(js, null)
+            } catch (_: Exception) {
+                // Ignore if WebView is being destroyed
+            }
+        }
+    }
+
+    @Command
+    fun getSafeAreaInsets(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                val rootInsets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                val dp = readSafeAreaDp(rootInsets)
+                val result = JSObject()
+                result.put("top", dp[0])
+                result.put("right", dp[1])
+                result.put("bottom", dp[2])
+                result.put("left", dp[3])
+                invoke.resolve(result)
+            } catch (ex: Exception) {
+                invoke.reject(ex.message ?: "Failed to read Android safe-area insets")
+            }
+        }
+    }
 
     @Command
     fun setFullscreen(invoke: Invoke) {
@@ -49,6 +137,7 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                         }
                     } else {
                         controller.show(WindowInsetsCompat.Type.systemBars())
+                        controller.isAppearanceLightStatusBars = false
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             val params = window.attributes
                             params.layoutInDisplayCutoutMode =
@@ -56,7 +145,7 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                             window.attributes = params
                         }
                     }
-                    window.decorView.requestApplyInsets()
+                    ViewCompat.requestApplyInsets(window.decorView)
                     val result = JSObject()
                     result.put("applied", true)
                     result.put("active", enabled)
@@ -96,14 +185,27 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun supportsOrientationLockOnDevice(): Boolean {
+        // Android 16 (API 36) and large-screen tablet OEMs (sw600dp+) ignore app-level
+        // requestedOrientation calls; only advertise orientation lock on phone-sized displays.
+        return activity.resources.configuration.smallestScreenWidthDp < 600
+    }
+
     @Command
     fun setOrientation(invoke: Invoke) {
         try {
             val args = invoke.parseArgs(OrientationArgs::class.java)
             val normalized = args.mode.trim().lowercase()
+            if (!supportsOrientationLockOnDevice()) {
+                val result = JSObject()
+                result.put("applied", false)
+                result.put("active", false)
+                invoke.resolve(result)
+                return
+            }
             val requested = when (normalized) {
-                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 "auto" -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 else -> {
                     invoke.reject("Invalid orientation mode '${args.mode}': expected 'auto', 'landscape', or 'portrait'.")
@@ -128,10 +230,15 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun getDisplayCapabilities(invoke: Invoke) {
+        activity.runOnUiThread {
+            ViewCompat.getRootWindowInsets(activity.window.decorView)?.let { insets ->
+                pushSafeAreaInsets(insets, force = true)
+            }
+        }
         val result = JSObject()
         result.put("supportsFullscreen", true)
         result.put("supportsKeepScreenOn", true)
-        result.put("supportsOrientationLock", true)
+        result.put("supportsOrientationLock", supportsOrientationLockOnDevice())
         result.put("platform", "android")
         invoke.resolve(result)
     }

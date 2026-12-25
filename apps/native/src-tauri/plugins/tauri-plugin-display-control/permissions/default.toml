@@ -9,4 +9,5 @@ permissions = [
   "allow-set-keep-screen-on",
   "allow-set-orientation",
   "allow-get-display-capabilities",
+  "allow-get-safe-area-insets",
 ]

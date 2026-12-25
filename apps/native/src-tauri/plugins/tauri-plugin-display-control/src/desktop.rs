@@ -1,7 +1,7 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime, Window};
 
-use crate::models::{DisplayActionResult, DisplayCapabilities, OrientationMode};
+use crate::models::{DisplayActionResult, DisplayCapabilities, OrientationMode, SafeAreaInsets};
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
@@ -43,5 +43,9 @@ impl<R: Runtime> DisplayControl<R> {
 
     pub fn get_display_capabilities(&self) -> Result<DisplayCapabilities, String> {
         Ok(DisplayCapabilities::desktop())
+    }
+
+    pub fn get_safe_area_insets(&self) -> Result<SafeAreaInsets, String> {
+        Ok(SafeAreaInsets::default())
     }
 }

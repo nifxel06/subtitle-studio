@@ -13,12 +13,10 @@ import {
   AlertCircle,
   Film,
   Loader2,
-  Minimize2,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
-  SlidersHorizontal,
   Volume2,
 } from "lucide-react";
 import type { OrientationMode } from "../../lib/native/displayControl";
@@ -74,6 +72,7 @@ export interface VideoViewportProps {
   onToggleOrientation: () => void;
   onChangeStudioSplitPreset: (preset: StudioSplitPreset) => void;
   onToggleStudioVideoCollapsed: () => void;
+  externalOverlayOpen?: boolean;
 }
 
 interface GestureFeedback {
@@ -114,6 +113,7 @@ export function VideoViewport({
   onToggleOrientation,
   onChangeStudioSplitPreset,
   onToggleStudioVideoCollapsed,
+  externalOverlayOpen = false,
 }: VideoViewportProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -122,7 +122,7 @@ export function VideoViewport({
   const dockedBarRef = useRef<HTMLDivElement | null>(null);
 
   const [hudVisible, setHudVisible] = useState(true);
-  const [streamPopoverOpen, setStreamPopoverOpen] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [hudInteracting, setHudInteracting] = useState(false);
   const [gestureFeedback, setGestureFeedback] =
     useState<GestureFeedback | null>(null);
@@ -146,7 +146,7 @@ export function VideoViewport({
     shellMode,
     hudVisible,
     status: snapshot.status,
-    streamPopoverOpen,
+    streamPopoverOpen: popoverOpen,
     hudInteracting,
   });
 
@@ -156,8 +156,10 @@ export function VideoViewport({
     if (controlsOverlayRef.current) regions.push(controlsOverlayRef.current);
     if (dockedBarRef.current) regions.push(dockedBarRef.current);
     if (typeof document !== "undefined") {
-      for (const dialog of document.querySelectorAll('[role="dialog"]')) {
-        regions.push(dialog);
+      for (const el of document.querySelectorAll(
+        '[role="dialog"], [data-air-video-popover="true"]'
+      )) {
+        regions.push(el);
       }
     }
     return regions;
@@ -195,6 +197,8 @@ export function VideoViewport({
     shellMode,
     isFullscreen,
     effectiveWatchHudVisible,
+    popoverOpen,
+    externalOverlayOpen,
     orientationMode,
     studioSplitPreset,
     studioVideoCollapsed,
@@ -262,7 +266,7 @@ export function VideoViewport({
       shellMode,
       hudVisible,
       status: snapshot.status,
-      streamPopoverOpen,
+      streamPopoverOpen: popoverOpen,
       hudInteracting,
     });
     if (!shouldHide) return;
@@ -281,7 +285,7 @@ export function VideoViewport({
     shellMode,
     hudVisible,
     snapshot.status,
-    streamPopoverOpen,
+    popoverOpen,
     hudInteracting,
   ]);
 
@@ -294,7 +298,7 @@ export function VideoViewport({
         shellMode,
         hudVisible: true,
         status: snapshot.status,
-        streamPopoverOpen,
+        streamPopoverOpen: popoverOpen,
         hudInteracting,
       })
     ) {
@@ -308,7 +312,7 @@ export function VideoViewport({
     isFullscreen,
     shellMode,
     snapshot.status,
-    streamPopoverOpen,
+    popoverOpen,
     hudInteracting,
   ]);
 
@@ -492,8 +496,8 @@ export function VideoViewport({
       className={
         isFullscreen
           ? "native-video-fullscreen-shell fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-black"
-          : `overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-[#131C31] ${
-              isWatch ? "flex flex-1 flex-col" : "sticky top-16 z-10 lg:static"
+          : `rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/8 dark:bg-[#111827] ${
+              isWatch ? "flex flex-1 flex-col overflow-hidden" : "sticky top-14 z-10 lg:static"
             }`
       }
     >
@@ -504,17 +508,17 @@ export function VideoViewport({
           isFullscreen
             ? "min-h-0 flex-1"
             : isWatch
-              ? "min-h-[360px] flex-1 sm:min-h-[520px] lg:min-h-[620px]"
+              ? "min-h-[240px] flex-1"
               : studioVideoCollapsed
-                ? "aspect-video max-lg:h-0 max-lg:overflow-hidden max-lg:aspect-auto"
-                : "aspect-video"
+                ? "aspect-video overflow-hidden rounded-t-2xl max-lg:h-0 max-lg:aspect-auto"
+                : "aspect-video overflow-hidden rounded-t-2xl"
         }`}
       >
-        {/* Layer z-0: ONE persistent <video> element — never unmounts on Watch/Studio/Fullscreen/Collapse */}
+        {/* Layer z-0: ONE persistent <video> element — absolute inset-0 guarantees full stage bounds (never collapses to 150px intrinsic height) */}
         <video
           ref={videoRef}
           playsInline
-          className="relative z-0 h-full w-full object-contain"
+          className="absolute inset-0 z-0 h-full w-full object-contain"
         />
 
         {/* Layer z-10: Dedicated Watch/Fullscreen touch & pointer gesture capture layer */}
@@ -529,30 +533,25 @@ export function VideoViewport({
           />
         )}
 
-        {/* Idle / Empty State */}
+        {/* Minimal Idle / Empty State */}
         {!snapshot.source && (
           <div
             data-air-video-controls=""
             data-gesture-ignore="true"
-            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-slate-900 via-[#0E172A] to-[#090D16] p-4 text-center text-white"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#090D16] p-5 text-center text-white"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-500/30 bg-sky-500/10">
-              <Film className="h-6 w-6 text-sky-400" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
+              <Film className="h-5 w-5 text-slate-300" />
             </div>
-            <div>
-              <p className="text-sm font-semibold text-white">
-                Open a Local Video or Stream
-              </p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                MKV, MP4, WebM, MOV • Native GStreamer / mpv / Media3 / LibVLC
-              </p>
-            </div>
+            <p className="text-sm font-medium text-slate-200">
+              Open a video to preview
+            </p>
             <button
               type="button"
               onClick={onOpenVideoFile}
-              className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
+              className="rounded-xl border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
             >
-              Open Video File
+              Open Video
             </button>
           </div>
         )}
@@ -624,7 +623,7 @@ export function VideoViewport({
           data-air-video-controls=""
           className={`pointer-events-none absolute inset-x-0 z-20 ${
             isImmersiveWatch && effectiveWatchHudVisible
-              ? "bottom-28 sm:bottom-32"
+              ? "bottom-24 sm:bottom-28"
               : isFullscreen
                 ? "bottom-4 sm:bottom-6"
                 : "bottom-2"
@@ -659,7 +658,6 @@ export function VideoViewport({
               mkvTrackCount={mkvTrackCount}
               mkvInspecting={mkvInspecting}
               onOpenMkvTracks={onOpenMkvTracks}
-              onOpenVideoFile={onOpenVideoFile}
               onOpenStreamUrl={onOpenStreamUrl}
               onTogglePlayPause={() => void adapter.togglePlayPause()}
               onStepBy={(delta) => void adapter.stepBy(delta)}
@@ -677,44 +675,19 @@ export function VideoViewport({
               onEditCurrentCue={onEditCurrentCue}
               onToggleFullscreen={onToggleFullscreen}
               onToggleOrientation={onToggleOrientation}
-              onStreamPopoverChange={setStreamPopoverOpen}
+              onPopoverOpenChange={setPopoverOpen}
               onHudInteractionChange={setHudInteracting}
             />
-          )}
-
-          {/* Subtle fallback corner controls when HUD auto-hides in fullscreen */}
-          {isFullscreen && !effectiveWatchHudVisible && (
-            <div
-              data-air-video-controls=""
-              data-gesture-ignore="true"
-              className="safe-area-hud pointer-events-none absolute inset-0 z-30 flex items-start justify-end"
-            >
-              <div className="pointer-events-auto flex items-center gap-1.5 opacity-45 transition-opacity hover:opacity-100 focus-within:opacity-100">
-                <button
-                  type="button"
-                  onClick={bumpHudVisibility}
-                  aria-label="Show player controls"
-                  className="native-touch-target inline-flex items-center gap-1 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-medium text-white backdrop-blur-md hover:bg-slate-900"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>Controls</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleFullscreen}
-                  aria-label="Exit fullscreen"
-                  className="native-touch-target inline-flex items-center justify-center rounded-lg bg-slate-950/75 p-1.5 text-white backdrop-blur-md hover:bg-slate-900"
-                >
-                  <Minimize2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
           )}
         </div>
       </div>
 
       {/* Studio Mode Docked Transport Bar */}
-      <div ref={dockedBarRef} data-air-video-controls="">
+      <div
+        ref={dockedBarRef}
+        data-air-video-controls=""
+        className={!isImmersiveWatch ? "rounded-b-2xl" : undefined}
+      >
         {!isImmersiveWatch && (
           <TransportBar
             snapshot={snapshot}
@@ -732,7 +705,6 @@ export function VideoViewport({
             mkvTrackCount={mkvTrackCount}
             mkvInspecting={mkvInspecting}
             onOpenMkvTracks={onOpenMkvTracks}
-            onOpenVideoFile={onOpenVideoFile}
             onOpenStreamUrl={onOpenStreamUrl}
             onTogglePlayPause={() => void adapter.togglePlayPause()}
             onStepBy={(delta) => void adapter.stepBy(delta)}
@@ -744,11 +716,11 @@ export function VideoViewport({
             onSelectAudioTrack={(id) => void adapter.selectAudioTrack(id)}
             onSelectSubtitleTrack={(id) => void adapter.selectSubtitleTrack(id)}
             onChangeEngine={onChangeEngine}
-            onChangeShellMode={onChangeShellMode}
             onToggleFullscreen={onToggleFullscreen}
             onToggleOrientation={onToggleOrientation}
             onChangeStudioSplitPreset={onChangeStudioSplitPreset}
             onToggleStudioVideoCollapsed={onToggleStudioVideoCollapsed}
+            onPopoverOpenChange={setPopoverOpen}
           />
         )}
       </div>

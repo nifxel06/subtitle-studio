@@ -71,6 +71,15 @@ pub struct DisplayActionResult {
     pub active: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafeAreaInsets {
+    pub top: f64,
+    pub bottom: f64,
+    pub left: f64,
+    pub right: f64,
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,5 +144,29 @@ mod tests {
         assert!(serialized.contains("\"supportsFullscreen\":true"));
         assert!(serialized.contains("\"supportsKeepScreenOn\":true"));
         assert!(serialized.contains("\"supportsOrientationLock\":true"));
+    }
+
+    #[test]
+    fn safe_area_insets_default_and_serde_round_trip() {
+        let zero = SafeAreaInsets::default();
+        assert_eq!(zero.top, 0.0);
+        assert_eq!(zero.bottom, 0.0);
+        assert_eq!(zero.left, 0.0);
+        assert_eq!(zero.right, 0.0);
+
+        let insets = SafeAreaInsets {
+            top: 28.5,
+            bottom: 16.0,
+            left: 12.0,
+            right: 0.0,
+        };
+        let json = serde_json::to_string(&insets).expect("serialize insets");
+        assert!(json.contains("\"top\":28.5"));
+        assert!(json.contains("\"bottom\":16.0"));
+        assert!(json.contains("\"left\":12.0"));
+        assert!(json.contains("\"right\":0.0"));
+
+        let decoded: SafeAreaInsets = serde_json::from_str(&json).expect("deserialize insets");
+        assert_eq!(decoded, insets);
     }
 }

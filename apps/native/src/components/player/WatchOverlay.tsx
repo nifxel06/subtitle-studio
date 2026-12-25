@@ -29,7 +29,6 @@ export interface WatchOverlayProps {
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
-  onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
   onStepBy: (deltaMs: number) => void;
@@ -45,7 +44,7 @@ export interface WatchOverlayProps {
   onEditCurrentCue: () => void;
   onToggleFullscreen: () => void;
   onToggleOrientation: () => void;
-  onStreamPopoverChange: (open: boolean) => void;
+  onPopoverOpenChange: (open: boolean) => void;
   onHudInteractionChange?: (interacting: boolean) => void;
 }
 
@@ -62,7 +61,6 @@ export function WatchOverlay({
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
-  onOpenVideoFile,
   onOpenStreamUrl,
   onTogglePlayPause,
   onStepBy,
@@ -78,7 +76,7 @@ export function WatchOverlay({
   onEditCurrentCue,
   onToggleFullscreen,
   onToggleOrientation,
-  onStreamPopoverChange,
+  onPopoverOpenChange,
   onHudInteractionChange,
 }: WatchOverlayProps) {
   return (
@@ -94,78 +92,84 @@ export function WatchOverlay({
         onPointerDown={() => onHudInteractionChange?.(true)}
         onPointerUp={() => onHudInteractionChange?.(false)}
         onPointerCancel={() => onHudInteractionChange?.(false)}
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 px-3 py-2 text-white backdrop-blur-md ${
+        className={`flex flex-nowrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-white shadow-lg backdrop-blur-md ${
           visible ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <Film className="h-4 w-4 shrink-0 text-sky-400" />
-          <span className="truncate text-xs font-semibold sm:text-sm">
+          <span className="truncate text-xs font-medium text-slate-100 sm:text-sm">
             {snapshot.source?.name ?? "No video loaded"}
-          </span>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium uppercase text-sky-300">
-            {snapshot.enginePreference}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
           {canInspectMkv && onOpenMkvTracks && (
             <button
               type="button"
               onClick={onOpenMkvTracks}
-              className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+              title="Extract & Translate embedded MKV subtitles"
+              className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 text-xs font-medium text-white transition hover:bg-indigo-500"
             >
               {mkvInspecting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Languages className="h-3.5 w-3.5" />
               )}
-              <span>Extract &amp; Translate</span>
+              <span className="hidden md:inline">Extract &amp; Translate</span>
               {!mkvInspecting && mkvTrackCount > 0 && (
-                <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-bold">
+                <span className="rounded-full bg-white/20 px-1.5 text-[10px] font-semibold tabular-nums">
                   {mkvTrackCount}
                 </span>
               )}
             </button>
           )}
+
           <button
             type="button"
             onClick={onEditCurrentCue}
-            className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-500"
+            title="Edit subtitle cue at current timestamp"
+            className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 text-xs font-medium text-white transition hover:bg-sky-500"
           >
             <Edit3 className="h-3.5 w-3.5" />
-            <span>Edit Current Cue</span>
+            <span className="hidden sm:inline">Edit Cue</span>
           </button>
+
           <button
             type="button"
             onClick={onSwitchToStudio}
-            className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20"
+            title="Switch to Studio Mode"
+            className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-xs font-medium text-slate-100 transition hover:bg-white/20"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Studio Mode</span>
+            <span className="hidden sm:inline">Studio</span>
           </button>
+
           {supportsOrientationLock && (
             <button
               type="button"
               onClick={onToggleOrientation}
               aria-pressed={orientationMode === "landscape"}
-              title={
+              aria-label={
                 orientationMode === "landscape"
-                  ? "Unlock screen rotation (Auto)"
+                  ? "Unlock screen rotation"
                   : "Lock landscape orientation"
               }
-              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              title={
+                orientationMode === "landscape"
+                  ? "Unlock rotation (Auto)"
+                  : "Lock landscape"
+              }
+              className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
                 orientationMode === "landscape"
                   ? "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/50"
                   : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {orientationMode === "landscape" ? "Landscape" : "Rotate"}
-              </span>
             </button>
           )}
+
           {supportsFullscreen && (
             <button
               type="button"
@@ -175,9 +179,9 @@ export function WatchOverlay({
               title={
                 isFullscreen ? "Exit Fullscreen (F / Esc)" : "Fullscreen (F)"
               }
-              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+              className={`native-touch-target inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium transition ${
                 isFullscreen
-                  ? "bg-sky-600 text-white hover:bg-sky-500"
+                  ? "bg-white/15 text-white hover:bg-white/25"
                   : "bg-white/10 text-white hover:bg-white/20"
               }`}
             >
@@ -186,9 +190,7 @@ export function WatchOverlay({
               ) : (
                 <Maximize2 className="h-3.5 w-3.5" />
               )}
-              <span className="hidden sm:inline">
-                {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-              </span>
+              {isFullscreen && <span className="hidden sm:inline">Exit</span>}
             </button>
           )}
         </div>
@@ -212,7 +214,6 @@ export function WatchOverlay({
           mkvTrackCount={mkvTrackCount}
           mkvInspecting={mkvInspecting}
           onOpenMkvTracks={onOpenMkvTracks}
-          onOpenVideoFile={onOpenVideoFile}
           onOpenStreamUrl={onOpenStreamUrl}
           onTogglePlayPause={onTogglePlayPause}
           onStepBy={onStepBy}
@@ -224,12 +225,9 @@ export function WatchOverlay({
           onSelectAudioTrack={onSelectAudioTrack}
           onSelectSubtitleTrack={onSelectSubtitleTrack}
           onChangeEngine={onChangeEngine}
-          onChangeShellMode={(mode) => {
-            if (mode === "studio") onSwitchToStudio();
-          }}
           onToggleFullscreen={onToggleFullscreen}
           onToggleOrientation={onToggleOrientation}
-          onStreamPopoverChange={onStreamPopoverChange}
+          onPopoverOpenChange={onPopoverOpenChange}
           onHudInteractionChange={onHudInteractionChange}
         />
       </div>

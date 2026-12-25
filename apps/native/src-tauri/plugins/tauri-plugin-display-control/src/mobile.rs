@@ -5,8 +5,8 @@ use tauri::{
 };
 
 use crate::models::{
-    DisplayActionResult, DisplayCapabilities, OrientationMode, SetFullscreenRequest,
-    SetKeepScreenOnRequest, SetOrientationRequest,
+    DisplayActionResult, DisplayCapabilities, OrientationMode, SafeAreaInsets,
+    SetFullscreenRequest, SetKeepScreenOnRequest, SetOrientationRequest,
 };
 
 #[cfg(target_os = "android")]
@@ -60,5 +60,11 @@ impl<R: Runtime> DisplayControl<R> {
         self.0
             .run_mobile_plugin("getDisplayCapabilities", ())
             .map_err(|err| format!("Android getDisplayCapabilities failed: {err}"))
+    }
+
+    pub fn get_safe_area_insets(&self) -> Result<SafeAreaInsets, String> {
+        self.0
+            .run_mobile_plugin("getSafeAreaInsets", ())
+            .map_err(|err| format!("Android getSafeAreaInsets failed: {err}"))
     }
 }

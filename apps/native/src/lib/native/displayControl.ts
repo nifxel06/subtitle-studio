@@ -15,6 +15,26 @@ export interface DisplayActionResult {
   active: boolean;
 }
 
+export interface SafeAreaInsets {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+export const ZERO_SAFE_AREA_INSETS: SafeAreaInsets = {
+  top: 0,
+  bottom: 0,
+  left: 0,
+  right: 0,
+};
+
+export interface CssStyleTarget {
+  style: {
+    setProperty: (property: string, value: string) => void;
+  };
+}
+
 export interface DisplayControlTransport {
   invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
   isTauri: () => boolean;
@@ -203,6 +223,63 @@ export async function setOrientationLock(
   }
 
   return { applied: false, active: false };
+}
+
+function sanitizeInsetValue(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+  return Math.ceil(value);
+}
+
+export async function getNativeSafeAreaInsets(
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<SafeAreaInsets> {
+  if (!transport.isTauri()) {
+    return { ...ZERO_SAFE_AREA_INSETS };
+  }
+
+  try {
+    const res = await transport.invoke<Partial<SafeAreaInsets>>(
+      "plugin:display-control|get_safe_area_insets"
+    );
+    if (res && typeof res === "object") {
+      return {
+        top: sanitizeInsetValue(res.top),
+        bottom: sanitizeInsetValue(res.bottom),
+        left: sanitizeInsetValue(res.left),
+        right: sanitizeInsetValue(res.right),
+      };
+    }
+  } catch {
+    // Fall back cleanly to zero insets if command is unavailable
+  }
+
+  return { ...ZERO_SAFE_AREA_INSETS };
+}
+
+export function applySafeAreaCssVars(
+  insets: SafeAreaInsets,
+  target?: CssStyleTarget | null
+): void {
+  const root =
+    target !== undefined
+      ? target
+      : typeof document !== "undefined"
+        ? document.documentElement
+        : null;
+  if (!root) return;
+
+  root.style.setProperty("--native-safe-top", `${sanitizeInsetValue(insets.top)}px`);
+  root.style.setProperty(
+    "--native-safe-bottom",
+    `${sanitizeInsetValue(insets.bottom)}px`
+  );
+  root.style.setProperty("--native-safe-left", `${sanitizeInsetValue(insets.left)}px`);
+  root.style.setProperty(
+    "--native-safe-right",
+    `${sanitizeInsetValue(insets.right)}px`
+  );
 }
 
 export interface WakeLockControllerOptions {

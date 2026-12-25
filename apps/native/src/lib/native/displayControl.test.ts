@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   WakeLockController,
+  applySafeAreaCssVars,
   getDisplayCapabilities,
+  getNativeSafeAreaInsets,
   setNativeFullscreen,
   setOrientationLock,
   type DisplayControlTransport,
@@ -218,5 +220,38 @@ describe("displayControl bridge", () => {
 
     expect(lateRelease).toHaveBeenCalledTimes(1);
     expect(controller.isHoldingWakeLock()).toBe(false);
+  });
+
+  it("queries and sanitizes native safe-area insets in Tauri and returns zeros in browser preview", async () => {
+    const tauriTransport = createMockTransport(true, async (cmd) => {
+      expect(cmd).toBe("plugin:display-control|get_safe_area_insets");
+      return { top: 28.4, bottom: 16.1, left: -5, right: Number.NaN };
+    });
+
+    const nativeInsets = await getNativeSafeAreaInsets(tauriTransport);
+    expect(nativeInsets).toEqual({ top: 29, bottom: 17, left: 0, right: 0 });
+
+    const browserTransport = createMockTransport(false);
+    const browserInsets = await getNativeSafeAreaInsets(browserTransport);
+    expect(browserInsets).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("writes --native-safe-* CSS variables cleanly via applySafeAreaCssVars", () => {
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      style: {
+        setProperty: (k: string, v: string) => {
+          props.set(k, v);
+        },
+      },
+    };
+
+    applySafeAreaCssVars({ top: 32, bottom: 20, left: 0, right: 12 }, fakeRoot);
+
+    expect(props.get("--native-safe-top")).toBe("32px");
+    expect(props.get("--native-safe-bottom")).toBe("20px");
+    expect(props.get("--native-safe-left")).toBe("0px");
+    expect(props.get("--native-safe-right")).toBe("12px");
   });
 });
