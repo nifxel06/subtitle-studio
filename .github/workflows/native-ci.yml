@@ -362,9 +362,17 @@ jobs:
         run: |
           set -euo pipefail
           GRADLE_PROPS="apps/native/src-tauri/gen/android/gradle.properties"
-          if ! grep -q '^android\.sourceset\.disallowProvider=' "${GRADLE_PROPS}"; then
-            printf '\nandroid.sourceset.disallowProvider=false\n' >> "${GRADLE_PROPS}"
-          fi
+          set_gradle_prop() {
+            local key="$1"
+            local val="$2"
+            if grep -q "^${key}=" "${GRADLE_PROPS}"; then
+              sed -i "s|^${key}=.*|${key}=${val}|" "${GRADLE_PROPS}"
+            else
+              printf '\n%s=%s\n' "${key}" "${val}" >> "${GRADLE_PROPS}"
+            fi
+          }
+          set_gradle_prop "android.sourceset.disallowProvider" "false"
+          set_gradle_prop "org.gradle.configuration-cache" "false"
 
       - name: Build ARM64 Android release APK (16 KB page-size aligned)
         env:
