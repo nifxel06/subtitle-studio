@@ -10,10 +10,18 @@ name = "subtitle_studio_native_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "~2.7.6", features = [] }
+tauri-build = { version = "~2.6.3", features = [] }
+tauri-codegen = { version = "~2.6.3", default-features = false }
+tauri-plugin = { version = "~2.6.3", default-features = false }
+tauri-utils = { version = "~2.9.3", default-features = false }
 
 [dependencies]
-tauri = { version = "~2.12.7", features = [] }
+# Pin the Tauri 2.11.x train until tauri-plugin-video upgrades past gtk 0.18 / windows 0.61.
+tauri = { version = "~2.11.6", features = [] }
+tauri-macros = { version = "~2.6.3", default-features = false }
+tauri-runtime = { version = "~2.11.3", default-features = false }
+tauri-runtime-wry = { version = "~2.11.4", default-features = false }
+tauri-utils = { version = "~2.9.3", default-features = false }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-http = "2"

@@ -357,6 +357,15 @@ jobs:
       - name: Initialize Tauri Android project
         run: npm --workspace=@subtitle-studio/native run tauri -- android init --ci
 
+      - name: Configure Gradle compatibility for tauri-plugin-video on AGP 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_PROPS="apps/native/src-tauri/gen/android/gradle.properties"
+          if ! grep -q '^android\.sourceset\.disallowProvider=' "${GRADLE_PROPS}"; then
+            printf '\nandroid.sourceset.disallowProvider=false\n' >> "${GRADLE_PROPS}"
+          fi
+
       - name: Build ARM64 Android release APK (16 KB page-size aligned)
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
