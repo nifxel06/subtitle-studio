@@ -81,3 +81,35 @@ html.tauri-native-video [data-air-video-controls="true"] {
   z-index: 20;
 }
 
+/* M4: Edge-to-edge fullscreen safe-area insets & touch gesture ergonomics */
+.safe-area-hud {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+.safe-area-subtitle {
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+.native-gesture-layer {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (pointer: coarse) {
+  .native-touch-target {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+
+  .native-touch-scrubber {
+    height: 0.375rem;
+  }
+}
+
+

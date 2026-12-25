@@ -11,6 +11,7 @@ export interface LiveCueOverlayProps {
   overlayMode: SubtitleOverlayMode;
   bilingualOrder?: BilingualLineOrder;
   compact?: boolean;
+  fullscreen?: boolean;
 }
 
 export function LiveCueOverlay({
@@ -18,6 +19,7 @@ export function LiveCueOverlay({
   overlayMode,
   bilingualOrder = "target-top",
   compact = false,
+  fullscreen = false,
 }: LiveCueOverlayProps) {
   if (overlayMode === "off" || activeCues.length === 0) {
     return null;
@@ -28,7 +30,11 @@ export function LiveCueOverlay({
       data-air-video-controls="true"
       aria-live="polite"
       className={`pointer-events-none flex w-full flex-col items-center gap-1 px-3 text-center ${
-        compact ? "pb-2" : "pb-4 sm:pb-6"
+        fullscreen
+          ? "safe-area-subtitle"
+          : compact
+            ? "pb-2"
+            : "pb-4 sm:pb-6"
       }`}
     >
       {activeCues.map((cue) => {
@@ -64,7 +70,11 @@ export function LiveCueOverlay({
               <p
                 dir="auto"
                 className={`whitespace-pre-line font-semibold leading-snug text-white ${
-                  compact ? "text-xs sm:text-sm" : "text-sm sm:text-base md:text-lg"
+                  fullscreen
+                    ? "text-base sm:text-xl md:text-2xl"
+                    : compact
+                      ? "text-xs sm:text-sm"
+                      : "text-sm sm:text-base md:text-lg"
                 }`}
               >
                 {primaryLine}
@@ -74,7 +84,11 @@ export function LiveCueOverlay({
               <p
                 dir="auto"
                 className={`whitespace-pre-line leading-snug text-sky-200/95 ${
-                  compact ? "text-[11px] sm:text-xs" : "text-xs sm:text-sm"
+                  fullscreen
+                    ? "text-sm sm:text-base md:text-lg"
+                    : compact
+                      ? "text-[11px] sm:text-xs"
+                      : "text-xs sm:text-sm"
                 }`}
               >
                 {secondaryLine}

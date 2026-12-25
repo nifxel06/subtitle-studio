@@ -1,0 +1,12 @@
+[default]
+description = """
+Default permissions for Subtitle Studio display control:
+desktop fullscreen, Android immersive mode, playback wake lock,
+and orientation lock.
+"""
+permissions = [
+  "allow-set-fullscreen",
+  "allow-set-keep-screen-on",
+  "allow-set-orientation",
+  "allow-get-display-capabilities",
+]

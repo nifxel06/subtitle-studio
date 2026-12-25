@@ -28,6 +28,8 @@ export interface TauriStorageBridge {
   listKeys(namespace: string): Promise<string[]>;
 }
 
+export type StudioSplitPreset = "compact" | "balanced" | "wide";
+
 export interface NativeDeviceSettings {
   theme?: "light" | "dark" | "system";
   engineMode?: "ollama" | "ai" | "mt" | "hybrid";
@@ -38,6 +40,7 @@ export interface NativeDeviceSettings {
   aiConfig?: ProviderConfig;
   mtConfig?: MtProviderConfig;
   videoEnginePreference?: "auto" | "gstreamer" | "mpv" | "media3" | "libvlc";
+  studioSplitPreset?: StudioSplitPreset;
 }
 
 interface StoredProfilesDocument {

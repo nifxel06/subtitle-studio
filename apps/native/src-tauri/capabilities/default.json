@@ -8,6 +8,7 @@
     "dialog:default",
     "fs:default",
     "video:default",
+    "display-control:default",
     "fs:allow-read-file",
     "fs:allow-read-text-file",
     "fs:allow-write-file",

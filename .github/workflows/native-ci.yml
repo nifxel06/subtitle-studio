@@ -146,7 +146,9 @@ jobs:
         run: cargo check --manifest-path apps/native/src-tauri/Cargo.toml
 
       - name: Cargo test
-        run: cargo test --manifest-path apps/native/src-tauri/Cargo.toml
+        run: |
+          cargo test --manifest-path apps/native/src-tauri/Cargo.toml
+          cargo test --manifest-path apps/native/src-tauri/plugins/tauri-plugin-display-control/Cargo.toml
 
   build-desktop:
     name: Build Desktop (${{ matrix.label }})

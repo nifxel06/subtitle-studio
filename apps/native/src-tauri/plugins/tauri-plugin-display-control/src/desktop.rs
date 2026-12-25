@@ -1,0 +1,47 @@
+use serde::de::DeserializeOwned;
+use tauri::{plugin::PluginApi, AppHandle, Runtime, Window};
+
+use crate::models::{DisplayActionResult, DisplayCapabilities, OrientationMode};
+
+pub fn init<R: Runtime, C: DeserializeOwned>(
+    app: &AppHandle<R>,
+    _api: PluginApi<R, C>,
+) -> Result<DisplayControl<R>, String> {
+    Ok(DisplayControl(app.clone()))
+}
+
+pub struct DisplayControl<R: Runtime>(#[allow(dead_code)] AppHandle<R>);
+
+impl<R: Runtime> DisplayControl<R> {
+    pub fn set_fullscreen(
+        &self,
+        window: &Window<R>,
+        enabled: bool,
+    ) -> Result<DisplayActionResult, String> {
+        window
+            .set_fullscreen(enabled)
+            .map_err(|err| format!("Failed to set desktop fullscreen: {err}"))?;
+        Ok(DisplayActionResult {
+            applied: true,
+            active: enabled,
+        })
+    }
+
+    pub fn set_keep_screen_on(&self, _enabled: bool) -> Result<DisplayActionResult, String> {
+        Ok(DisplayActionResult {
+            applied: false,
+            active: false,
+        })
+    }
+
+    pub fn set_orientation(&self, _mode: OrientationMode) -> Result<DisplayActionResult, String> {
+        Ok(DisplayActionResult {
+            applied: false,
+            active: false,
+        })
+    }
+
+    pub fn get_display_capabilities(&self) -> Result<DisplayCapabilities, String> {
+        Ok(DisplayCapabilities::desktop())
+    }
+}

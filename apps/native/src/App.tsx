@@ -52,22 +52,30 @@ import type { SubtitleOverlayMode } from "./components/player/LiveCueOverlay";
 import { MkvTrackModal } from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
 import {
+  WakeLockController,
   canInspectMkvSource,
   createPlayerAdapter,
   extractBaseFileName,
   extractMkvTrack,
   findActiveCuesAtTime,
   findNearestCueIndexAtTime,
+  getBrowserFallbackCapabilities,
+  getDisplayCapabilities,
   inspectMkvTracks,
   nativeProfileAdapter,
   openSubtitleFile,
   openVideoFile,
   saveSubtitleFile,
+  setNativeFullscreen,
+  setOrientationLock,
   shouldWrapLoop,
+  type DisplayCapabilities,
   type LoopRange,
   type MkvSubtitleTrack,
   type NativeDeviceSettings,
+  type OrientationMode,
   type PlayerSnapshot,
+  type StudioSplitPreset,
   type VideoEnginePreference,
 } from "./lib/native";
 import {
@@ -178,6 +186,17 @@ export function App() {
     useState<ScrollToCueRequest | null>(null);
   const lastLoopWrapAtRef = useRef<number>(0);
 
+  // M4: Cross-platform Fullscreen, Orientation Lock, Wake-Lock & Responsive Studio Split
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [orientationMode, setOrientationMode] =
+    useState<OrientationMode>("auto");
+  const [displayCapabilities, setDisplayCapabilities] =
+    useState<DisplayCapabilities>(() => getBrowserFallbackCapabilities());
+  const [studioSplitPreset, setStudioSplitPreset] =
+    useState<StudioSplitPreset>("balanced");
+  const [studioVideoCollapsed, setStudioVideoCollapsed] = useState(false);
+  const wakeLockRef = useRef<WakeLockController | null>(null);
+
   // 50-step Bounded Undo / Redo state
   const [undoStack, setUndoStack] = useState<SubtitleDocument[]>([]);
   const [redoStack, setRedoStack] = useState<SubtitleDocument[]>([]);
@@ -247,12 +266,40 @@ export function App() {
 
   // Subscribe to persistent PlayerAdapter and clean up on app unmount
   useEffect(() => {
+    const wakeLock = new WakeLockController();
+    wakeLockRef.current = wakeLock;
+
     const unsub = playerAdapter.subscribe((snap) => setPlayerSnapshot(snap));
     return () => {
       unsub();
+      wakeLockRef.current = null;
+      void wakeLock.destroy();
       void playerAdapter.destroy();
     };
   }, [playerAdapter]);
+
+  // Hold playback wake-lock while actively playing; release immediately on pause/end/idle/error
+  useEffect(() => {
+    const controller = wakeLockRef.current;
+    if (!controller) return;
+    void controller.setActive(playerSnapshot.status === "playing");
+  }, [playerSnapshot.status]);
+
+  // Keep React fullscreen state synced if browser exits fullscreen via OS Escape
+  useEffect(() => {
+    const onBrowserFullscreenChange = () => {
+      if (!document.fullscreenElement && !runtimeState.isTauri) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onBrowserFullscreenChange);
+    return () => {
+      document.removeEventListener(
+        "fullscreenchange",
+        onBrowserFullscreenChange
+      );
+    };
+  }, [runtimeState.isTauri]);
 
   useEffect(() => {
     currentFilePathRef.current = currentFilePath;
@@ -302,13 +349,21 @@ export function App() {
     []
   );
 
-  // Hydrate runtime info, persisted project, glossaries, and device-local settings (incl. videoEnginePreference)
+  // Hydrate runtime info, display capabilities, persisted project, glossaries, and device-local settings
   useEffect(() => {
     let active = true;
 
     void getAppRuntimeInfo().then((result) => {
       if (!active) return;
       setRuntimeState({ ...result, loading: false });
+    });
+
+    void getDisplayCapabilities().then((caps) => {
+      if (!active) return;
+      setDisplayCapabilities(caps);
+      wakeLockRef.current?.setSupportsNativeKeepScreenOn(
+        caps.supportsKeepScreenOn
+      );
     });
 
     void (async () => {
@@ -348,6 +403,14 @@ export function App() {
         void playerAdapter.setEnginePreference(
           savedSettings.videoEnginePreference
         );
+      }
+
+      if (
+        savedSettings.studioSplitPreset === "compact" ||
+        savedSettings.studioSplitPreset === "balanced" ||
+        savedSettings.studioSplitPreset === "wide"
+      ) {
+        setStudioSplitPreset(savedSettings.studioSplitPreset);
       }
 
       if (savedProjects.length > 0) {
@@ -539,7 +602,51 @@ export function App() {
     playerAdapter,
   ]);
 
-  // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback controls)
+  const handleSetFullscreen = useCallback(
+    async (next: boolean) => {
+      setIsFullscreen(next);
+      await setNativeFullscreen(next);
+      if (!next && orientationMode !== "auto") {
+        setOrientationMode("auto");
+        await setOrientationLock("auto");
+      }
+    },
+    [orientationMode]
+  );
+
+  const handleToggleFullscreen = useCallback(() => {
+    void handleSetFullscreen(!isFullscreen);
+  }, [handleSetFullscreen, isFullscreen]);
+
+  const handleToggleOrientation = useCallback(() => {
+    const next: OrientationMode =
+      orientationMode === "landscape" ? "auto" : "landscape";
+    setOrientationMode(next);
+    void setOrientationLock(next);
+  }, [orientationMode]);
+
+  const handleChangeShellMode = useCallback(
+    (mode: ShellMode) => {
+      if (mode === "studio" && isFullscreen) {
+        void handleSetFullscreen(false);
+      }
+      setShellMode(mode);
+    },
+    [isFullscreen, handleSetFullscreen]
+  );
+
+  const handleChangeStudioSplitPreset = useCallback(
+    (preset: StudioSplitPreset) => {
+      setStudioSplitPreset(preset);
+      setDeviceSettings((prev) => ({ ...prev, studioSplitPreset: preset }));
+      void nativeProfileAdapter.saveDeviceSettings({
+        studioSplitPreset: preset,
+      });
+    },
+    []
+  );
+
+  // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback + Fullscreen controls)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) {
@@ -563,7 +670,15 @@ export function App() {
         return;
       }
 
-      if (e.code === "Space") {
+      if (e.key === "Escape") {
+        if (isFullscreen) {
+          e.preventDefault();
+          void handleSetFullscreen(false);
+        }
+      } else if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        void handleSetFullscreen(!isFullscreen);
+      } else if (e.code === "Space") {
         if (playerSnapshot.source) {
           e.preventDefault();
           void playerAdapter.togglePlayPause();
@@ -578,6 +693,23 @@ export function App() {
           e.preventDefault();
           void playerAdapter.stepBy(e.shiftKey ? 500 : 5000);
         }
+      } else if (e.key === "ArrowUp") {
+        if (playerSnapshot.source) {
+          e.preventDefault();
+          const base = playerSnapshot.muted ? 0 : playerSnapshot.volume;
+          const next = Math.min(1, Math.round((base + 0.05) * 100) / 100);
+          if (playerSnapshot.muted && next > 0) {
+            void playerAdapter.setMuted(false);
+          }
+          void playerAdapter.setVolume(next);
+        }
+      } else if (e.key === "ArrowDown") {
+        if (playerSnapshot.source) {
+          e.preventDefault();
+          const base = playerSnapshot.muted ? 0 : playerSnapshot.volume;
+          const next = Math.max(0, Math.round((base - 0.05) * 100) / 100);
+          void playerAdapter.setVolume(next);
+        }
       } else if (e.key.toLowerCase() === "m") {
         e.preventDefault();
         void playerAdapter.setMuted(!playerSnapshot.muted);
@@ -586,7 +718,8 @@ export function App() {
         setLoopActiveCue((prev) => !prev);
       } else if (e.key.toLowerCase() === "e") {
         e.preventDefault();
-        setShellMode((prev) => (prev === "watch" ? "studio" : "watch"));
+        const nextMode: ShellMode = shellMode === "watch" ? "studio" : "watch";
+        handleChangeShellMode(nextMode);
       }
     };
 
@@ -595,11 +728,16 @@ export function App() {
   }, [
     handleUndo,
     handleRedo,
+    handleSetFullscreen,
+    handleChangeShellMode,
     glossaryOpen,
     exportOpen,
     mkvModalOpen,
+    isFullscreen,
+    shellMode,
     playerSnapshot.source,
     playerSnapshot.muted,
+    playerSnapshot.volume,
     playerAdapter,
   ]);
 
@@ -700,6 +838,9 @@ export function App() {
         }
 
         // Switch cleanly to Studio Mode without interrupting video playback
+        if (isFullscreen) {
+          void handleSetFullscreen(false);
+        }
         setShellMode("studio");
         setMkvModalOpen(false);
 
@@ -732,7 +873,13 @@ export function App() {
         }
       }
     },
-    [playerSnapshot.source, scheduleProjectPersist, showToast]
+    [
+      playerSnapshot.source,
+      isFullscreen,
+      handleSetFullscreen,
+      scheduleProjectPersist,
+      showToast,
+    ]
   );
 
   const handleToggleTheme = () => {
@@ -814,6 +961,9 @@ export function App() {
   };
 
   const handleEditCurrentCueFromWatch = () => {
+    if (isFullscreen) {
+      void handleSetFullscreen(false);
+    }
     const nearestIdx = findNearestCueIndexAtTime(
       doc.cues,
       playerSnapshot.currentTimeMs
@@ -1033,11 +1183,21 @@ export function App() {
 
   const activeTermCount = activeTerms.filter((t) => t.enabled).length;
   const isWatch = shellMode === "watch";
+  const studioLeftWidthClass =
+    studioSplitPreset === "compact"
+      ? "lg:w-[36%]"
+      : studioSplitPreset === "wide"
+        ? "lg:w-[52%]"
+        : "lg:w-[44%]";
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#090D16] dark:text-slate-100">
-      {/* Header Toolbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800/80 dark:bg-[#131C31]/95">
+      {/* Header Toolbar (hidden via CSS in fullscreen so VideoViewport never unmounts) */}
+      <header
+        className={`sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800/80 dark:bg-[#131C31]/95 ${
+          isFullscreen ? "hidden" : ""
+        }`}
+      >
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
@@ -1048,7 +1208,7 @@ export function App() {
                   Subtitle Studio
                 </h1>
                 <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                  Native M3
+                  Native M4
                 </span>
               </div>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
@@ -1157,7 +1317,7 @@ export function App() {
             >
               <button
                 type="button"
-                onClick={() => setShellMode("watch")}
+                onClick={() => handleChangeShellMode("watch")}
                 aria-pressed={isWatch}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   isWatch
@@ -1170,7 +1330,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setShellMode("studio")}
+                onClick={() => handleChangeShellMode("studio")}
                 aria-pressed={!isWatch}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   !isWatch
@@ -1215,7 +1375,7 @@ export function App() {
         </div>
       </header>
 
-      {toastMessage && (
+      {toastMessage && !isFullscreen && (
         <div
           role="status"
           className="mx-auto mt-2.5 w-full max-w-[1440px] px-3 sm:px-4"
@@ -1226,31 +1386,43 @@ export function App() {
         </div>
       )}
 
-      {/* Unified Persistent Layout — VideoViewport NEVER unmounts when switching Watch <-> Studio */}
+      {/* Unified Persistent Layout — VideoViewport NEVER unmounts when switching Watch <-> Studio <-> Fullscreen */}
       <main
-        className={`mx-auto flex w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-4 sm:py-4 ${
-          isWatch ? "min-h-0 flex-col" : "flex-col"
-        }`}
+        className={
+          isFullscreen
+            ? "flex min-h-0 flex-1 flex-col"
+            : `mx-auto flex w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-4 sm:py-4 ${
+                isWatch ? "min-h-0 flex-col" : "flex-col"
+              }`
+        }
       >
         <div
           className={
-            isWatch
+            isWatch || isFullscreen
               ? "flex min-h-0 flex-1 flex-col"
-              : "grid grid-cols-1 gap-4 lg:grid-cols-12"
+              : "flex flex-col gap-4 lg:flex-row lg:items-start"
           }
         >
-          {/* Persistent Video Column (Full Viewport in Watch Mode; Left Split Pane in Studio Mode) */}
+          {/* Persistent Video Column (Full Viewport in Watch/Fullscreen; Configurable Split Pane in Studio) */}
           <div
             className={
-              isWatch
+              isWatch || isFullscreen
                 ? "flex min-h-0 flex-1 flex-col"
-                : "space-y-4 lg:col-span-5"
+                : `space-y-4 lg:shrink-0 ${studioLeftWidthClass}`
             }
           >
             <VideoViewport
               adapter={playerAdapter}
               snapshot={playerSnapshot}
               shellMode={shellMode}
+              isFullscreen={isFullscreen}
+              supportsFullscreen={displayCapabilities.supportsFullscreen}
+              supportsOrientationLock={
+                displayCapabilities.supportsOrientationLock
+              }
+              orientationMode={orientationMode}
+              studioSplitPreset={studioSplitPreset}
+              studioVideoCollapsed={studioVideoCollapsed}
               activeCues={playingCues}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
@@ -1263,12 +1435,21 @@ export function App() {
               onToggleLoopActiveCue={() => setLoopActiveCue((prev) => !prev)}
               onChangeOverlayMode={setOverlayMode}
               onChangeEngine={(eng) => void handleChangeEngine(eng)}
-              onChangeShellMode={setShellMode}
+              onChangeShellMode={handleChangeShellMode}
               onEditCurrentCue={handleEditCurrentCueFromWatch}
+              onToggleFullscreen={handleToggleFullscreen}
+              onToggleOrientation={handleToggleOrientation}
+              onChangeStudioSplitPreset={handleChangeStudioSplitPreset}
+              onToggleStudioVideoCollapsed={() =>
+                setStudioVideoCollapsed((prev) => !prev)
+              }
             />
 
             {/* Direct Translate Panel docked under video in Studio Mode */}
-            <div ref={translatePanelRef} className={isWatch ? "hidden" : "block"}>
+            <div
+              ref={translatePanelRef}
+              className={isWatch || isFullscreen ? "hidden" : "block"}
+            >
               <NativeTranslatePanel
                 doc={doc}
                 qcProfile={qcProfile}
@@ -1286,8 +1467,14 @@ export function App() {
             </div>
           </div>
 
-          {/* Studio CueGrid & QC Workbench Column (hidden without unmounting video in Watch Mode) */}
-          <div className={isWatch ? "hidden" : "space-y-3 lg:col-span-7"}>
+          {/* Studio CueGrid & QC Workbench Column (hidden without unmounting video in Watch/Fullscreen) */}
+          <div
+            className={
+              isWatch || isFullscreen
+                ? "hidden"
+                : "min-w-0 space-y-3 lg:flex-1"
+            }
+          >
             <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

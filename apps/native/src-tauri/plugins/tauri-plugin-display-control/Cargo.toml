@@ -1,0 +1,20 @@
+[package]
+name = "tauri-plugin-display-control"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform fullscreen, wake-lock, and orientation control plugin for Subtitle Studio"
+links = "tauri-plugin-display-control"
+
+[build-dependencies]
+tauri-plugin = { version = "~2.6.3", features = ["build"] }
+tauri-codegen = { version = "~2.6.3", default-features = false }
+tauri-utils = { version = "~2.9.3", default-features = false }
+
+[dependencies]
+tauri = { version = "~2.11.6", default-features = false }
+tauri-macros = { version = "~2.6.3", default-features = false }
+tauri-runtime = { version = "~2.11.3", default-features = false }
+tauri-runtime-wry = { version = "~2.11.4", default-features = false }
+tauri-utils = { version = "~2.9.3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,378 @@
+import { invoke } from "@tauri-apps/api/core";
+import { isTauriRuntime } from "../tauriRuntime";
+
+export type OrientationMode = "auto" | "landscape" | "portrait";
+
+export interface DisplayCapabilities {
+  supportsFullscreen: boolean;
+  supportsKeepScreenOn: boolean;
+  supportsOrientationLock: boolean;
+  platform: string;
+}
+
+export interface DisplayActionResult {
+  applied: boolean;
+  active: boolean;
+}
+
+export interface DisplayControlTransport {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+  isTauri: () => boolean;
+}
+
+export interface WakeLockSentinelLike {
+  released?: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: "release", listener: () => void) => void;
+  removeEventListener?: (type: "release", listener: () => void) => void;
+}
+
+export interface WebWakeLockApiLike {
+  request: (type: "screen") => Promise<WakeLockSentinelLike>;
+}
+
+export interface DocumentVisibilityLike {
+  visibilityState: string;
+  addEventListener: (type: "visibilitychange", listener: () => void) => void;
+  removeEventListener: (type: "visibilitychange", listener: () => void) => void;
+}
+
+const DEFAULT_TRANSPORT: DisplayControlTransport = {
+  invoke: <T>(command: string, args?: Record<string, unknown>) =>
+    invoke<T>(command, args),
+  isTauri: () => isTauriRuntime(),
+};
+
+function getBrowserWebWakeLockApi(): WebWakeLockApiLike | null {
+  if (typeof navigator === "undefined") return null;
+  const nav = navigator as Navigator & { wakeLock?: WebWakeLockApiLike };
+  if (nav.wakeLock && typeof nav.wakeLock.request === "function") {
+    return nav.wakeLock;
+  }
+  return null;
+}
+
+export function getBrowserFallbackCapabilities(): DisplayCapabilities {
+  const supportsFullscreen =
+    typeof document !== "undefined" && Boolean(document.fullscreenEnabled);
+  const supportsKeepScreenOn = Boolean(getBrowserWebWakeLockApi());
+  return {
+    supportsFullscreen,
+    supportsKeepScreenOn,
+    supportsOrientationLock: false,
+    platform: "browser",
+  };
+}
+
+export async function getDisplayCapabilities(
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayCapabilities> {
+  if (!transport.isTauri()) {
+    return getBrowserFallbackCapabilities();
+  }
+
+  try {
+    const caps = await transport.invoke<DisplayCapabilities>(
+      "plugin:display-control|get_display_capabilities"
+    );
+    if (caps && typeof caps === "object") {
+      return {
+        supportsFullscreen: Boolean(caps.supportsFullscreen),
+        supportsKeepScreenOn: Boolean(caps.supportsKeepScreenOn),
+        supportsOrientationLock: Boolean(caps.supportsOrientationLock),
+        platform: typeof caps.platform === "string" ? caps.platform : "native",
+      };
+    }
+  } catch {
+    // Fall back gracefully if native plugin is unavailable
+  }
+
+  return {
+    supportsFullscreen: true,
+    supportsKeepScreenOn: Boolean(getBrowserWebWakeLockApi()),
+    supportsOrientationLock: false,
+    platform: "native",
+  };
+}
+
+export async function setNativeFullscreen(
+  enabled: boolean,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayActionResult> {
+  if (transport.isTauri()) {
+    try {
+      const res = await transport.invoke<DisplayActionResult>(
+        "plugin:display-control|set_fullscreen",
+        { enabled }
+      );
+      if (res && typeof res === "object") {
+        return {
+          applied: Boolean(res.applied),
+          active: Boolean(res.active),
+        };
+      }
+      return { applied: true, active: enabled };
+    } catch {
+      return { applied: false, active: false };
+    }
+  }
+
+  if (typeof document === "undefined") {
+    return { applied: false, active: false };
+  }
+
+  try {
+    if (enabled) {
+      if (
+        !document.fullscreenElement &&
+        typeof document.documentElement?.requestFullscreen === "function"
+      ) {
+        await document.documentElement.requestFullscreen();
+      }
+      return {
+        applied: true,
+        active: Boolean(document.fullscreenElement ?? true),
+      };
+    }
+
+    if (
+      document.fullscreenElement &&
+      typeof document.exitFullscreen === "function"
+    ) {
+      await document.exitFullscreen();
+    }
+    return {
+      applied: true,
+      active: Boolean(document.fullscreenElement),
+    };
+  } catch {
+    return {
+      applied: false,
+      active: Boolean(document.fullscreenElement),
+    };
+  }
+}
+
+export async function setNativeKeepScreenOn(
+  enabled: boolean,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayActionResult> {
+  if (!transport.isTauri()) {
+    return { applied: false, active: false };
+  }
+
+  try {
+    const res = await transport.invoke<DisplayActionResult>(
+      "plugin:display-control|set_keep_screen_on",
+      { enabled }
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        active: Boolean(res.active),
+      };
+    }
+  } catch {
+    // Ignore native wake-lock errors so playback continues uninterrupted
+  }
+
+  return { applied: false, active: false };
+}
+
+export async function setOrientationLock(
+  mode: OrientationMode,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayActionResult> {
+  if (!transport.isTauri()) {
+    return { applied: false, active: false };
+  }
+
+  try {
+    const res = await transport.invoke<DisplayActionResult>(
+      "plugin:display-control|set_orientation",
+      { mode }
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        active: Boolean(res.active),
+      };
+    }
+  } catch {
+    // Ignore orientation lock failures gracefully
+  }
+
+  return { applied: false, active: false };
+}
+
+export interface WakeLockControllerOptions {
+  transport?: DisplayControlTransport;
+  webWakeLock?: WebWakeLockApiLike | null;
+  documentRef?: DocumentVisibilityLike | null;
+  supportsNativeKeepScreenOn?: boolean;
+}
+
+/**
+ * Coordinates native Android FLAG_KEEP_SCREEN_ON with Web Screen Wake Lock fallback
+ * on desktop WebViews / browser preview, automatically re-acquiring on visibility
+ * restore and releasing cleanly on pause, end, error, or unmount.
+ */
+export class WakeLockController {
+  private readonly transport: DisplayControlTransport;
+  private readonly webWakeLock: WebWakeLockApiLike | null;
+  private readonly documentRef: DocumentVisibilityLike | null;
+
+  private supportsNative: boolean | null;
+  private desiredActive = false;
+  private nativeHeld = false;
+  private webSentinel: WakeLockSentinelLike | null = null;
+  private listeningVisibility = false;
+  private destroyed = false;
+  private opSeq = 0;
+
+  private readonly onVisibilityChange = () => {
+    if (
+      this.destroyed ||
+      !this.desiredActive ||
+      this.nativeHeld ||
+      this.webSentinel
+    ) {
+      return;
+    }
+    if (this.documentRef?.visibilityState === "visible") {
+      void this.acquireWebLock(this.opSeq);
+    }
+  };
+
+  constructor(options: WakeLockControllerOptions = {}) {
+    this.transport = options.transport ?? DEFAULT_TRANSPORT;
+    this.webWakeLock =
+      options.webWakeLock !== undefined
+        ? options.webWakeLock
+        : getBrowserWebWakeLockApi();
+    this.documentRef =
+      options.documentRef !== undefined
+        ? options.documentRef
+        : typeof document !== "undefined"
+          ? document
+          : null;
+    this.supportsNative =
+      options.supportsNativeKeepScreenOn !== undefined
+        ? options.supportsNativeKeepScreenOn
+        : null;
+  }
+
+  isDesiredActive(): boolean {
+    return this.desiredActive;
+  }
+
+  isHoldingWakeLock(): boolean {
+    return this.nativeHeld || this.webSentinel !== null;
+  }
+
+  setSupportsNativeKeepScreenOn(supported: boolean): void {
+    this.supportsNative = supported;
+  }
+
+  async setActive(active: boolean): Promise<void> {
+    if (this.destroyed && active) return;
+
+    const seq = ++this.opSeq;
+    this.desiredActive = active;
+
+    if (!active) {
+      this.detachVisibilityListener();
+      await this.releaseAll();
+      return;
+    }
+
+    // 1. Prefer native keep-screen-on when running on Android / supported native host
+    if (this.transport.isTauri() && this.supportsNative !== false) {
+      const nativeRes = await setNativeKeepScreenOn(true, this.transport);
+      if (this.destroyed || seq !== this.opSeq || !this.desiredActive) {
+        if (nativeRes.applied && nativeRes.active) {
+          await setNativeKeepScreenOn(false, this.transport);
+        }
+        return;
+      }
+      if (nativeRes.applied) {
+        this.supportsNative = true;
+        this.nativeHeld = nativeRes.active;
+        if (this.nativeHeld) {
+          return;
+        }
+      } else {
+        this.supportsNative = false;
+      }
+    }
+
+    // 2. Complement / fall back to Web Screen Wake Lock API (desktop WebView / browser)
+    this.attachVisibilityListener();
+    await this.acquireWebLock(seq);
+  }
+
+  async destroy(): Promise<void> {
+    this.destroyed = true;
+    this.opSeq += 1;
+    this.desiredActive = false;
+    this.detachVisibilityListener();
+    await this.releaseAll();
+  }
+
+  private async acquireWebLock(seq: number): Promise<void> {
+    if (!this.webWakeLock || this.webSentinel) return;
+    try {
+      const sentinel = await this.webWakeLock.request("screen");
+      if (this.destroyed || seq !== this.opSeq || !this.desiredActive) {
+        await this.safeReleaseSentinel(sentinel);
+        return;
+      }
+      this.webSentinel = sentinel;
+      sentinel.addEventListener?.("release", () => {
+        if (this.webSentinel === sentinel) {
+          this.webSentinel = null;
+        }
+      });
+    } catch {
+      // Browser/WebView may deny wake lock if hidden or unsupported; ignore cleanly
+    }
+  }
+
+  private async releaseAll(): Promise<void> {
+    const sentinel = this.webSentinel;
+    this.webSentinel = null;
+    if (sentinel) {
+      await this.safeReleaseSentinel(sentinel);
+    }
+
+    if (this.nativeHeld) {
+      this.nativeHeld = false;
+      await setNativeKeepScreenOn(false, this.transport);
+    }
+  }
+
+  private async safeReleaseSentinel(
+    sentinel: WakeLockSentinelLike
+  ): Promise<void> {
+    try {
+      await sentinel.release();
+    } catch {
+      // Ignore already-released sentinel errors
+    }
+  }
+
+  private attachVisibilityListener(): void {
+    if (this.listeningVisibility || !this.documentRef) return;
+    this.documentRef.addEventListener("visibilitychange", this.onVisibilityChange);
+    this.listeningVisibility = true;
+  }
+
+  private detachVisibilityListener(): void {
+    if (!this.listeningVisibility || !this.documentRef) return;
+    this.documentRef.removeEventListener(
+      "visibilitychange",
+      this.onVisibilityChange
+    );
+    this.listeningVisibility = false;
+  }
+}

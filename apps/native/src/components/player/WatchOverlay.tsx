@@ -1,4 +1,14 @@
-import { Edit3, Film, Languages, Loader2, SlidersHorizontal } from "lucide-react";
+import {
+  Edit3,
+  Film,
+  Languages,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  SlidersHorizontal,
+  Smartphone,
+} from "lucide-react";
+import type { OrientationMode } from "../../lib/native/displayControl";
 import type {
   PlayerSnapshot,
   VideoEnginePreference,
@@ -8,6 +18,10 @@ import { TransportBar } from "./TransportBar";
 
 export interface WatchOverlayProps {
   visible: boolean;
+  isFullscreen: boolean;
+  supportsFullscreen: boolean;
+  supportsOrientationLock: boolean;
+  orientationMode: OrientationMode;
   snapshot: PlayerSnapshot;
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
@@ -29,11 +43,17 @@ export interface WatchOverlayProps {
   onChangeEngine: (engine: VideoEnginePreference) => void;
   onSwitchToStudio: () => void;
   onEditCurrentCue: () => void;
+  onToggleFullscreen: () => void;
+  onToggleOrientation: () => void;
   onStreamPopoverChange: (open: boolean) => void;
 }
 
 export function WatchOverlay({
   visible,
+  isFullscreen,
+  supportsFullscreen,
+  supportsOrientationLock,
+  orientationMode,
   snapshot,
   loopActiveCue,
   overlayMode,
@@ -55,17 +75,20 @@ export function WatchOverlay({
   onChangeEngine,
   onSwitchToStudio,
   onEditCurrentCue,
+  onToggleFullscreen,
+  onToggleOrientation,
   onStreamPopoverChange,
 }: WatchOverlayProps) {
   return (
     <div
       data-air-video-controls="true"
-      className={`pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 transition-opacity duration-200 sm:p-4 ${
-        visible ? "opacity-100" : "opacity-0"
-      }`}
+      className={`pointer-events-none absolute inset-0 z-20 flex flex-col justify-between transition-opacity duration-200 ${
+        isFullscreen ? "safe-area-hud" : "p-3 sm:p-4"
+      } ${visible ? "opacity-100" : "opacity-0"}`}
     >
       {/* Top Watch HUD Bar */}
       <div
+        data-gesture-ignore="true"
         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/80 px-3 py-2 text-white backdrop-blur-md ${
           visible ? "pointer-events-auto" : "pointer-events-none"
         }`}
@@ -85,7 +108,7 @@ export function WatchOverlay({
             <button
               type="button"
               onClick={onOpenMkvTracks}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
             >
               {mkvInspecting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -103,29 +126,83 @@ export function WatchOverlay({
           <button
             type="button"
             onClick={onEditCurrentCue}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-500"
+            className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-500"
           >
             <Edit3 className="h-3.5 w-3.5" />
-            Edit Current Cue
+            <span>Edit Current Cue</span>
           </button>
           <button
             type="button"
             onClick={onSwitchToStudio}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20"
+            className="native-touch-target inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Studio Mode
+            <span>Studio Mode</span>
           </button>
+          {supportsOrientationLock && (
+            <button
+              type="button"
+              onClick={onToggleOrientation}
+              aria-pressed={orientationMode === "landscape"}
+              title={
+                orientationMode === "landscape"
+                  ? "Unlock screen rotation (Auto)"
+                  : "Lock landscape orientation"
+              }
+              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                orientationMode === "landscape"
+                  ? "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/50"
+                  : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {orientationMode === "landscape" ? "Landscape" : "Rotate"}
+              </span>
+            </button>
+          )}
+          {supportsFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-pressed={isFullscreen}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={
+                isFullscreen ? "Exit Fullscreen (F / Esc)" : "Fullscreen (F)"
+              }
+              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                isFullscreen
+                  ? "bg-sky-600 text-white hover:bg-sky-500"
+                  : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Bottom Transport HUD */}
-      <div className={visible ? "pointer-events-auto" : "pointer-events-none"}>
+      <div
+        data-gesture-ignore="true"
+        className={visible ? "pointer-events-auto" : "pointer-events-none"}
+      >
         <TransportBar
           snapshot={snapshot}
           shellMode="watch"
           loopActiveCue={loopActiveCue}
           overlayMode={overlayMode}
+          isFullscreen={isFullscreen}
+          supportsFullscreen={supportsFullscreen}
+          supportsOrientationLock={supportsOrientationLock}
+          orientationMode={orientationMode}
           canInspectMkv={canInspectMkv}
           mkvTrackCount={mkvTrackCount}
           mkvInspecting={mkvInspecting}
@@ -145,6 +222,8 @@ export function WatchOverlay({
           onChangeShellMode={(mode) => {
             if (mode === "studio") onSwitchToStudio();
           }}
+          onToggleFullscreen={onToggleFullscreen}
+          onToggleOrientation={onToggleOrientation}
           onStreamPopoverChange={onStreamPopoverChange}
         />
       </div>

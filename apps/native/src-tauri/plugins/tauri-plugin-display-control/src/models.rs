@@ -1,0 +1,139 @@
+use serde::{Deserialize, Serialize};
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OrientationMode {
+    #[default]
+    Auto,
+    Landscape,
+    Portrait,
+}
+
+impl OrientationMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OrientationMode::Auto => "auto",
+            OrientationMode::Landscape => "landscape",
+            OrientationMode::Portrait => "portrait",
+        }
+    }
+}
+
+impl FromStr for OrientationMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Ok(OrientationMode::Auto),
+            "landscape" => Ok(OrientationMode::Landscape),
+            "portrait" => Ok(OrientationMode::Portrait),
+            other => Err(format!(
+                "Invalid orientation mode '{other}': expected 'auto', 'landscape', or 'portrait'."
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayCapabilities {
+    pub supports_fullscreen: bool,
+    pub supports_keep_screen_on: bool,
+    pub supports_orientation_lock: bool,
+    pub platform: String,
+}
+
+impl DisplayCapabilities {
+    pub fn desktop() -> Self {
+        Self {
+            supports_fullscreen: true,
+            supports_keep_screen_on: false,
+            supports_orientation_lock: false,
+            platform: std::env::consts::OS.to_string(),
+        }
+    }
+
+    pub fn android() -> Self {
+        Self {
+            supports_fullscreen: true,
+            supports_keep_screen_on: true,
+            supports_orientation_lock: true,
+            platform: "android".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayActionResult {
+    pub applied: bool,
+    pub active: bool,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetFullscreenRequest {
+    pub enabled: bool,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetKeepScreenOnRequest {
+    pub enabled: bool,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetOrientationRequest {
+    pub mode: OrientationMode,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orientation_mode_round_trips_and_parses() {
+        assert_eq!(OrientationMode::default(), OrientationMode::Auto);
+        assert_eq!("auto".parse::<OrientationMode>(), Ok(OrientationMode::Auto));
+        assert_eq!(
+            "LANDSCAPE".parse::<OrientationMode>(),
+            Ok(OrientationMode::Landscape)
+        );
+        assert_eq!(
+            " portrait ".parse::<OrientationMode>(),
+            Ok(OrientationMode::Portrait)
+        );
+        assert!("invalid".parse::<OrientationMode>().is_err());
+
+        let json = serde_json::to_string(&OrientationMode::Landscape).expect("serialize");
+        assert_eq!(json, "\"landscape\"");
+        let parsed: OrientationMode = serde_json::from_str("\"portrait\"").expect("deserialize");
+        assert_eq!(parsed, OrientationMode::Portrait);
+        assert_eq!(parsed.as_str(), "portrait");
+    }
+
+    #[test]
+    fn display_capabilities_defaults_match_platforms() {
+        let desk = DisplayCapabilities::desktop();
+        assert!(desk.supports_fullscreen);
+        assert!(!desk.supports_keep_screen_on);
+        assert!(!desk.supports_orientation_lock);
+        assert!(!desk.platform.is_empty());
+
+        let droid = DisplayCapabilities::android();
+        assert!(droid.supports_fullscreen);
+        assert!(droid.supports_keep_screen_on);
+        assert!(droid.supports_orientation_lock);
+        assert_eq!(droid.platform, "android");
+
+        let serialized = serde_json::to_string(&droid).expect("serialize capabilities");
+        assert!(serialized.contains("\"supportsFullscreen\":true"));
+        assert!(serialized.contains("\"supportsKeepScreenOn\":true"));
+        assert!(serialized.contains("\"supportsOrientationLock\":true"));
+    }
+}

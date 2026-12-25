@@ -35,6 +35,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_video::init())
+        .plugin(tauri_plugin_display_control::init())
         .invoke_handler(tauri::generate_handler![
             get_app_runtime_info,
             storage::storage_read_json,

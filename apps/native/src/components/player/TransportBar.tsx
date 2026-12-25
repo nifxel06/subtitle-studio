@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { formatVttTimestamp } from "@subtitle-studio/core/subtitles";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Columns2,
   Cpu,
   Film,
   Globe,
   Languages,
   Loader2,
+  Maximize2,
+  Minimize2,
   MonitorPlay,
   Pause,
   Play,
@@ -15,10 +20,13 @@ import {
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  Smartphone,
   Subtitles,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import type { OrientationMode } from "../../lib/native/displayControl";
+import type { StudioSplitPreset } from "../../lib/native/nativeProfileAdapter";
 import type {
   PlayerSnapshot,
   VideoEnginePreference,
@@ -31,6 +39,12 @@ export interface TransportBarProps {
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
   compact?: boolean;
+  isFullscreen?: boolean;
+  supportsFullscreen?: boolean;
+  supportsOrientationLock?: boolean;
+  orientationMode?: OrientationMode;
+  studioSplitPreset?: StudioSplitPreset;
+  studioVideoCollapsed?: boolean;
   canInspectMkv?: boolean;
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
@@ -48,6 +62,10 @@ export interface TransportBarProps {
   onSelectSubtitleTrack: (trackId: string | null) => void;
   onChangeEngine: (engine: VideoEnginePreference) => void;
   onChangeShellMode: (mode: "watch" | "studio") => void;
+  onToggleFullscreen?: () => void;
+  onToggleOrientation?: () => void;
+  onChangeStudioSplitPreset?: (preset: StudioSplitPreset) => void;
+  onToggleStudioVideoCollapsed?: () => void;
   onStreamPopoverChange?: (open: boolean) => void;
 }
 
@@ -59,12 +77,28 @@ const ENGINE_LABELS: Record<VideoEnginePreference, string> = {
   libvlc: "LibVLC (MKV/ASS)",
 };
 
+const SPLIT_PRESETS: ReadonlyArray<{
+  id: StudioSplitPreset;
+  label: string;
+  title: string;
+}> = [
+  { id: "compact", label: "36%", title: "Compact video pane (36%)" },
+  { id: "balanced", label: "44%", title: "Balanced split pane (44%)" },
+  { id: "wide", label: "52%", title: "Wide video pane (52%)" },
+];
+
 export function TransportBar({
   snapshot,
   shellMode,
   loopActiveCue,
   overlayMode,
   compact = false,
+  isFullscreen = false,
+  supportsFullscreen = true,
+  supportsOrientationLock = false,
+  orientationMode = "auto",
+  studioSplitPreset = "balanced",
+  studioVideoCollapsed = false,
   canInspectMkv = false,
   mkvTrackCount = 0,
   mkvInspecting = false,
@@ -82,6 +116,10 @@ export function TransportBar({
   onSelectSubtitleTrack,
   onChangeEngine,
   onChangeShellMode,
+  onToggleFullscreen,
+  onToggleOrientation,
+  onChangeStudioSplitPreset,
+  onToggleStudioVideoCollapsed,
   onStreamPopoverChange,
 }: TransportBarProps) {
   const [streamOpen, setStreamOpen] = useState(false);
@@ -107,13 +145,14 @@ export function TransportBar({
   return (
     <div
       data-air-video-controls="true"
+      data-gesture-ignore="true"
       className={`space-y-2 ${
         compact
           ? "border-t border-slate-200 bg-white/95 px-3 py-2.5 dark:border-slate-800 dark:bg-[#131C31]/95"
           : "rounded-xl bg-slate-950/85 px-3.5 py-2.5 text-slate-100 backdrop-blur-md"
       }`}
     >
-      {/* Timeline Scrubber */}
+      {/* Timeline Scrubber with generous touch target wrapper */}
       <div className="flex items-center gap-2.5">
         <span
           className={`w-20 shrink-0 font-mono text-[11px] ${
@@ -122,17 +161,19 @@ export function TransportBar({
         >
           {formatVttTimestamp(snapshot.currentTimeMs)}
         </span>
-        <input
-          type="range"
-          aria-label="Video playback timeline"
-          min={0}
-          max={maxDuration}
-          step={50}
-          disabled={!hasSource}
-          value={Math.min(snapshot.currentTimeMs, maxDuration)}
-          onChange={(e) => onSeek(Number(e.target.value))}
-          className="h-1.5 flex-1 cursor-pointer accent-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
-        />
+        <div className="flex flex-1 items-center py-2">
+          <input
+            type="range"
+            aria-label="Video playback timeline"
+            min={0}
+            max={maxDuration}
+            step={50}
+            disabled={!hasSource}
+            value={Math.min(snapshot.currentTimeMs, maxDuration)}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            className="native-touch-scrubber h-1.5 w-full cursor-pointer accent-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
+          />
+        </div>
         <span
           className={`w-20 shrink-0 text-right font-mono text-[11px] ${
             compact ? "text-slate-500 dark:text-slate-400" : "text-slate-300"
@@ -151,7 +192,7 @@ export function TransportBar({
             disabled={!hasSource}
             onClick={onTogglePlayPause}
             aria-label={isPlaying ? "Pause video" : "Play video"}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white transition hover:bg-sky-500 disabled:opacity-40"
+            className="native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white transition hover:bg-sky-500 disabled:opacity-40"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4" />
@@ -165,7 +206,7 @@ export function TransportBar({
             disabled={!hasSource}
             onClick={() => onStepBy(-5000)}
             title="Back 5s (Left Arrow)"
-            className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
+            className={`native-touch-target inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
               compact
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
                 : "bg-white/10 text-white hover:bg-white/20"
@@ -210,7 +251,7 @@ export function TransportBar({
             disabled={!hasSource}
             onClick={() => onStepBy(5000)}
             title="Forward 5s (Right Arrow)"
-            className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
+            className={`native-touch-target inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 ${
               compact
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
                 : "bg-white/10 text-white hover:bg-white/20"
@@ -225,7 +266,7 @@ export function TransportBar({
             onClick={onToggleLoopActiveCue}
             aria-pressed={loopActiveCue}
             title="Loop active cue (L)"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+            className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
               loopActiveCue
                 ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/50 dark:text-amber-300"
                 : compact
@@ -238,13 +279,13 @@ export function TransportBar({
           </button>
         </div>
 
-        {/* Volume + Open Video + Stream URL */}
+        {/* Volume + Open Video + Stream URL + Mode + Fullscreen */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={snapshot.muted ? "Unmute" : "Mute"}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
+            className={`native-touch-target inline-flex h-7 w-7 items-center justify-center rounded-lg ${
               compact
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
                 : "bg-white/10 text-white hover:bg-white/20"
@@ -291,30 +332,112 @@ export function TransportBar({
             URL
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              onChangeShellMode(shellMode === "watch" ? "studio" : "watch")
-            }
-            title="Toggle Watch / Studio Mode (E)"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
-              compact
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
-                : "bg-white/10 text-white hover:bg-white/20"
-            }`}
-          >
-            {shellMode === "watch" ? (
-              <>
-                <SlidersHorizontal className="h-3 w-3" />
-                Studio
-              </>
-            ) : (
-              <>
-                <MonitorPlay className="h-3 w-3" />
-                Watch
-              </>
+          {supportsOrientationLock && onToggleOrientation && (
+            <button
+              type="button"
+              onClick={onToggleOrientation}
+              aria-pressed={orientationMode === "landscape"}
+              title={
+                orientationMode === "landscape"
+                  ? "Unlock screen rotation (Auto)"
+                  : "Lock landscape orientation"
+              }
+              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                orientationMode === "landscape"
+                  ? "bg-sky-500/20 text-sky-600 ring-1 ring-sky-500/40 dark:text-sky-300"
+                  : compact
+                    ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
+                    : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>{orientationMode === "landscape" ? "Landscape" : "Rotate"}</span>
+            </button>
+          )}
+
+          {compact &&
+            shellMode === "studio" &&
+            !isFullscreen &&
+            onToggleStudioVideoCollapsed && (
+              <button
+                type="button"
+                onClick={onToggleStudioVideoCollapsed}
+                aria-expanded={!studioVideoCollapsed}
+                title={
+                  studioVideoCollapsed
+                    ? "Expand video preview"
+                    : "Collapse video preview to audio bar"
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200 lg:hidden dark:bg-[#090D16] dark:text-slate-200"
+              >
+                {studioVideoCollapsed ? (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span>Show Video</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>Hide Video</span>
+                  </>
+                )}
+              </button>
             )}
-          </button>
+
+          {!isFullscreen && (
+            <button
+              type="button"
+              onClick={() =>
+                onChangeShellMode(shellMode === "watch" ? "studio" : "watch")
+              }
+              title="Toggle Watch / Studio Mode (E)"
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
+                compact
+                  ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
+                  : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              {shellMode === "watch" ? (
+                <>
+                  <SlidersHorizontal className="h-3 w-3" />
+                  Studio
+                </>
+              ) : (
+                <>
+                  <MonitorPlay className="h-3 w-3" />
+                  Watch
+                </>
+              )}
+            </button>
+          )}
+
+          {supportsFullscreen && onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-pressed={isFullscreen}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={
+                isFullscreen ? "Exit Fullscreen (F / Esc)" : "Fullscreen (F)"
+              }
+              className={`native-touch-target inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ${
+                isFullscreen
+                  ? "bg-sky-600 text-white hover:bg-sky-500"
+                  : compact
+                    ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090D16] dark:text-slate-200"
+                    : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {isFullscreen ? "Exit" : "Fullscreen"}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -342,7 +465,7 @@ export function TransportBar({
         </div>
       )}
 
-      {/* Secondary Row: Studio Overlay Mode + Tracks + Engine */}
+      {/* Secondary Row: Studio Overlay Mode + Tracks + MKV + Engine + Split Presets */}
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         <label className="inline-flex items-center gap-1">
           <Subtitles className="h-3.5 w-3.5 text-sky-500" />
@@ -452,6 +575,36 @@ export function TransportBar({
             </select>
           </label>
         )}
+
+        {/* Tablet/Desktop Split-Pane Width Presets in Studio Mode */}
+        {compact &&
+          shellMode === "studio" &&
+          !isFullscreen &&
+          onChangeStudioSplitPreset && (
+            <div
+              role="group"
+              aria-label="Studio video pane width"
+              className="ml-auto hidden items-center gap-0.5 rounded-md border border-slate-200 bg-slate-100 p-0.5 lg:inline-flex dark:border-slate-700 dark:bg-[#090D16]"
+            >
+              <Columns2 className="mx-1 h-3 w-3 text-slate-400" />
+              {SPLIT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onChangeStudioSplitPreset(preset.id)}
+                  aria-pressed={studioSplitPreset === preset.id}
+                  title={preset.title}
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                    studioSplitPreset === preset.id
+                      ? "bg-white text-sky-700 shadow-xs dark:bg-[#131C31] dark:text-sky-300"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
       </div>
     </div>
   );

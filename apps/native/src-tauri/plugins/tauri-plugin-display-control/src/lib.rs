@@ -1,0 +1,76 @@
+use tauri::{
+    plugin::{Builder, TauriPlugin},
+    AppHandle, Manager, Runtime, Window,
+};
+
+pub use models::{DisplayActionResult, DisplayCapabilities, OrientationMode};
+
+#[cfg(desktop)]
+mod desktop;
+#[cfg(mobile)]
+mod mobile;
+mod models;
+
+#[cfg(desktop)]
+use desktop::DisplayControl;
+#[cfg(mobile)]
+use mobile::DisplayControl;
+
+pub trait DisplayControlExt<R: Runtime> {
+    fn display_control(&self) -> &DisplayControl<R>;
+}
+
+impl<R: Runtime, T: Manager<R>> DisplayControlExt<R> for T {
+    fn display_control(&self) -> &DisplayControl<R> {
+        self.state::<DisplayControl<R>>().inner()
+    }
+}
+
+#[tauri::command]
+fn set_fullscreen<R: Runtime>(
+    app: AppHandle<R>,
+    window: Window<R>,
+    enabled: bool,
+) -> Result<DisplayActionResult, String> {
+    app.display_control().set_fullscreen(&window, enabled)
+}
+
+#[tauri::command]
+fn set_keep_screen_on<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<DisplayActionResult, String> {
+    app.display_control().set_keep_screen_on(enabled)
+}
+
+#[tauri::command]
+fn set_orientation<R: Runtime>(
+    app: AppHandle<R>,
+    mode: OrientationMode,
+) -> Result<DisplayActionResult, String> {
+    app.display_control().set_orientation(mode)
+}
+
+#[tauri::command]
+fn get_display_capabilities<R: Runtime>(app: AppHandle<R>) -> Result<DisplayCapabilities, String> {
+    app.display_control().get_display_capabilities()
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("display-control")
+        .invoke_handler(tauri::generate_handler![
+            set_fullscreen,
+            set_keep_screen_on,
+            set_orientation,
+            get_display_capabilities,
+        ])
+        .setup(|app, api| {
+            #[cfg(mobile)]
+            let control = mobile::init(app, api)?;
+            #[cfg(desktop)]
+            let control = desktop::init(app, api)?;
+            app.manage(control);
+            Ok(())
+        })
+        .build()
+}
