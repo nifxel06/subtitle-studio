@@ -27,6 +27,7 @@ import {
   Film,
   FolderOpen,
   Globe,
+  HelpCircle,
   Languages,
   ListVideo,
   Loader2,
@@ -45,6 +46,8 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
+import { OnboardingWizard } from "./components/guide/OnboardingWizard";
+import { SetupGuideModal } from "./components/guide/SetupGuideModal";
 import {
   NativeCueGrid,
   type ScrollToCueRequest,
@@ -67,6 +70,8 @@ import {
   applySafeAreaCssVars,
   canInspectMkvSource,
   createPlayerAdapter,
+  detectDevicePlatform,
+  evaluateSetupReadiness,
   exitNativeApp,
   extractBaseFileName,
   extractMkvTrack,
@@ -93,6 +98,7 @@ import {
   type NativeDeviceSettings,
   type OrientationMode,
   type PlayerSnapshot,
+  type SetupGuideTab,
   type StudioSplitPreset,
   type VideoEnginePreference,
 } from "./lib/native";
@@ -304,6 +310,11 @@ export function App() {
   const [deviceSettings, setDeviceSettings] = useState<NativeDeviceSettings>(
     {}
   );
+  const [settingsSyncNonce, setSettingsSyncNonce] = useState(0);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false);
+  const [setupGuideTab, setSetupGuideTab] =
+    useState<SetupGuideTab>("quickstart");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [runtimeState, setRuntimeState] = useState<{
@@ -502,6 +513,24 @@ export function App() {
       setActiveGlossaryId(hydratedGlossaries.activeGlossaryId);
       setTermLockEnabled(hydratedGlossaries.termLockEnabled);
       setDeviceSettings(savedSettings);
+      setSettingsSyncNonce((n) => n + 1);
+
+      if (savedSettings.theme === "dark" || savedSettings.theme === "light") {
+        const nextDark = savedSettings.theme === "dark";
+        setIsDark(nextDark);
+        applyThemeChoice(nextDark);
+      }
+
+      if (savedSettings.hasCompletedSetup) {
+        if (
+          savedSettings.preferredStartMode === "watch" ||
+          savedSettings.preferredStartMode === "studio"
+        ) {
+          setShellMode(savedSettings.preferredStartMode);
+        }
+      } else {
+        setOnboardingOpen(true);
+      }
 
       if (savedSettings.videoEnginePreference) {
         void playerAdapter.setEnginePreference(
@@ -813,6 +842,12 @@ export function App() {
     [playerAdapter]
   );
 
+  const handleSkipOnboarding = useCallback(() => {
+    setOnboardingOpen(false);
+    setDeviceSettings((prev) => ({ ...prev, hasCompletedSetup: true }));
+    void nativeProfileAdapter.saveDeviceSettings({ hasCompletedSetup: true });
+  }, []);
+
   // Android hardware / gesture Back button handler:
   // closes open dialogs/popovers, exits fullscreen cleanly instead of quitting,
   // and prompts a double-check Exit confirmation before closing the app.
@@ -823,7 +858,12 @@ export function App() {
       const action = resolveAndroidBackAction({
         exitConfirmOpen,
         hasOpenModal:
-          streamModalOpen || mkvModalOpen || glossaryOpen || exportOpen,
+          onboardingOpen ||
+          setupGuideOpen ||
+          streamModalOpen ||
+          mkvModalOpen ||
+          glossaryOpen ||
+          exportOpen,
         hasOpenPopover: openMenuOpen || moreMenuOpen,
         isFullscreen,
       });
@@ -833,7 +873,9 @@ export function App() {
           setExitConfirmOpen(false);
           break;
         case "close-modal":
-          if (streamModalOpen) setStreamModalOpen(false);
+          if (onboardingOpen) handleSkipOnboarding();
+          else if (setupGuideOpen) setSetupGuideOpen(false);
+          else if (streamModalOpen) setStreamModalOpen(false);
           else if (mkvModalOpen) setMkvModalOpen(false);
           else if (glossaryOpen) setGlossaryOpen(false);
           else if (exportOpen) setExportOpen(false);
@@ -855,6 +897,8 @@ export function App() {
     return () => window.removeEventListener(ANDROID_BACK_EVENT, onAndroidBack);
   }, [
     exitConfirmOpen,
+    onboardingOpen,
+    setupGuideOpen,
     streamModalOpen,
     mkvModalOpen,
     glossaryOpen,
@@ -863,6 +907,7 @@ export function App() {
     moreMenuOpen,
     isFullscreen,
     handleSetFullscreen,
+    handleSkipOnboarding,
   ]);
 
   // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback + Fullscreen controls)
@@ -875,6 +920,7 @@ export function App() {
       }
 
       if (e.metaKey || e.ctrlKey) {
+        if (onboardingOpen || setupGuideOpen) return;
         const key = e.key.toLowerCase();
         if (key === "z" && !e.shiftKey) {
           e.preventDefault();
@@ -887,6 +933,8 @@ export function App() {
       }
 
       if (
+        onboardingOpen ||
+        setupGuideOpen ||
         glossaryOpen ||
         exportOpen ||
         mkvModalOpen ||
@@ -957,6 +1005,8 @@ export function App() {
     handleRedo,
     handleSetFullscreen,
     handleChangeShellMode,
+    onboardingOpen,
+    setupGuideOpen,
     glossaryOpen,
     exportOpen,
     mkvModalOpen,
@@ -1294,13 +1344,20 @@ export function App() {
     extractAndLoadMkvTrack,
   ]);
 
-  const handleToggleTheme = () => {
-    const nextDark = !isDark;
+  const handleSelectTheme = (nextDark: boolean) => {
     setIsDark(nextDark);
     applyThemeChoice(nextDark);
+    setDeviceSettings((prev) => ({
+      ...prev,
+      theme: nextDark ? "dark" : "light",
+    }));
     void nativeProfileAdapter.saveDeviceSettings({
       theme: nextDark ? "dark" : "light",
     });
+  };
+
+  const handleToggleTheme = () => {
+    handleSelectTheme(!isDark);
   };
 
   const handleOpenVideoFile = async () => {
@@ -1633,7 +1690,62 @@ export function App() {
     void nativeProfileAdapter.saveDeviceSettings(settings);
   };
 
+  const handleWizardSaveSettings = (settings: NativeDeviceSettings) => {
+    setDeviceSettings((prev) => ({ ...prev, ...settings }));
+    setSettingsSyncNonce((n) => n + 1);
+    void nativeProfileAdapter.saveDeviceSettings(settings);
+  };
+
+  const openSetupGuide = useCallback((tab: SetupGuideTab = "quickstart") => {
+    setOpenMenuOpen(false);
+    setMoreMenuOpen(false);
+    setSetupGuideTab(tab);
+    setSetupGuideOpen(true);
+  }, []);
+
+  const handleCompleteOnboarding = (options: {
+    startMode: "watch" | "studio";
+    openVideo?: boolean;
+  }) => {
+    setOnboardingOpen(false);
+    setShellMode(options.startMode);
+    if (options.openVideo) {
+      void handleOpenVideoFile();
+    }
+  };
+
+  const handleReplayOnboarding = () => {
+    setSetupGuideOpen(false);
+    setOnboardingOpen(true);
+  };
+
   const activeTermCount = activeTerms.filter((t) => t.enabled).length;
+  const devicePlatform = useMemo(
+    () =>
+      detectDevicePlatform(
+        displayCapabilities.platform !== "browser"
+          ? displayCapabilities.platform
+          : runtimeState.info.platform
+      ),
+    [displayCapabilities.platform, runtimeState.info.platform]
+  );
+
+  const setupReadiness = useMemo(
+    () =>
+      evaluateSetupReadiness({
+        settings: deviceSettings,
+        glossaryTermCount: activeTermCount,
+        videoEnginePreference: playerSnapshot.enginePreference,
+        theme: isDark ? "dark" : "light",
+      }),
+    [
+      deviceSettings,
+      activeTermCount,
+      playerSnapshot.enginePreference,
+      isDark,
+    ]
+  );
+
   const isWatch = shellMode === "watch";
   const studioLeftWidthClass =
     studioSplitPreset === "compact"
@@ -1663,18 +1775,18 @@ export function App() {
             : "min-h-dvh lg:h-dvh lg:overflow-hidden"
       }`}
     >
-      {/* Calm Single-Row 48px Header (padded below Android status bar via --safe-inset-top; hidden via CSS in fullscreen) */}
+      {/* Calm Single-Row 48px Header (padded below Android status bar + side cutouts; hidden via CSS in fullscreen) */}
       <header
         data-air-video-controls=""
         className={`safe-area-header sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-white/8 dark:bg-[#111827]/95 ${
           isFullscreen ? "hidden" : ""
         }`}
       >
-        <div className="mx-auto flex h-12 max-w-[1600px] flex-nowrap items-center justify-between gap-2 px-3 sm:px-4">
-          {/* Left: Brand Logo + Title + Subtle File Subtitle */}
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="mx-auto flex h-12 max-w-[1600px] flex-nowrap items-center justify-between gap-2 px-2.5 sm:px-4">
+          {/* Left: Compact Logo on Portrait Phones (<sm), Full Title + File Subtitle on sm+/md+ */}
+          <div className="flex min-w-0 shrink-0 items-center gap-2 sm:flex-1 sm:gap-2.5">
             <BrandLogo size={26} title="Subtitle Studio" />
-            <div className="min-w-0">
+            <div className="hidden min-w-0 sm:block">
               <div className="flex items-baseline gap-2">
                 <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
                   Subtitle Studio
@@ -1698,32 +1810,32 @@ export function App() {
               type="button"
               onClick={() => handleChangeShellMode("watch")}
               aria-pressed={isWatch}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition sm:gap-1.5 sm:px-2.5 ${
                 isWatch
                   ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
               <MonitorPlay className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Watch</span>
+              <span>Watch</span>
             </button>
             <button
               type="button"
               onClick={() => handleChangeShellMode("studio")}
               aria-pressed={!isWatch}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition sm:gap-1.5 sm:px-2.5 ${
                 !isWatch
                   ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Studio</span>
+              <span>Studio</span>
             </button>
           </div>
 
           {/* Right: Uncluttered Action Cluster */}
-          <div className="flex flex-1 flex-nowrap items-center justify-end gap-1">
+          <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1 sm:flex-1">
             {/* Open ▾ Dropdown Popover */}
             <div ref={openMenuRef} className="relative">
               <button
@@ -1734,7 +1846,9 @@ export function App() {
                 }}
                 aria-expanded={openMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                aria-label="Open media or subtitles"
+                title="Open video or subtitle"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:px-2.5 dark:text-slate-200 dark:hover:bg-white/8"
               >
                 <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                 <span className="hidden sm:inline">Open</span>
@@ -1820,7 +1934,7 @@ export function App() {
               )}
             </div>
 
-            {/* Subtle Ghost Save Button with Unsaved Dot */}
+            {/* Subtle Ghost Save Button with Unsaved Dot (shown on sm+ tablets/desktop; inside More ⋯ on portrait phones) */}
             <button
               type="button"
               onClick={() => void handleQuickSave()}
@@ -1830,7 +1944,7 @@ export function App() {
                   ? "Save subtitle (unsaved edits)"
                   : "Save subtitle"
               }
-              className="relative inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+              className="relative hidden h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:inline-flex dark:text-slate-200 dark:hover:bg-white/8"
             >
               <Save className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
               <span className="hidden md:inline">Save</span>
@@ -1870,7 +1984,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setExportOpen(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white transition hover:bg-sky-500"
+              aria-label="Export subtitle"
+              title="Export subtitle"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white transition hover:bg-sky-500 sm:gap-1.5 sm:px-3"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export</span>
@@ -1888,9 +2004,15 @@ export function App() {
                 aria-haspopup="menu"
                 aria-label="More options"
                 title="More options"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+                className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
               >
                 <MoreHorizontal className="h-4 w-4" />
+                {hasUnsavedEdits && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500 sm:hidden"
+                  />
+                )}
               </button>
 
               {moreMenuOpen && (
@@ -1899,8 +2021,59 @@ export function App() {
                   data-air-video-popover="true"
                   role="menu"
                   aria-label="More options"
-                  className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#182235]"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#182235]"
                 >
+                  {/* Portrait phone Save / Undo / Redo actions (< sm) */}
+                  <div className="space-y-1 sm:hidden">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void handleQuickSave();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Save className="h-3.5 w-3.5 text-sky-500" />
+                        <span>Save Subtitle</span>
+                      </span>
+                      {hasUnsavedEdits && (
+                        <span className="rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                          Unsaved
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1 px-1 py-0.5">
+                      <button
+                        type="button"
+                        disabled={isTranslating || undoStack.length === 0}
+                        onClick={() => {
+                          handleUndo();
+                          setMoreMenuOpen(false);
+                        }}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                        Undo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isTranslating || redoStack.length === 0}
+                        onClick={() => {
+                          handleRedo();
+                          setMoreMenuOpen(false);
+                        }}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                      >
+                        <Redo2 className="h-3.5 w-3.5" />
+                        Redo
+                      </button>
+                    </div>
+                    <div className="my-1 border-t border-slate-200 dark:border-white/8" />
+                  </div>
+
                   <button
                     type="button"
                     role="menuitem"
@@ -1941,36 +2114,21 @@ export function App() {
                     </span>
                   </button>
 
-                  {/* Compact Undo/Redo items on very narrow screens where header buttons collapse */}
-                  <div className="my-1 border-t border-slate-200 sm:hidden dark:border-white/8" />
-                  <div className="flex items-center gap-1 px-1 py-0.5 sm:hidden">
-                    <button
-                      type="button"
-                      disabled={isTranslating || undoStack.length === 0}
-                      onClick={() => {
-                        handleUndo();
-                        setMoreMenuOpen(false);
-                      }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
-                    >
-                      <Undo2 className="h-3.5 w-3.5" />
-                      Undo
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isTranslating || redoStack.length === 0}
-                      onClick={() => {
-                        handleRedo();
-                        setMoreMenuOpen(false);
-                      }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
-                    >
-                      <Redo2 className="h-3.5 w-3.5" />
-                      Redo
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => openSetupGuide("quickstart")}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <HelpCircle className="h-3.5 w-3.5 text-sky-500" />
+                      <span>Setup Guide</span>
+                    </span>
+                    {!setupReadiness.translationReady && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    )}
+                  </button>
 
-                  {/* Menu divider ready for future Setup Guide item */}
                   <div className="my-1.5 border-t border-slate-200 dark:border-white/8" />
                   <div className="px-2.5 py-1 text-[11px] text-slate-400 dark:text-slate-500">
                     Subtitle Studio · v1.0.8
@@ -2056,6 +2214,8 @@ export function App() {
               externalOverlayOpen={
                 openMenuOpen ||
                 moreMenuOpen ||
+                onboardingOpen ||
+                setupGuideOpen ||
                 streamModalOpen ||
                 exitConfirmOpen ||
                 glossaryOpen ||
@@ -2064,16 +2224,16 @@ export function App() {
               }
             />
 
-            {/* Quiet Active Cue Preview Card underneath video in Studio Mode */}
+            {/* Quiet Active Cue Preview Card underneath video in Studio Mode (auto-compacts on shorter landscape tablets) */}
             <div
               className={
                 isWatch || isFullscreen
                   ? "hidden"
-                  : "hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs lg:block dark:border-white/8 dark:bg-[#111827]"
+                  : "hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:block xl:p-3.5 dark:border-white/8 dark:bg-[#111827]"
               }
             >
               {previewCue ? (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -2111,12 +2271,12 @@ export function App() {
                     )}
                   </div>
 
-                  <div className="space-y-1.5 text-xs">
-                    <p className="whitespace-pre-line text-slate-600 dark:text-slate-300">
+                  <div className="space-y-1 text-xs">
+                    <p className="line-clamp-2 whitespace-pre-line text-slate-600 dark:text-slate-300">
                       {previewCue.rawText}
                     </p>
                     <p
-                      className={`whitespace-pre-line ${
+                      className={`line-clamp-2 whitespace-pre-line ${
                         previewCue.translatedText?.trim()
                           ? "font-medium text-slate-900 dark:text-white"
                           : "italic text-slate-400 dark:text-slate-500"
@@ -2129,7 +2289,7 @@ export function App() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Click any cue timestamp to seek.
+                  Open a video or subtitle file to preview cues.
                 </p>
               )}
             </div>
@@ -2143,6 +2303,16 @@ export function App() {
                 : "flex min-w-0 flex-1 flex-col gap-2.5 lg:h-full lg:min-h-0"
             }
           >
+            {doc.cues.length > 0 && (
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-slate-500 sm:hidden dark:text-slate-400">
+                <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                  {doc.fileName}
+                </span>
+                <span className="shrink-0 font-mono tabular-nums">
+                  {doc.cues.length} cues
+                </span>
+              </div>
+            )}
             {studioEmbeddedNotice && (
               <div
                 role="status"
@@ -2411,8 +2581,10 @@ export function App() {
                 termLockEnabled={termLockEnabled}
                 isTranslating={isTranslating}
                 initialSettings={deviceSettings}
+                settingsSyncNonce={settingsSyncNonce}
                 extractBanner={extractTranslateBanner}
                 onDismissExtractBanner={() => setExtractTranslateBanner(null)}
+                onOpenSetupGuide={() => openSetupGuide("translation")}
                 onSetTranslating={setIsTranslating}
                 onApplyBatchUpdates={handleApplyBatchUpdates}
                 onApplyTranslatedDoc={handleApplyTranslatedDoc}
@@ -2585,6 +2757,40 @@ export function App() {
         onExtractTrack={(track, openTranslate) =>
           void handleExtractMkvTrack(track, openTranslate)
         }
+        onOpenVideoGuide={() => {
+          setMkvModalOpen(false);
+          openSetupGuide("video-mkv");
+        }}
+      />
+
+      <OnboardingWizard
+        open={onboardingOpen}
+        platform={devicePlatform}
+        isDark={isDark}
+        initialSettings={deviceSettings}
+        onSelectTheme={handleSelectTheme}
+        onSaveSettings={handleWizardSaveSettings}
+        onComplete={handleCompleteOnboarding}
+        onSkip={handleSkipOnboarding}
+      />
+
+      <SetupGuideModal
+        open={setupGuideOpen}
+        initialTab={setupGuideTab}
+        platform={devicePlatform}
+        settings={deviceSettings}
+        readiness={setupReadiness}
+        hasLoadedVideo={Boolean(playerSnapshot.source)}
+        canInspectMkv={showMkvTrackControls}
+        mkvTrackCount={mkvTracks.length}
+        onClose={() => setSetupGuideOpen(false)}
+        onOpenVideo={() => void handleOpenVideoFile()}
+        onOpenTranslateTab={() => {
+          handleChangeShellMode("studio");
+          setStudioTab("translate");
+        }}
+        onOpenMkvTracks={handleOpenMkvModal}
+        onReplayOnboarding={handleReplayOnboarding}
       />
     </div>
   );

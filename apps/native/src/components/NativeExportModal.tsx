@@ -127,13 +127,13 @@ export function NativeExportModal({
       aria-label="Export Subtitles"
       data-air-video-controls=""
       data-gesture-ignore="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
     >
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#131C31]">
+      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:max-h-[90dvh] sm:rounded-2xl dark:border-slate-700 dark:bg-[#131C31]">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <FileCode2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileCode2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
               Export Subtitles ({suggestedName})
             </h2>
           </div>
@@ -147,7 +147,7 @@ export function NativeExportModal({
           </button>
         </div>
 
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-5 lg:grid-cols-12">
+        <div className="safe-area-modal-body grid flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain p-5 lg:grid-cols-12">
           {/* Controls */}
           <div className="space-y-4 lg:col-span-5">
             <div>

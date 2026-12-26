@@ -123,6 +123,18 @@ html.tauri-native-video .native-video-aperture video {
   padding-left: max(1rem, var(--safe-inset-left));
 }
 
+.safe-area-modal-footer {
+  padding-bottom: max(0.75rem, var(--safe-inset-bottom));
+}
+
+.safe-area-modal-body {
+  padding-bottom: calc(1rem + var(--safe-inset-bottom));
+}
+
+.safe-area-scroll-end {
+  padding-bottom: calc(0.75rem + var(--safe-inset-bottom));
+}
+
 .native-gesture-layer {
   touch-action: none;
   user-select: none;

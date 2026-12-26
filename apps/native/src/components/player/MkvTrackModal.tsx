@@ -30,6 +30,7 @@ export interface MkvTrackModalProps {
   onClose: () => void;
   onRefresh: () => void;
   onExtractTrack: (track: MkvSubtitleTrack, openTranslate: boolean) => void;
+  onOpenVideoGuide?: () => void;
 }
 
 interface PendingExtractAction {
@@ -62,6 +63,7 @@ export function MkvTrackModal({
   onClose,
   onRefresh,
   onExtractTrack,
+  onOpenVideoGuide,
 }: MkvTrackModalProps) {
   const [pendingAction, setPendingAction] =
     useState<PendingExtractAction | null>(null);
@@ -115,12 +117,12 @@ export function MkvTrackModal({
       aria-labelledby="mkv-tracks-modal-title"
       data-air-video-controls=""
       data-gesture-ignore="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700/80 dark:bg-[#131C31]">
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:max-h-[85dvh] sm:rounded-2xl dark:border-slate-700/80 dark:bg-[#131C31]">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -307,12 +309,23 @@ export function MkvTrackModal({
                         </div>
 
                         {!track.extractable && (
-                          <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                            {track.format === "bitmap"
-                              ? "Bitmap track — requires OCR"
-                              : track.unsupportedReason ||
-                                "Unsupported text codec"}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                            <span>
+                              {track.format === "bitmap"
+                                ? "Bitmap track — requires OCR"
+                                : track.unsupportedReason ||
+                                  "Unsupported text codec"}
+                            </span>
+                            {track.format === "bitmap" && onOpenVideoGuide && (
+                              <button
+                                type="button"
+                                onClick={onOpenVideoGuide}
+                                className="font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-400 dark:hover:text-sky-300"
+                              >
+                                Why?
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
 
@@ -355,16 +368,15 @@ export function MkvTrackModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-400">
-          <span>
-            Pure-Rust Matroska demuxer • SRT, ASS/SSA &amp; WebVTT • Zero RAM
-            copy on Android SAF
+        <div className="safe-area-modal-footer flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-400">
+          <span className="truncate">
+            Supports SRT, ASS/SSA &amp; WebVTT embedded tracks
           </span>
           <button
             type="button"
             disabled={isBusy}
             onClick={handleClose}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200 dark:hover:bg-slate-800"
           >
             Close
           </button>

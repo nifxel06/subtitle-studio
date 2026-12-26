@@ -54,8 +54,10 @@ export interface NativeTranslatePanelProps {
   termLockEnabled: boolean;
   isTranslating: boolean;
   initialSettings?: NativeDeviceSettings;
+  settingsSyncNonce?: number;
   extractBanner?: ExtractedTranslateBanner | null;
   onDismissExtractBanner?: () => void;
+  onOpenSetupGuide?: () => void;
   onSetTranslating: (running: boolean) => void;
   onApplyBatchUpdates: (updates: Record<string, string>) => void;
   onApplyTranslatedDoc: (doc: SubtitleDocument) => void;
@@ -156,7 +158,7 @@ function LanguageSearchInput({
         }}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={`Search all ${LANGUAGE_CATALOG.length} languages or type custom…`}
-        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
+        className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
       />
       {open && (
         <div
@@ -245,8 +247,10 @@ export function NativeTranslatePanel({
   termLockEnabled,
   isTranslating,
   initialSettings,
+  settingsSyncNonce = 0,
   extractBanner,
   onDismissExtractBanner,
+  onOpenSetupGuide,
   onSetTranslating,
   onApplyBatchUpdates,
   onApplyTranslatedDoc,
@@ -256,10 +260,10 @@ export function NativeTranslatePanel({
     initialSettings?.engineMode ?? "ollama"
   );
   const [sourceLang, setSourceLang] = useState(
-    initialSettings?.sourceLang ?? "en"
+    initialSettings?.sourceLang ?? initialSettings?.defaultSourceLang ?? "en"
   );
   const [targetLang, setTargetLang] = useState(
-    initialSettings?.targetLang ?? "ms"
+    initialSettings?.targetLang ?? initialSettings?.defaultTargetLang ?? "ms"
   );
 
   // Direct Ollama settings
@@ -306,6 +310,56 @@ export function NativeTranslatePanel({
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null);
   const [progress, setProgress] = useState<TranslationProgressEvent | null>(null);
   const [runMessage, setRunMessage] = useState<string | null>(null);
+
+  // Sync external updates (hydration or OnboardingWizard completion) without clobbering local edits
+  const [lastSyncedNonce, setLastSyncedNonce] = useState(settingsSyncNonce);
+  if (lastSyncedNonce !== settingsSyncNonce && initialSettings) {
+    setLastSyncedNonce(settingsSyncNonce);
+    if (initialSettings.engineMode) setMode(initialSettings.engineMode);
+    if (initialSettings.sourceLang || initialSettings.defaultSourceLang) {
+      setSourceLang(
+        initialSettings.sourceLang ?? initialSettings.defaultSourceLang ?? "en"
+      );
+    }
+    if (initialSettings.targetLang || initialSettings.defaultTargetLang) {
+      setTargetLang(
+        initialSettings.targetLang ?? initialSettings.defaultTargetLang ?? "ms"
+      );
+    }
+    if (initialSettings.ollamaBaseUrl) {
+      setOllamaBaseUrl(initialSettings.ollamaBaseUrl);
+    }
+    if (initialSettings.ollamaModel) {
+      setOllamaModel(initialSettings.ollamaModel);
+    }
+    if (initialSettings.aiConfig) {
+      const cfg = initialSettings.aiConfig;
+      if (cfg.provider && cfg.provider !== "custom") {
+        setAiProvider(cfg.provider);
+        setAiModel(cfg.model || PROVIDER_DEFAULTS[cfg.provider].defaultModel);
+        setAiBaseUrl(
+          cfg.baseUrl || PROVIDER_DEFAULTS[cfg.provider].defaultBaseUrl
+        );
+      } else if (initialSettings.engineMode === "ai" && cfg.provider === "custom") {
+        setAiProvider("custom");
+        if (cfg.model) setAiModel(cfg.model);
+        if (cfg.baseUrl) setAiBaseUrl(cfg.baseUrl);
+      }
+      if (typeof cfg.apiKey === "string") setAiApiKey(cfg.apiKey);
+    }
+    if (initialSettings.mtConfig) {
+      setMtProvider(initialSettings.mtConfig.provider);
+      if (typeof initialSettings.mtConfig.apiKey === "string") {
+        setMtApiKey(initialSettings.mtConfig.apiKey);
+      }
+      if (typeof initialSettings.mtConfig.region === "string") {
+        setMtRegion(initialSettings.mtConfig.region);
+      }
+      if (typeof initialSettings.mtConfig.baseUrl === "string") {
+        setMtBaseUrl(initialSettings.mtConfig.baseUrl);
+      }
+    }
+  }
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -479,8 +533,21 @@ export function NativeTranslatePanel({
     abortRef.current?.abort();
   };
 
+  const connectionHasError = Boolean(
+    connectionStatus &&
+      (connectionStatus.startsWith("Ollama error:") ||
+        connectionStatus.startsWith("Failed:"))
+  );
+  const runHasError = Boolean(
+    runMessage && runMessage.startsWith("Translation stopped:")
+  );
+  const missingAiKey =
+    (mode === "ai" || mode === "hybrid") &&
+    aiProvider !== "custom" &&
+    !aiApiKey.trim();
+
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-[#111827]">
+    <section className="safe-area-scroll-end flex h-full min-h-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-[#111827]">
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-white/8">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
@@ -547,7 +614,7 @@ export function NativeTranslatePanel({
             type="button"
             disabled={isTranslating}
             onClick={() => setMode(tab.id)}
-            className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+            className={`min-h-[36px] rounded-lg px-2 py-1.5 text-xs font-medium transition sm:min-h-0 ${
               mode === tab.id
                 ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -582,19 +649,19 @@ export function NativeTranslatePanel({
                 <Server className="h-3 w-3" />
                 Ollama Server URL
               </label>
-              <div className="flex gap-1.5">
+              <div className="flex flex-col gap-1.5 sm:flex-row">
                 <input
                   type="url"
                   value={ollamaBaseUrl}
                   onChange={(e) => setOllamaBaseUrl(e.target.value)}
                   placeholder="http://127.0.0.1:11434 or https://ollama.example.com"
-                  className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  className="min-h-[42px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
                 <button
                   type="button"
                   disabled={fetchingOllama || isTranslating}
                   onClick={() => void handleFetchOllamaModels()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-white/8"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-white/8"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${fetchingOllama ? "animate-spin" : ""}`}
@@ -612,7 +679,7 @@ export function NativeTranslatePanel({
                 <select
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 >
                   {ollamaModels.map((m) => (
                     <option key={m.name} value={m.name}>
@@ -627,7 +694,7 @@ export function NativeTranslatePanel({
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
                   placeholder="qwen3:14b"
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
               )}
             </div>
@@ -636,7 +703,7 @@ export function NativeTranslatePanel({
 
         {(mode === "ai" || mode === "hybrid") && (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 AI Provider
                 <select
@@ -647,7 +714,7 @@ export function NativeTranslatePanel({
                     setAiModel(PROVIDER_DEFAULTS[next].defaultModel);
                     setAiBaseUrl(PROVIDER_DEFAULTS[next].defaultBaseUrl);
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 >
                   {BYOK_AI_PROVIDERS.map((p) => (
                     <option key={p} value={p}>
@@ -662,7 +729,7 @@ export function NativeTranslatePanel({
                   type="text"
                   value={aiModel}
                   onChange={(e) => setAiModel(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
               </label>
             </div>
@@ -672,15 +739,27 @@ export function NativeTranslatePanel({
               onChange={(e) => setAiApiKey(e.target.value)}
               placeholder="API key (stored locally on this device only)"
               autoComplete="off"
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+              className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
             />
+            {missingAiKey && onOpenSetupGuide && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Need a key or help setting up?{" "}
+                <button
+                  type="button"
+                  onClick={onOpenSetupGuide}
+                  className="font-medium text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-400"
+                >
+                  Open Translation Setup →
+                </button>
+              </p>
+            )}
             {aiProvider === "custom" && (
               <input
                 type="url"
                 value={aiBaseUrl}
                 onChange={(e) => setAiBaseUrl(e.target.value)}
                 placeholder="OpenAI-compatible Base URL (e.g. http://127.0.0.1:11434/v1)"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
           </div>
@@ -783,9 +862,24 @@ export function NativeTranslatePanel({
       </div>
 
       {connectionStatus && (
-        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
-          {connectionStatus}
-        </p>
+        <div
+          className={`mt-2 space-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+            connectionHasError
+              ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+              : "border-slate-200 bg-slate-50 text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300"
+          }`}
+        >
+          <p>{connectionStatus}</p>
+          {connectionHasError && onOpenSetupGuide && (
+            <button
+              type="button"
+              onClick={onOpenSetupGuide}
+              className="font-medium text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-400"
+            >
+              Need help connecting? Open Translation Setup →
+            </button>
+          )}
+        </div>
       )}
 
       {/* Progress & Controls */}
@@ -794,7 +888,7 @@ export function NativeTranslatePanel({
           <button
             type="button"
             onClick={() => void handleRunTranslation()}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 sm:min-h-0"
           >
             <Play className="h-3.5 w-3.5" />
             Translate {doc.cues.length} Cues
@@ -803,7 +897,7 @@ export function NativeTranslatePanel({
           <button
             type="button"
             onClick={handleCancel}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 sm:min-h-0"
           >
             <Square className="h-3.5 w-3.5" />
             Cancel Translation
@@ -848,9 +942,24 @@ export function NativeTranslatePanel({
       )}
 
       {runMessage && (
-        <p className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200">
-          {runMessage}
-        </p>
+        <div
+          className={`mt-2 space-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+            runHasError
+              ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+              : "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-200"
+          }`}
+        >
+          <p>{runMessage}</p>
+          {runHasError && onOpenSetupGuide && (
+            <button
+              type="button"
+              onClick={onOpenSetupGuide}
+              className="font-medium text-sky-700 underline underline-offset-2 hover:text-sky-600 dark:text-sky-400"
+            >
+              Need help connecting? Open Translation Setup →
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

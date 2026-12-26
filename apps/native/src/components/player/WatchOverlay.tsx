@@ -100,11 +100,12 @@ export function WatchOverlay({
               <button
                 type="button"
                 onClick={onSwitchToStudio}
+                aria-label="Switch to Studio Mode"
                 title="Switch to Studio Mode"
-                className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-xs font-medium text-slate-100 transition hover:bg-white/20"
+                className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2 text-xs font-medium text-slate-100 transition hover:bg-white/20 md:px-2.5"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Studio</span>
+                <span className="hidden md:inline">Studio</span>
               </button>
             )}
 

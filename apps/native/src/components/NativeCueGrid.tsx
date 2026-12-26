@@ -206,7 +206,7 @@ export function NativeCueGrid({
       onBlurCapture={() => {
         hasFocusedInputRef.current = false;
       }}
-      className="h-[540px] overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65"
+      className="safe-area-scroll-end h-[540px] overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65"
     >
       <div
         style={{
@@ -309,9 +309,9 @@ export function NativeCueGrid({
                       ))}
                   </div>
 
-                  {/* Crisp Icon Row Actions */}
+                  {/* Crisp Icon Row Actions (comfortable touch sizing on phones) */}
                   <div
-                    className="flex shrink-0 items-center gap-0.5"
+                    className="flex shrink-0 items-center gap-1 sm:gap-0.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {onPlayLoopCue && (
@@ -329,7 +329,7 @@ export function NativeCueGrid({
                             ? "Stop looping this cue"
                             : "Play & loop this cue"
                         }
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition sm:h-7 sm:w-7 ${
                           isLoopingThisCue
                             ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
                             : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
@@ -354,7 +354,7 @@ export function NativeCueGrid({
                           ? "Locked (protected from AI overwrites)"
                           : "Lock cue from AI overwrites"
                       }
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-40 ${
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition disabled:opacity-40 sm:h-7 sm:w-7 ${
                         cue.userEdited
                           ? "bg-indigo-500/15 text-indigo-600 ring-1 ring-indigo-500/35 dark:text-indigo-300"
                           : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
@@ -373,7 +373,7 @@ export function NativeCueGrid({
                       onClick={() => onSplitCue(cue.id)}
                       aria-label="Split cue"
                       title="Split cue into two balanced cues"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                     >
                       <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -384,15 +384,15 @@ export function NativeCueGrid({
                       onClick={() => onMergeWithNext(cue.id)}
                       aria-label="Merge with next cue"
                       title="Merge cue with the next cue"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                     >
                       <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
-                {/* Editable Source & Target Columns */}
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {/* Editable Source & Target Columns (stacked full-width on portrait phones, side-by-side on md+ tablets/desktop) */}
+                <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                   <div>
                     <label
                       htmlFor={`src-${cue.id}`}

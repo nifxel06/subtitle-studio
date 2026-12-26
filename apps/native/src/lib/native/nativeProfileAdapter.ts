@@ -15,6 +15,7 @@ import {
 } from "@subtitle-studio/core/storage";
 import type { MtProviderConfig, ProviderConfig } from "@subtitle-studio/core/ai";
 import { isTauriRuntime } from "../tauriRuntime";
+import { DEFAULT_OLLAMA_BASE_URL, normalizeOllamaBaseUrl } from "./nativeHttp";
 
 export interface TauriStorageBridge {
   readJson(namespace: string, key: string): Promise<string | null>;
@@ -37,6 +38,10 @@ export interface NativeDeviceSettings {
   ollamaModel?: string;
   sourceLang?: string;
   targetLang?: string;
+  defaultSourceLang?: string;
+  defaultTargetLang?: string;
+  preferredStartMode?: "watch" | "studio";
+  hasCompletedSetup?: boolean;
   aiConfig?: ProviderConfig;
   mtConfig?: MtProviderConfig;
   videoEnginePreference?: "auto" | "gstreamer" | "mpv" | "media3" | "libvlc";
@@ -664,14 +669,60 @@ export class NativeProfileStorageAdapter implements ProfileStorageAdapter {
   // ---- Device-Local Settings & Provider Configs (never exported in sync payload) ----
 
   async loadDeviceSettings(): Promise<NativeDeviceSettings> {
+    let parsed: NativeDeviceSettings = {};
     try {
       const raw = await this.bridge.readJson("root", "settings");
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as NativeDeviceSettings;
-      return parsed && typeof parsed === "object" ? parsed : {};
+      if (raw) {
+        const candidate = JSON.parse(raw) as NativeDeviceSettings;
+        if (candidate && typeof candidate === "object") {
+          parsed = candidate;
+        }
+      }
     } catch {
-      return {};
+      parsed = {};
     }
+
+    let hasCompletedSetup = parsed.hasCompletedSetup;
+    if (typeof hasCompletedSetup !== "boolean") {
+      const hasAiKey = Boolean(parsed.aiConfig?.apiKey?.trim());
+      const hasMtKey = Boolean(parsed.mtConfig?.apiKey?.trim());
+      const normalizedOllama = parsed.ollamaBaseUrl?.trim()
+        ? normalizeOllamaBaseUrl(parsed.ollamaBaseUrl)
+        : "";
+      const hasCustomOllama =
+        Boolean(normalizedOllama) && normalizedOllama !== DEFAULT_OLLAMA_BASE_URL;
+
+      let hasGlossaryTerms = false;
+      if (!hasAiKey && !hasMtKey && !hasCustomOllama) {
+        const glossariesDoc = await this.readGlossariesDoc();
+        hasGlossaryTerms = glossariesDoc.glossaries.some(
+          (g) => (g.deletedAt ?? null) === null && g.terms.length > 0
+        );
+      }
+
+      hasCompletedSetup =
+        hasAiKey || hasMtKey || hasCustomOllama || hasGlossaryTerms;
+    }
+
+    const defaultSourceLang =
+      parsed.defaultSourceLang ?? parsed.sourceLang ?? "en";
+    const defaultTargetLang =
+      parsed.defaultTargetLang ?? parsed.targetLang ?? "ms";
+    const preferredStartMode =
+      parsed.preferredStartMode === "watch" ||
+      parsed.preferredStartMode === "studio"
+        ? parsed.preferredStartMode
+        : "studio";
+
+    return {
+      ...parsed,
+      hasCompletedSetup,
+      preferredStartMode,
+      defaultSourceLang,
+      defaultTargetLang,
+      sourceLang: parsed.sourceLang ?? defaultSourceLang,
+      targetLang: parsed.targetLang ?? defaultTargetLang,
+    };
   }
 
   async saveDeviceSettings(
@@ -682,6 +733,12 @@ export class NativeProfileStorageAdapter implements ProfileStorageAdapter {
       ...current,
       ...settings,
     };
+    if (settings.defaultSourceLang && !settings.sourceLang) {
+      merged.sourceLang = settings.defaultSourceLang;
+    }
+    if (settings.defaultTargetLang && !settings.targetLang) {
+      merged.targetLang = settings.defaultTargetLang;
+    }
     await this.bridge.writeJson("root", "settings", JSON.stringify(merged));
     return merged;
   }

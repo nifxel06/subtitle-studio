@@ -328,10 +328,10 @@ export function TransportBar({
             onClick={() => onStepBy(-5000)}
             title="Back 5s (Left Arrow)"
             aria-label="Seek back 5 seconds"
-            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition disabled:opacity-40 ${ghostBtnClass}`}
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium transition disabled:opacity-40 sm:px-2 ${ghostBtnClass}`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden xs:inline sm:inline">5s</span>
+            <span className="hidden sm:inline">5s</span>
           </button>
 
           <button
@@ -340,9 +340,9 @@ export function TransportBar({
             onClick={() => onStepBy(5000)}
             title="Forward 5s (Right Arrow)"
             aria-label="Seek forward 5 seconds"
-            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition disabled:opacity-40 ${ghostBtnClass}`}
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium transition disabled:opacity-40 sm:px-2 ${ghostBtnClass}`}
           >
-            <span className="hidden xs:inline sm:inline">5s</span>
+            <span className="hidden sm:inline">5s</span>
             <RotateCw className="h-3.5 w-3.5" />
           </button>
 
@@ -352,7 +352,7 @@ export function TransportBar({
             aria-pressed={loopActiveCue}
             aria-label="Loop active cue"
             title="Loop active cue (L)"
-            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
+            className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition sm:px-2 ${
               loopActiveCue
                 ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
                 : ghostBtnClass
@@ -364,17 +364,17 @@ export function TransportBar({
 
           <span
             aria-hidden="true"
-            className={`mx-0.5 h-4 w-px shrink-0 ${
+            className={`mx-0.5 hidden h-4 w-px shrink-0 sm:inline-block ${
               compact ? "bg-slate-200 dark:bg-white/10" : "bg-white/15"
             }`}
           />
 
-          {/* Mute + inline slider on sm+, compact popover on narrow screens */}
+          {/* Mute + inline slider on md+ tablets/desktop, compact volume popover on phones */}
           <div ref={volumeWrapRef} className="relative flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => {
-                if (typeof window !== "undefined" && window.innerWidth < 640) {
+                if (typeof window !== "undefined" && window.innerWidth < 768) {
                   const next = !volumePopoverOpen;
                   setVolumePopoverOpen(next);
                   if (next) setSettingsOpen(false);
@@ -402,7 +402,7 @@ export function TransportBar({
               step={0.05}
               value={snapshot.muted ? 0 : snapshot.volume}
               onChange={(e) => onSetVolume(Number(e.target.value))}
-              className="hidden h-1 w-16 cursor-pointer accent-sky-500 sm:block"
+              className="hidden h-1 w-16 cursor-pointer accent-sky-500 md:block"
             />
 
             {volumePopoverOpen && (
@@ -444,7 +444,7 @@ export function TransportBar({
         </div>
 
         {/* Right group: Extract & Translate / CC, Edit Cue (Watch Mode), Settings ⚙, Portrait collapse, Rotate (phone), Fullscreen */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1 sm:gap-1.5">
           {canInspectMkv && onOpenMkvTracks && (
             <button
               type="button"
@@ -459,7 +459,7 @@ export function TransportBar({
                   ? "Extract and translate embedded MKV subtitles"
                   : "Embedded MKV subtitle tracks"
               }
-              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition md:px-2.5 ${
                 !compact
                   ? "bg-indigo-600/90 text-white hover:bg-indigo-500"
                   : mkvTrackCount > 0
@@ -493,10 +493,10 @@ export function TransportBar({
               onClick={onEditCurrentCue}
               title="Edit subtitle cue at current timestamp"
               aria-label="Edit current cue"
-              className="native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 text-xs font-medium text-white transition hover:bg-sky-500"
+              className="native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2 text-xs font-medium text-white transition hover:bg-sky-500 md:px-2.5"
             >
               <Edit3 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Edit Cue</span>
+              <span className="hidden md:inline">Edit Cue</span>
             </button>
           )}
 
@@ -753,13 +753,20 @@ export function TransportBar({
                     ? "Show video preview"
                     : "Collapse video preview"
                 }
-                className={`native-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition lg:hidden ${ghostBtnClass}`}
+                className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition lg:hidden ${
+                  studioVideoCollapsed
+                    ? "bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/35 dark:text-sky-300"
+                    : "border border-slate-200 bg-slate-100/80 text-slate-700 hover:bg-slate-200/80 dark:border-white/10 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
+                }`}
               >
                 {studioVideoCollapsed ? (
-                  <ChevronDown className="h-4 w-4" />
+                  <ChevronDown className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronUp className="h-4 w-4" />
+                  <ChevronUp className="h-3.5 w-3.5" />
                 )}
+                <span className="hidden sm:inline">
+                  {studioVideoCollapsed ? "Show" : "Hide"}
+                </span>
               </button>
             )}
 

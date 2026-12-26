@@ -513,7 +513,7 @@ export function VideoViewport({
               ? "min-h-[240px] flex-1"
               : studioVideoCollapsed
                 ? "aspect-video overflow-hidden rounded-t-2xl max-lg:h-0 max-lg:aspect-auto"
-                : "aspect-video overflow-hidden rounded-t-2xl"
+                : "aspect-video overflow-hidden rounded-t-2xl max-lg:max-h-[34dvh]"
         }`}
       >
         {/* Layer z-0: ONE persistent <video> element — absolute inset-0 guarantees full stage bounds (never collapses to 150px intrinsic height) */}
