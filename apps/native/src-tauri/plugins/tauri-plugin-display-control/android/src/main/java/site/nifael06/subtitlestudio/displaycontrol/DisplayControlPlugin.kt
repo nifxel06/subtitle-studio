@@ -2,7 +2,9 @@ package site.nifael06.subtitlestudio.displaycontrol
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -27,6 +29,11 @@ class ToggleArgs {
 @InvokeArg
 class OrientationArgs {
     var mode: String = "auto"
+}
+
+@InvokeArg
+class UriArgs {
+    var uri: String = ""
 }
 
 @TauriPlugin
@@ -286,6 +293,41 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (ex: Exception) {
                 invoke.reject(ex.message ?: "Failed to exit Android activity")
             }
+        }
+    }
+
+    @Command
+    fun resolveDisplayName(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(UriArgs::class.java)
+            val raw = args.uri.trim()
+            var displayName: String? = null
+            if (raw.startsWith("content://", ignoreCase = true)) {
+                try {
+                    val parsed = Uri.parse(raw)
+                    activity.contentResolver.query(
+                        parsed,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && cursor.moveToFirst()) {
+                            displayName = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Fall back cleanly if the content provider denies metadata access
+                }
+            }
+            val result = JSObject()
+            if (displayName != null) {
+                result.put("name", displayName)
+            }
+            invoke.resolve(result)
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: "Invalid arguments for resolveDisplayName")
         }
     }
 }

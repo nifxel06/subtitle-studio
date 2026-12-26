@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "get_display_capabilities",
     "get_safe_area_insets",
     "exit_app",
+    "resolve_display_name",
 ];
 
 fn main() {

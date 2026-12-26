@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Columns2,
   Cpu,
+  Edit3,
   Globe,
   Languages,
   Loader2,
@@ -49,6 +50,7 @@ export interface TransportBarProps {
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
+  onEditCurrentCue?: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
   onStepBy: (deltaMs: number) => void;
@@ -137,6 +139,7 @@ export function TransportBar({
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
+  onEditCurrentCue,
   onOpenStreamUrl,
   onTogglePlayPause,
   onStepBy,
@@ -440,20 +443,28 @@ export function TransportBar({
           </div>
         </div>
 
-        {/* Right group: CC/MKV Tracks, Settings ⚙, Portrait collapse, Rotate (Android phone), Fullscreen */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+        {/* Right group: Extract & Translate / CC, Edit Cue (Watch Mode), Settings ⚙, Portrait collapse, Rotate (phone), Fullscreen */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
           {canInspectMkv && onOpenMkvTracks && (
             <button
               type="button"
               onClick={onOpenMkvTracks}
-              title="Embedded MKV subtitle tracks"
-              aria-label="Embedded MKV subtitle tracks"
-              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
-                mkvTrackCount > 0
-                  ? compact
+              title={
+                !compact
+                  ? "Extract & Translate embedded MKV subtitles"
+                  : "Embedded MKV subtitle tracks"
+              }
+              aria-label={
+                !compact
+                  ? "Extract and translate embedded MKV subtitles"
+                  : "Embedded MKV subtitle tracks"
+              }
+              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+                !compact
+                  ? "bg-indigo-600/90 text-white hover:bg-indigo-500"
+                  : mkvTrackCount > 0
                     ? "bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/30 hover:bg-indigo-500/20 dark:text-indigo-300"
-                    : "bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-400/40 hover:bg-indigo-500/35"
-                  : ghostBtnClass
+                    : ghostBtnClass
               }`}
             >
               {mkvInspecting ? (
@@ -461,12 +472,31 @@ export function TransportBar({
               ) : (
                 <Languages className="h-3.5 w-3.5" />
               )}
-              <span className="hidden sm:inline">CC</span>
+              <span className={!compact ? "hidden md:inline" : "hidden sm:inline"}>
+                {!compact ? "Extract & Translate" : "CC"}
+              </span>
               {!mkvInspecting && mkvTrackCount > 0 && (
-                <span className="rounded-full bg-indigo-500/25 px-1.5 text-[10px] font-semibold tabular-nums">
+                <span
+                  className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
+                    !compact ? "bg-white/20" : "bg-indigo-500/25"
+                  }`}
+                >
                   {mkvTrackCount}
                 </span>
               )}
+            </button>
+          )}
+
+          {!compact && onEditCurrentCue && (
+            <button
+              type="button"
+              onClick={onEditCurrentCue}
+              title="Edit subtitle cue at current timestamp"
+              aria-label="Edit current cue"
+              className="native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 text-xs font-medium text-white transition hover:bg-sky-500"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Edit Cue</span>
             </button>
           )}
 
@@ -496,9 +526,9 @@ export function TransportBar({
                 aria-label="Player settings"
                 onFocusCapture={() => onHudInteractionChange?.(true)}
                 onBlurCapture={() => onHudInteractionChange?.(false)}
-                className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(58dvh,22rem)] w-76 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
+                className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(58dvh,22rem)] w-76 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white px-3.5 pb-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
               >
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/8">
+                <div className="sticky top-0 z-10 -mx-3.5 flex items-center justify-between border-b border-slate-200 bg-white/95 px-3.5 pb-2 pt-3 backdrop-blur-xs dark:border-white/8 dark:bg-[#182235]/95">
                   <span className="text-xs font-semibold text-slate-900 dark:text-white">
                     Player Settings
                   </span>

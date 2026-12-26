@@ -42,6 +42,8 @@ export interface NativeCueGridProps {
   onToggleLock: (cueId: string) => void;
   onSplitCue: (cueId: string) => void;
   onMergeWithNext: (cueId: string) => void;
+  onOpenVideoFile?: () => void;
+  onOpenSubtitleFile?: () => void;
 }
 
 const QC_ISSUE_LABELS: Record<string, string> = {
@@ -78,6 +80,8 @@ export function NativeCueGrid({
   onToggleLock,
   onSplitCue,
   onMergeWithNext,
+  onOpenVideoFile,
+  onOpenSubtitleFile,
 }: NativeCueGridProps) {
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
   const manualScrollPauseUntilRef = useRef<number>(0);
@@ -134,6 +138,44 @@ export function NativeCueGrid({
     }
   }, [scrollToCueRequest, cues, virtualizer]);
 
+  if (totalCueCount === 0) {
+    return (
+      <div className="flex h-64 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white/60 p-6 text-center dark:border-white/10 dark:bg-[#111827]/60">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+            No subtitles loaded yet
+          </p>
+          <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">
+            Open a video with embedded subtitles or load a subtitle file
+            (.srt, .vtt, .ass) to start editing and translating.
+          </p>
+        </div>
+        {(onOpenVideoFile || onOpenSubtitleFile) && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {onOpenVideoFile && (
+              <button
+                type="button"
+                onClick={onOpenVideoFile}
+                className="rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-500"
+              >
+                Open Video
+              </button>
+            )}
+            {onOpenSubtitleFile && (
+              <button
+                type="button"
+                onClick={onOpenSubtitleFile}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                Open Subtitle
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (cues.length === 0) {
     return (
       <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 p-6 text-center dark:border-white/10 dark:bg-[#111827]/60">
@@ -141,7 +183,7 @@ export function NativeCueGrid({
           No cues match the current filter.
         </p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Clear the QC filter or open a subtitle file to start editing.
+          Clear the QC filter to see all {totalCueCount} cues.
         </p>
       </div>
     );

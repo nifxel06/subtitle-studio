@@ -11,4 +11,5 @@ permissions = [
   "allow-get-display-capabilities",
   "allow-get-safe-area-insets",
   "allow-exit-app",
+  "allow-resolve-display-name",
 ]

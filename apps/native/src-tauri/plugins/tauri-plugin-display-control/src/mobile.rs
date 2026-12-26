@@ -5,8 +5,9 @@ use tauri::{
 };
 
 use crate::models::{
-    DisplayActionResult, DisplayCapabilities, OrientationMode, SafeAreaInsets,
-    SetFullscreenRequest, SetKeepScreenOnRequest, SetOrientationRequest,
+    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameRequest,
+    ResolveDisplayNameResponse, SafeAreaInsets, SetFullscreenRequest, SetKeepScreenOnRequest,
+    SetOrientationRequest,
 };
 
 #[cfg(target_os = "android")]
@@ -72,5 +73,11 @@ impl<R: Runtime> DisplayControl<R> {
         self.0
             .run_mobile_plugin("exitApp", ())
             .map_err(|err| format!("Android exitApp failed: {err}"))
+    }
+
+    pub fn resolve_display_name(&self, uri: String) -> Result<ResolveDisplayNameResponse, String> {
+        self.0
+            .run_mobile_plugin("resolveDisplayName", ResolveDisplayNameRequest { uri })
+            .map_err(|err| format!("Android resolveDisplayName failed: {err}"))
     }
 }

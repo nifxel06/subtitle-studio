@@ -3,7 +3,10 @@ use tauri::{
     AppHandle, Manager, Runtime, Window,
 };
 
-pub use models::{DisplayActionResult, DisplayCapabilities, OrientationMode, SafeAreaInsets};
+pub use models::{
+    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
+    SafeAreaInsets,
+};
 
 #[cfg(desktop)]
 mod desktop;
@@ -66,6 +69,14 @@ fn exit_app<R: Runtime>(app: AppHandle<R>) -> Result<DisplayActionResult, String
     app.display_control().exit_app()
 }
 
+#[tauri::command]
+fn resolve_display_name<R: Runtime>(
+    app: AppHandle<R>,
+    uri: String,
+) -> Result<ResolveDisplayNameResponse, String> {
+    app.display_control().resolve_display_name(uri)
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("display-control")
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +86,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             get_display_capabilities,
             get_safe_area_insets,
             exit_app,
+            resolve_display_name,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

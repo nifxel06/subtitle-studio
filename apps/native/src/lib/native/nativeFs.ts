@@ -1,6 +1,7 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { isTauriRuntime } from "../tauriRuntime";
+import { resolveNativeDisplayName } from "./displayControl";
 
 export const SUBTITLE_FILE_EXTENSIONS = [
   "srt",
@@ -74,6 +75,7 @@ export interface NativeFsDeps {
   saveDialog?: typeof saveDialog;
   readFile?: typeof readFile;
   writeTextFile?: typeof writeTextFile;
+  resolveDisplayName?: (uri: string) => Promise<string | null>;
 }
 
 export function extractBaseFileName(filePath: string): string {
@@ -204,10 +206,14 @@ export async function openSubtitleFile(
   }
 
   const bytes = await runRead(selected);
+  const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
+  const resolvedName = selected.startsWith("content://")
+    ? await runResolveName(selected)
+    : null;
   return {
     cancelled: false,
     bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
-    fileName: extractBaseFileName(selected),
+    fileName: resolvedName || extractBaseFileName(selected),
     filePath: selected,
   };
 }
@@ -411,9 +417,14 @@ export async function openVideoFile(
     return { cancelled: true };
   }
 
+  const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
+  const resolvedName = selected.startsWith("content://")
+    ? await runResolveName(selected)
+    : null;
+
   return {
     cancelled: false,
-    name: extractBaseFileName(selected),
+    name: resolvedName || extractBaseFileName(selected),
     uri: normalizeVideoPathToUri(selected),
     rawPath: selected,
     isObjectUrl: false,

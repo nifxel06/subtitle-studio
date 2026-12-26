@@ -1,11 +1,4 @@
-import {
-  Edit3,
-  Film,
-  Languages,
-  Loader2,
-  SlidersHorizontal,
-  Smartphone,
-} from "lucide-react";
+import { Film, SlidersHorizontal, Smartphone } from "lucide-react";
 import type { OrientationMode } from "../../lib/native/displayControl";
 import type {
   PlayerSnapshot,
@@ -84,7 +77,7 @@ export function WatchOverlay({
         isFullscreen ? "safe-area-hud" : "p-3 sm:p-4"
       } ${visible ? "opacity-100" : "opacity-0"}`}
     >
-      {/* Top Watch HUD Bar */}
+      {/* Clean Minimal Top Watch HUD Bar (Studio button only shown in fullscreen where app header is hidden) */}
       <div
         data-gesture-ignore="true"
         onPointerDown={() => onHudInteractionChange?.(true)}
@@ -101,76 +94,49 @@ export function WatchOverlay({
           </span>
         </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
-          {canInspectMkv && onOpenMkvTracks && (
-            <button
-              type="button"
-              onClick={onOpenMkvTracks}
-              title="Extract & Translate embedded MKV subtitles"
-              className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-indigo-600/90 px-2.5 text-xs font-medium text-white transition hover:bg-indigo-500"
-            >
-              {mkvInspecting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Languages className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden md:inline">Extract &amp; Translate</span>
-              {!mkvInspecting && mkvTrackCount > 0 && (
-                <span className="rounded-full bg-white/20 px-1.5 text-[10px] font-semibold tabular-nums">
-                  {mkvTrackCount}
-                </span>
-              )}
-            </button>
-          )}
+        {(isFullscreen || supportsOrientationLock) && (
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+            {isFullscreen && (
+              <button
+                type="button"
+                onClick={onSwitchToStudio}
+                title="Switch to Studio Mode"
+                className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-xs font-medium text-slate-100 transition hover:bg-white/20"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Studio</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={onEditCurrentCue}
-            title="Edit subtitle cue at current timestamp"
-            className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2.5 text-xs font-medium text-white transition hover:bg-sky-500"
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Edit Cue</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onSwitchToStudio}
-            title="Switch to Studio Mode"
-            className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-xs font-medium text-slate-100 transition hover:bg-white/20"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Studio</span>
-          </button>
-
-          {supportsOrientationLock && (
-            <button
-              type="button"
-              onClick={onToggleOrientation}
-              aria-pressed={orientationMode === "landscape"}
-              aria-label={
-                orientationMode === "landscape"
-                  ? "Unlock screen rotation"
-                  : "Lock landscape orientation"
-              }
-              title={
-                orientationMode === "landscape"
-                  ? "Unlock rotation (Auto)"
-                  : "Lock landscape"
-              }
-              className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                orientationMode === "landscape"
-                  ? "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/50"
-                  : "bg-white/10 text-white hover:bg-white/20"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+            {supportsOrientationLock && (
+              <button
+                type="button"
+                onClick={onToggleOrientation}
+                aria-pressed={orientationMode === "landscape"}
+                aria-label={
+                  orientationMode === "landscape"
+                    ? "Unlock screen rotation"
+                    : "Lock landscape orientation"
+                }
+                title={
+                  orientationMode === "landscape"
+                    ? "Unlock rotation (Auto)"
+                    : "Lock landscape"
+                }
+                className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                  orientationMode === "landscape"
+                    ? "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/50"
+                    : "bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Bottom Transport HUD */}
+      {/* Bottom Transport HUD (with Extract & Translate and Edit Cue docked cleanly on the right) */}
       <div
         data-gesture-ignore="true"
         className={visible ? "pointer-events-auto" : "pointer-events-none"}
@@ -188,6 +154,7 @@ export function WatchOverlay({
           mkvTrackCount={mkvTrackCount}
           mkvInspecting={mkvInspecting}
           onOpenMkvTracks={onOpenMkvTracks}
+          onEditCurrentCue={onEditCurrentCue}
           onOpenStreamUrl={onOpenStreamUrl}
           onTogglePlayPause={onTogglePlayPause}
           onStepBy={onStepBy}

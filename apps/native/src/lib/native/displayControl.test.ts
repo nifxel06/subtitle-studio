@@ -6,6 +6,7 @@ import {
   getDisplayCapabilities,
   getNativeSafeAreaInsets,
   resolveAndroidBackAction,
+  resolveNativeDisplayName,
   setNativeFullscreen,
   setOrientationLock,
   type DisplayControlTransport,
@@ -320,6 +321,23 @@ describe("displayControl bridge", () => {
     const browserTransport = createMockTransport(false);
     const browserRes = await exitNativeApp(browserTransport);
     expect(browserRes).toEqual({ applied: false, active: false });
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("resolves Android content:// display names in Tauri and returns null in browser preview", async () => {
+    const uri = "content://media/picker/0/com.android.providers.media.photopicker/media/1000077770";
+    const tauriTransport = createMockTransport(true, async (cmd, args) => {
+      expect(cmd).toBe("plugin:display-control|resolve_display_name");
+      expect(args).toEqual({ uri });
+      return { name: "I Became a Legend - S01E01.mkv" };
+    });
+
+    const resolved = await resolveNativeDisplayName(uri, tauriTransport);
+    expect(resolved).toBe("I Became a Legend - S01E01.mkv");
+
+    const browserTransport = createMockTransport(false);
+    const browserResolved = await resolveNativeDisplayName(uri, browserTransport);
+    expect(browserResolved).toBeNull();
     expect(browserTransport.invokeMock).not.toHaveBeenCalled();
   });
 });

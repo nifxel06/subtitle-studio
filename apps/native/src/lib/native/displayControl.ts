@@ -339,6 +339,27 @@ export async function exitNativeApp(
   }
 }
 
+export async function resolveNativeDisplayName(
+  uri: string,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<string | null> {
+  const trimmed = uri.trim();
+  if (!trimmed || !transport.isTauri()) {
+    return null;
+  }
+
+  try {
+    const res = await transport.invoke<{ name?: string | null }>(
+      "plugin:display-control|resolve_display_name",
+      { uri: trimmed }
+    );
+    const resolved = typeof res?.name === "string" ? res.name.trim() : "";
+    return resolved.length > 0 ? resolved : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface WakeLockControllerOptions {
   transport?: DisplayControlTransport;
   webWakeLock?: WebWakeLockApiLike | null;

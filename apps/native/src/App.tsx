@@ -56,7 +56,10 @@ import {
   type ExtractedTranslateBanner,
 } from "./components/NativeTranslatePanel";
 import type { SubtitleOverlayMode } from "./components/player/LiveCueOverlay";
-import { MkvTrackModal } from "./components/player/MkvTrackModal";
+import {
+  MkvTrackModal,
+  type MkvExtractingAction,
+} from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
 import {
   ANDROID_BACK_EVENT,
@@ -93,12 +96,6 @@ import {
   type StudioSplitPreset,
   type VideoEnginePreference,
 } from "./lib/native";
-import {
-  SAMPLE_GLOSSARY_TERMS,
-  SAMPLE_SRT_SOURCE,
-  SAMPLE_SUBTITLE_FILENAME,
-  SAMPLE_TRANSLATIONS_WITH_DRIFT,
-} from "./lib/sampleSubtitle";
 import { getAppRuntimeInfo, type AppRuntimeInfo } from "./lib/tauriRuntime";
 
 type ShellMode = "watch" | "studio";
@@ -141,16 +138,41 @@ function applyThemeChoice(nextDark: boolean): void {
   }
 }
 
-function createSampleDocument(): SubtitleDocument {
-  const bytes = new TextEncoder().encode(SAMPLE_SRT_SOURCE);
-  const base = parseSubtitles(bytes, SAMPLE_SUBTITLE_FILENAME);
+function createEmptyDocument(): SubtitleDocument {
   return {
-    ...base,
-    cues: base.cues.map((cue, idx) => ({
-      ...cue,
-      translatedText: SAMPLE_TRANSLATIONS_WITH_DRIFT[idx] ?? "",
-    })),
+    id: "empty-subtitle-doc",
+    fileName: "Untitled",
+    sourceFormat: "srt",
+    detectedEncoding: "utf-8",
+    encodingConfidence: 1,
+    encodingNeedsReview: false,
+    cues: [],
+    warnings: [],
+    rawMetadata: {},
   };
+}
+
+function buildExtractedSubtitleFileName(
+  videoName: string,
+  track: MkvSubtitleTrack,
+  format: string,
+  fallback: string
+): string {
+  const cleanedVideo = videoName.trim();
+  if (!cleanedVideo || /^\d+$/.test(cleanedVideo)) {
+    return fallback;
+  }
+  const stem = cleanedVideo.replace(
+    /\.(mkv|mp4|m4v|webm|mov|avi|ts|flv|mka)$/i,
+    ""
+  );
+  const langTag = track.language
+    ?.trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
+  const suffix = langTag || `track${track.trackNumber}`;
+  const ext = format.toLowerCase().replace(/[^a-z0-9]/g, "") || "srt";
+  return `${stem}.${suffix}.${ext}`;
 }
 
 function cloneDocDeep(doc: SubtitleDocument): SubtitleDocument {
@@ -183,7 +205,7 @@ export function App() {
   const [studioTab, setStudioTab] = useState<StudioRightTab>("editor");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("netflix-adult");
   const [qcFilter, setQcFilter] = useState<QcFilter>("all");
-  const [doc, setDoc] = useState<SubtitleDocument>(createSampleDocument);
+  const [doc, setDoc] = useState<SubtitleDocument>(createEmptyDocument);
   const [currentFilePath, setCurrentFilePath] = useState<string | undefined>(
     undefined
   );
@@ -209,8 +231,7 @@ export function App() {
   );
   const [followPlayback, setFollowPlayback] = useState<boolean>(true);
   const [loopActiveCue, setLoopActiveCue] = useState<boolean>(false);
-  const [overlayMode, setOverlayMode] =
-    useState<SubtitleOverlayMode>("bilingual");
+  const [overlayMode, setOverlayMode] = useState<SubtitleOverlayMode>("source");
   const [scrollToCueRequest, setScrollToCueRequest] =
     useState<ScrollToCueRequest | null>(null);
   const lastLoopWrapAtRef = useRef<number>(0);
@@ -237,12 +258,12 @@ export function App() {
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentFilePathRef = useRef<string | undefined>(undefined);
 
-  // Glossaries & Term Lock
+  // Glossaries & Term Lock (clean empty default on fresh install)
   const [glossaries, setGlossaries] = useState<GlossaryProfile[]>(() => [
     sanitizeGlossaryProfile({
       id: DEFAULT_GLOSSARY_ID,
       name: DEFAULT_GLOSSARY_NAME,
-      terms: SAMPLE_GLOSSARY_TERMS,
+      terms: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
       schemaVersion: 1,
@@ -257,7 +278,6 @@ export function App() {
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
-  const [isDefaultSampleDoc, setIsDefaultSampleDoc] = useState(true);
 
   // Embedded MKV track inspection & extraction state
   const [mkvModalOpen, setMkvModalOpen] = useState(false);
@@ -265,9 +285,8 @@ export function App() {
   const [mkvInspectedUri, setMkvInspectedUri] = useState<string | null>(null);
   const [mkvInspecting, setMkvInspecting] = useState(false);
   const [mkvInspectError, setMkvInspectError] = useState<string | null>(null);
-  const [mkvExtractingTrack, setMkvExtractingTrack] = useState<number | null>(
-    null
-  );
+  const [mkvExtractingAction, setMkvExtractingAction] =
+    useState<MkvExtractingAction | null>(null);
   const [mkvExtractError, setMkvExtractError] = useState<string | null>(null);
   const [extractTranslateBanner, setExtractTranslateBanner] =
     useState<ExtractedTranslateBanner | null>(null);
@@ -479,26 +498,8 @@ export function App() {
 
       if (!active) return;
 
-      const isFreshDefault =
-        hydratedGlossaries.glossaries.length === 1 &&
-        hydratedGlossaries.glossaries[0].id === DEFAULT_GLOSSARY_ID &&
-        hydratedGlossaries.glossaries[0].terms.length === 0 &&
-        savedProjects.length === 0;
-
-      if (isFreshDefault) {
-        const seeded = await nativeProfileAdapter.upsertGlossary({
-          ...hydratedGlossaries.glossaries[0],
-          terms: SAMPLE_GLOSSARY_TERMS,
-          updatedAt: Date.now(),
-        });
-        if (!active) return;
-        setGlossaries([seeded]);
-        setActiveGlossaryId(seeded.id);
-      } else {
-        setGlossaries(hydratedGlossaries.glossaries);
-        setActiveGlossaryId(hydratedGlossaries.activeGlossaryId);
-      }
-
+      setGlossaries(hydratedGlossaries.glossaries);
+      setActiveGlossaryId(hydratedGlossaries.activeGlossaryId);
       setTermLockEnabled(hydratedGlossaries.termLockEnabled);
       setDeviceSettings(savedSettings);
 
@@ -521,8 +522,11 @@ export function App() {
         revisionRef.current = Math.max(1, latest.revision ?? 1);
         setDoc(latest.doc);
         setCurrentFilePath(latest.filePath);
-        setIsDefaultSampleDoc(false);
         setActiveCueId(latest.doc.cues[0]?.id ?? null);
+        const hasTranslations = latest.doc.cues.some((c) =>
+          Boolean(c.translatedText?.trim())
+        );
+        setOverlayMode(hasTranslations ? "target" : "source");
       }
     })();
 
@@ -573,7 +577,6 @@ export function App() {
           coalesceRef.current = null;
         }
 
-        setIsDefaultSampleDoc(false);
         setHasUnsavedEdits(true);
         scheduleProjectPersist(next, immediatePersist);
         return next;
@@ -763,8 +766,7 @@ export function App() {
 
   // Keep Studio's LiveCueOverlay and the native player's built-in subtitle track mutually exclusive
   // so Media3 / GStreamer / LibVLC never render duplicate subtitles behind Studio's editable overlay.
-  const studioOverlayActive =
-    overlayMode !== "off" && !(isDefaultSampleDoc && Boolean(playerSnapshot.source));
+  const studioOverlayActive = overlayMode !== "off" && doc.cues.length > 0;
 
   useEffect(() => {
     if (playerSnapshot.activeSubtitleTrackId) {
@@ -1085,7 +1087,7 @@ export function App() {
 
       const seq = mkvExtractSeqRef.current + 1;
       mkvExtractSeqRef.current = seq;
-      setMkvExtractingTrack(track.trackNumber);
+      setMkvExtractingAction({ trackNumber: track.trackNumber, openTranslate });
       setMkvExtractError(null);
       autoExtractedVideoUriRef.current = currentSource.uri;
 
@@ -1104,8 +1106,14 @@ export function App() {
         );
         if (mkvExtractSeqRef.current !== seq) return;
 
+        const targetFileName = buildExtractedSubtitleFileName(
+          currentSource.name,
+          track,
+          extracted.format,
+          extracted.suggestedFilename
+        );
         const bytes = new TextEncoder().encode(extracted.content);
-        const parsed = parseSubtitles(bytes, extracted.suggestedFilename);
+        const parsed = parseSubtitles(bytes, targetFileName);
 
         setUndoStack([]);
         setRedoStack([]);
@@ -1113,17 +1121,12 @@ export function App() {
         revisionRef.current = 1;
         setDoc(parsed);
         setCurrentFilePath(undefined);
-        setIsDefaultSampleDoc(false);
         setHasUnsavedEdits(false);
         setQcFilter("all");
         scheduleProjectPersist(parsed, true, undefined);
 
-        // Make sure Studio edits/translations immediately preview over the video
-        if (openTranslate) {
-          setOverlayMode("bilingual");
-        } else {
-          setOverlayMode((prev) => (prev === "off" ? "source" : prev));
-        }
+        // Start with Original subtitle preview until translation completes
+        setOverlayMode("source");
 
         // Switch cleanly to Studio Mode without interrupting video playback
         if (!isAuto) {
@@ -1172,7 +1175,7 @@ export function App() {
 
         if (!isAuto) {
           showToast(
-            `Extracted Track #${track.trackNumber} (${parsed.cues.length} cues) → ${extracted.suggestedFilename}`
+            `Extracted Track #${track.trackNumber} (${parsed.cues.length} cues) → ${targetFileName}`
           );
         }
       } catch (err) {
@@ -1185,7 +1188,7 @@ export function App() {
         }
       } finally {
         if (mkvExtractSeqRef.current === seq) {
-          setMkvExtractingTrack(null);
+          setMkvExtractingAction(null);
         }
       }
     },
@@ -1254,7 +1257,7 @@ export function App() {
         return;
       }
 
-      if (hasUnsavedEdits && !isDefaultSampleDoc) {
+      if (hasUnsavedEdits && doc.cues.length > 0) {
         autoExtractedVideoUriRef.current = source.uri;
         pendingFocusCueAfterAutoExtractRef.current = false;
         setStudioEmbeddedNotice({
@@ -1286,7 +1289,7 @@ export function App() {
     mkvTracks,
     isTranslating,
     hasUnsavedEdits,
-    isDefaultSampleDoc,
+    doc.cues.length,
     formatMkvTrackLabel,
     extractAndLoadMkvTrack,
   ]);
@@ -1308,7 +1311,7 @@ export function App() {
     autoExtractedVideoUriRef.current = null;
     pendingFocusCueAfterAutoExtractRef.current = false;
     lastNativeSubTrackRef.current = null;
-    setMkvExtractingTrack(null);
+    setMkvExtractingAction(null);
     setMkvExtractError(null);
     setMkvTracks([]);
     setMkvInspectedUri(null);
@@ -1337,7 +1340,7 @@ export function App() {
     setMkvInspectedUri(null);
     setMkvInspecting(false);
     setMkvInspectError(null);
-    setMkvExtractingTrack(null);
+    setMkvExtractingAction(null);
     setMkvExtractError(null);
     setStudioEmbeddedNotice(null);
 
@@ -1389,7 +1392,7 @@ export function App() {
       Boolean(source) &&
       canInspectMkvSource(source) &&
       autoExtractedVideoUriRef.current !== source?.uri &&
-      (!hasUnsavedEdits || isDefaultSampleDoc);
+      (!hasUnsavedEdits || doc.cues.length === 0);
 
     if (willAutoExtract) {
       pendingFocusCueAfterAutoExtractRef.current = true;
@@ -1423,12 +1426,15 @@ export function App() {
     revisionRef.current = 1;
     setDoc(parsed);
     setCurrentFilePath(result.filePath);
-    setIsDefaultSampleDoc(false);
     setHasUnsavedEdits(false);
     setExtractTranslateBanner(null);
     setStudioEmbeddedNotice(null);
     setActiveCueId(parsed.cues[0]?.id ?? null);
     setQcFilter("all");
+    const hasTranslations = parsed.cues.some((c) =>
+      Boolean(c.translatedText?.trim())
+    );
+    setOverlayMode(hasTranslations ? "target" : "source");
     scheduleProjectPersist(parsed, true, result.filePath);
     showToast(
       `Opened ${parsed.fileName} (${parsed.cues.length} cues, ${parsed.detectedEncoding})`
@@ -1539,6 +1545,12 @@ export function App() {
 
   const handleApplyBatchUpdates = useCallback(
     (updates: Record<string, string>) => {
+      const hasNonEmptyUpdate = Object.values(updates).some((v) =>
+        Boolean(v?.trim())
+      );
+      if (hasNonEmptyUpdate) {
+        setOverlayMode((prev) => (prev === "source" ? "target" : prev));
+      }
       setDoc((prev) => {
         const next: SubtitleDocument = {
           ...prev,
@@ -1560,6 +1572,12 @@ export function App() {
   const handleApplyTranslatedDoc = useCallback(
     (nextDoc: SubtitleDocument) => {
       commitDocChange(() => nextDoc, { immediatePersist: true });
+      const hasTranslated = nextDoc.cues.some((c) =>
+        Boolean(c.translatedText?.trim())
+      );
+      if (hasTranslated) {
+        setOverlayMode((prev) => (prev === "source" ? "target" : prev));
+      }
     },
     [commitDocChange]
   );
@@ -1662,7 +1680,9 @@ export function App() {
                   Subtitle Studio
                 </h1>
                 <span className="hidden truncate text-[11px] text-slate-500 md:inline dark:text-slate-400">
-                  {doc.fileName} · {doc.cues.length} cues
+                  {doc.cues.length > 0
+                    ? `${doc.fileName} · ${doc.cues.length} cues`
+                    : "No subtitle loaded"}
                 </span>
               </div>
             </div>
@@ -2369,6 +2389,8 @@ export function App() {
                 onToggleLock={handleToggleLock}
                 onSplitCue={handleSplitCue}
                 onMergeWithNext={handleMergeWithNext}
+                onOpenVideoFile={() => void handleOpenVideoFile()}
+                onOpenSubtitleFile={() => void handleOpenFile()}
               />
             </div>
 
@@ -2554,7 +2576,7 @@ export function App() {
         tracks={mkvTracks}
         inspecting={mkvInspecting}
         inspectError={mkvInspectError}
-        extractingTrackNumber={mkvExtractingTrack}
+        extractingAction={mkvExtractingAction}
         extractError={mkvExtractError}
         hasUnsavedStudioEdits={hasUnsavedEdits}
         currentCueCount={doc.cues.length}

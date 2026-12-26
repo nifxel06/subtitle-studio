@@ -1,7 +1,10 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime, Window};
 
-use crate::models::{DisplayActionResult, DisplayCapabilities, OrientationMode, SafeAreaInsets};
+use crate::models::{
+    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
+    SafeAreaInsets,
+};
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
@@ -55,5 +58,9 @@ impl<R: Runtime> DisplayControl<R> {
             applied: true,
             active: false,
         })
+    }
+
+    pub fn resolve_display_name(&self, _uri: String) -> Result<ResolveDisplayNameResponse, String> {
+        Ok(ResolveDisplayNameResponse { name: None })
     }
 }

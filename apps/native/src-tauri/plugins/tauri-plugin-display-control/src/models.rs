@@ -101,6 +101,20 @@ pub struct SetOrientationRequest {
     pub mode: OrientationMode,
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveDisplayNameRequest {
+    pub uri: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveDisplayNameResponse {
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +182,16 @@ mod tests {
 
         let decoded: SafeAreaInsets = serde_json::from_str(&json).expect("deserialize insets");
         assert_eq!(decoded, insets);
+    }
+
+    #[test]
+    fn resolve_display_name_response_handles_missing_and_present_name() {
+        let empty: ResolveDisplayNameResponse =
+            serde_json::from_str("{}").expect("deserialize empty object");
+        assert_eq!(empty.name, None);
+
+        let present: ResolveDisplayNameResponse =
+            serde_json::from_str(r#"{"name":"Episode 01.mkv"}"#).expect("deserialize name");
+        assert_eq!(present.name.as_deref(), Some("Episode 01.mkv"));
     }
 }
