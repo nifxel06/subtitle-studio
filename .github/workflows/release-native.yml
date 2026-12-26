@@ -1,0 +1,529 @@
+name: Release Native App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v2.0.0 or v2.0.0-rc.1)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: false
+        default: false
+        type: boolean
+      allow_unsigned_android:
+        description: "Allow unsigned Android APK for manual dry-run testing before signing secrets are configured (ignored on v* tag pushes)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-native-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify Web, Core, Native & Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      release_tag: ${{ steps.resolve_tag.outputs.release_tag }}
+      is_prerelease: ${{ steps.resolve_tag.outputs.is_prerelease }}
+      is_tag_push: ${{ steps.resolve_tag.outputs.is_tag_push }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve release metadata
+        id: resolve_tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            IS_TAG_PUSH="true"
+            if [[ "${TAG}" == *-* ]]; then
+              IS_PRERELEASE="true"
+            else
+              IS_PRERELEASE="false"
+            fi
+          else
+            TAG="${{ github.event.inputs.release_tag }}"
+            IS_TAG_PUSH="false"
+            IS_PRERELEASE="${{ github.event.inputs.prerelease }}"
+          fi
+
+          if [ -z "${TAG}" ] || [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Invalid release tag '${TAG}'. Expected format like v2.0.0 or v2.0.0-rc.1."
+            exit 1
+          fi
+
+          echo "release_tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "is_tag_push=${IS_TAG_PUSH}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release_tag=${TAG}, is_prerelease=${IS_PRERELEASE}, is_tag_push=${IS_TAG_PUSH}"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/native/src-tauri -> target"
+          shared-key: release-verify-linux
+
+      - name: Install Linux Tauri v2 & video plugin system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            pkg-config \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-gl \
+            libmpv-dev
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify signing script syntax
+        run: bash -n scripts/sign-android-apk.sh
+
+      - name: Root TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Root & Native Vitest unit and security tests
+        run: npm test
+
+      - name: Root ESLint
+        run: npm run lint
+
+      - name: Native TypeScript typecheck
+        run: npm run native:typecheck
+
+      - name: Native Vite production build
+        run: npm run native:build
+
+      - name: Rust formatting check
+        run: |
+          rustfmt --edition 2021 --check \
+            apps/native/src-tauri/src/*.rs \
+            apps/native/src-tauri/plugins/tauri-plugin-display-control/build.rs \
+            apps/native/src-tauri/plugins/tauri-plugin-display-control/src/*.rs
+
+      - name: Cargo check & test
+        run: |
+          cargo check --manifest-path apps/native/src-tauri/Cargo.toml
+          cargo test --manifest-path apps/native/src-tauri/Cargo.toml
+          cargo test --manifest-path apps/native/src-tauri/plugins/tauri-plugin-display-control/Cargo.toml
+
+  build-android-release:
+    name: Build Android ARM64 Release (.apk)
+    needs:
+      - verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Rust stable with aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/native/src-tauri -> target"
+          shared-key: release-android-aarch64
+
+      - name: Resolve Android SDK and NDK environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESOLVED_ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -d "${RESOLVED_ANDROID_HOME}" ]; then
+            echo "::error::Android SDK directory not found at ${RESOLVED_ANDROID_HOME}."
+            exit 1
+          fi
+
+          RESOLVED_NDK_HOME=""
+          if [ -n "${ANDROID_NDK_LATEST_HOME:-}" ] && [ -d "${ANDROID_NDK_LATEST_HOME}" ]; then
+            RESOLVED_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+          elif [ -n "${NDK_HOME:-}" ] && [ -d "${NDK_HOME}" ]; then
+            RESOLVED_NDK_HOME="${NDK_HOME}"
+          elif [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "${ANDROID_NDK_HOME}" ]; then
+            RESOLVED_NDK_HOME="${ANDROID_NDK_HOME}"
+          elif [ -d "${RESOLVED_ANDROID_HOME}/ndk" ]; then
+            LATEST_NDK="$(ls -1 "${RESOLVED_ANDROID_HOME}/ndk" | sort -V | tail -n 1 || true)"
+            if [ -n "${LATEST_NDK}" ] && [ -d "${RESOLVED_ANDROID_HOME}/ndk/${LATEST_NDK}" ]; then
+              RESOLVED_NDK_HOME="${RESOLVED_ANDROID_HOME}/ndk/${LATEST_NDK}"
+            fi
+          fi
+
+          if [ -z "${RESOLVED_NDK_HOME}" ]; then
+            echo "::error::Android NDK not found."
+            exit 1
+          fi
+
+          {
+            echo "ANDROID_HOME=${RESOLVED_ANDROID_HOME}"
+            echo "NDK_HOME=${RESOLVED_NDK_HOME}"
+            echo "ANDROID_NDK_HOME=${RESOLVED_NDK_HOME}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build native frontend dist
+        run: npm run native:build
+
+      - name: Initialize Tauri Android project
+        run: npm --workspace=@subtitle-studio/native run tauri -- android init --ci
+
+      - name: Configure Gradle compatibility for tauri-plugin-video on AGP 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_PROPS="apps/native/src-tauri/gen/android/gradle.properties"
+          set_gradle_prop() {
+            local key="$1"
+            local val="$2"
+            if grep -q "^${key}=" "${GRADLE_PROPS}"; then
+              sed -i "s|^${key}=.*|${key}=${val}|" "${GRADLE_PROPS}"
+            else
+              printf '\n%s=%s\n' "${key}" "${val}" >> "${GRADLE_PROPS}"
+            fi
+          }
+          set_gradle_prop "android.sourceset.disallowProvider" "false"
+          set_gradle_prop "org.gradle.configuration-cache" "false"
+
+      - name: Build ARM64 Android release APK (16 KB page-size aligned)
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+        run: npm --workspace=@subtitle-studio/native run tauri -- android build --apk --target aarch64
+
+      - name: Sign Android release APK
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+          IS_TAG_PUSH: ${{ needs.verify.outputs.is_tag_push }}
+          ALLOW_UNSIGNED: ${{ github.event.inputs.allow_unsigned_android }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APK_SEARCH_DIR="apps/native/src-tauri/gen/android/app/build/outputs/apk"
+          UNSIGNED_APK="$(find "${APK_SEARCH_DIR}" -type f -name '*-release-unsigned.apk' | head -n 1 || true)"
+          if [ -z "${UNSIGNED_APK}" ]; then
+            UNSIGNED_APK="$(find "${APK_SEARCH_DIR}" -type f -name '*-release.apk' | head -n 1 || true)"
+          fi
+          if [ -z "${UNSIGNED_APK}" ]; then
+            echo "::error::Could not find generated release APK under ${APK_SEARCH_DIR}."
+            exit 1
+          fi
+
+          OUT_DIR="release-assets/android"
+          mkdir -p "${OUT_DIR}"
+          OUT_APK="${OUT_DIR}/Subtitle-Studio-${RELEASE_TAG}-android-arm64.apk"
+
+          HAS_SECRETS="false"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            HAS_SECRETS="true"
+          fi
+
+          if [ "${HAS_SECRETS}" = "true" ]; then
+            bash scripts/sign-android-apk.sh "${UNSIGNED_APK}" "${OUT_APK}"
+          elif [ "${IS_TAG_PUSH}" = "true" ]; then
+            echo "::error::Android release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are REQUIRED for tagged releases so an unsigned APK is never published."
+            exit 1
+          elif [ "${ALLOW_UNSIGNED}" = "true" ]; then
+            echo "::warning::Manual dry-run with allow_unsigned_android=true: exporting unsigned APK without release signature."
+            cp "${UNSIGNED_APK}" "${OUT_DIR}/Subtitle-Studio-${RELEASE_TAG}-android-arm64-unsigned.apk"
+          else
+            echo "::error::Android release signing secrets are missing. Configure ANDROID_KEYSTORE_* repository secrets or explicitly pass allow_unsigned_android=true on workflow_dispatch for dry runs."
+            exit 1
+          fi
+
+          ls -lh "${OUT_DIR}"
+
+      - name: Upload Android release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: release-assets/android/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  build-desktop-release:
+    name: Build Desktop Release (${{ matrix.label }})
+    needs:
+      - verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            label: Linux (.deb + .AppImage)
+            os: ubuntu-24.04
+          - platform: windows
+            label: Windows (.msi + .exe)
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/native/src-tauri -> target"
+          shared-key: release-desktop-${{ matrix.platform }}
+
+      - name: Install Linux Tauri v2 & video plugin system dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            pkg-config \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-gl \
+            libmpv-dev
+
+      - name: Cache Windows GStreamer MSVC installer
+        if: matrix.platform == 'windows'
+        id: cache-gstreamer
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}\gstreamer-1.0-msvc-x86_64-1.28.6.exe
+          key: gstreamer-msvc-x86_64-1.28.6
+
+      - name: Download Windows GStreamer MSVC installer
+        if: matrix.platform == 'windows' && steps.cache-gstreamer.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\gstreamer-1.0-msvc-x86_64-1.28.6.exe"
+          Invoke-WebRequest "https://gstreamer.freedesktop.org/data/pkg/windows/1.28.6/msvc/gstreamer-1.0-msvc-x86_64-1.28.6.exe" -OutFile $installer
+
+      - name: Install Windows GStreamer runtime and development files
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          GSTREAMER_SHA256: "059251444d1267b486eba390b18d25fed87e10315e72f757ec6c7e912fa746b5"
+        run: |
+          $installer = "$env:RUNNER_TEMP\gstreamer-1.0-msvc-x86_64-1.28.6.exe"
+          $gstRoot = "$env:RUNNER_TEMP\gstreamer"
+          $actualHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $env:GSTREAMER_SHA256) {
+            throw "GStreamer installer checksum mismatch: $actualHash"
+          }
+          $process = Start-Process $installer -ArgumentList "/TYPE=devel", "/CURRENTUSER", "/DIR=$gstRoot", "/VERYSILENT", "/NORESTART" -Wait -PassThru
+          if ($process.ExitCode -notin 0, 3010) {
+            throw "GStreamer installer failed with exit code $($process.ExitCode)"
+          }
+          "$gstRoot\bin" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gstRoot" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Linux release bundles (.deb and .AppImage)
+        if: matrix.platform == 'linux'
+        env:
+          NO_STRIP: "true"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm --workspace=@subtitle-studio/native run tauri -- build --bundles deb,appimage
+
+      - name: Normalize Linux release filenames
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="release-assets/linux"
+          mkdir -p "${OUT_DIR}"
+          DEB_SRC="$(find apps/native/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -n 1)"
+          APPIMAGE_SRC="$(find apps/native/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -n 1)"
+          cp "${DEB_SRC}" "${OUT_DIR}/Subtitle-Studio-${RELEASE_TAG}-linux-x64.deb"
+          cp "${APPIMAGE_SRC}" "${OUT_DIR}/Subtitle-Studio-${RELEASE_TAG}-linux-x64.AppImage"
+          ls -lh "${OUT_DIR}"
+
+      - name: Build Windows release bundles (.msi and .exe)
+        if: matrix.platform == 'windows'
+        run: npm --workspace=@subtitle-studio/native run tauri -- build --bundles msi,nsis
+
+      - name: Normalize Windows release filenames
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outDir = "release-assets\windows"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $msi = Get-ChildItem -Path "apps\native\src-tauri\target\release\bundle\msi" -Filter "*.msi" | Select-Object -First 1
+          $exe = Get-ChildItem -Path "apps\native\src-tauri\target\release\bundle\nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $msi) { throw "No .msi bundle found" }
+          if (-not $exe) { throw "No NSIS .exe bundle found" }
+          Copy-Item $msi.FullName (Join-Path $outDir "Subtitle-Studio-$env:RELEASE_TAG-windows-x64.msi")
+          Copy-Item $exe.FullName (Join-Path $outDir "Subtitle-Studio-$env:RELEASE_TAG-windows-x64-setup.exe")
+          Get-ChildItem $outDir
+
+      - name: Upload Linux release artifacts
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          path: release-assets/linux/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Windows release artifacts
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: release-assets/windows/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - verify
+      - build-android-release
+      - build-desktop-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt and bundle THIRD_PARTY_NOTICES.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp THIRD_PARTY_NOTICES.md dist-release/THIRD_PARTY_NOTICES.md
+          (
+            cd dist-release
+            sha256sum Subtitle-Studio-* THIRD_PARTY_NOTICES.md > SHA256SUMS.txt
+          )
+          echo "=== Release Files ==="
+          ls -lh dist-release
+          echo "=== SHA256SUMS.txt ==="
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          cat > "${NOTES_FILE}" <<EOF
+          # Subtitle Studio Native ${RELEASE_TAG}
+
+          Local-first cross-platform video player and AI subtitle workbench for Android ARM64, Windows, and Linux.
+
+          ## Downloads & Installation
+
+          - **Android (ARM64):** Download \`Subtitle-Studio-${RELEASE_TAG}-android-arm64.apk\`, enable **Install unknown apps** for your browser or file manager, and tap to install. Future releases signed with the same keystore upgrade seamlessly without uninstalling.
+          - **Windows (x64):** Download \`Subtitle-Studio-${RELEASE_TAG}-windows-x64.msi\` or \`Subtitle-Studio-${RELEASE_TAG}-windows-x64-setup.exe\`. Because open-source community builds are unsigned, Windows SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway** (verify integrity against \`SHA256SUMS.txt\`).
+          - **Linux (x64):**
+            - **Debian / Ubuntu:** \`sudo apt install ./Subtitle-Studio-${RELEASE_TAG}-linux-x64.deb\`
+            - **AppImage:** \`chmod +x Subtitle-Studio-${RELEASE_TAG}-linux-x64.AppImage && ./Subtitle-Studio-${RELEASE_TAG}-linux-x64.AppImage\`
+
+          ## Integrity & Open-Source / LGPL Compliance
+
+          - Verify checksums using \`SHA256SUMS.txt\`.
+          - Subtitle Studio dynamically links against **LibVLC** (Android) and **GStreamer** (Windows/Linux) under **LGPL-2.1-or-later**. Full attribution and relinking notices are attached in \`THIRD_PARTY_NOTICES.md\` and viewable in-app under **About & Licenses**.
+          EOF
+
+          PRERELEASE_FLAG=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            PRERELEASE_FLAG+=(--prerelease)
+          fi
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_TAG} already exists; uploading assets with --clobber and updating notes."
+            gh release upload "${RELEASE_TAG}" dist-release/* --clobber
+            gh release edit "${RELEASE_TAG}" --title "Subtitle Studio ${RELEASE_TAG}" --notes-file "${NOTES_FILE}"
+          else
+            gh release create "${RELEASE_TAG}" dist-release/* \
+              --title "Subtitle Studio ${RELEASE_TAG}" \
+              --notes-file "${NOTES_FILE}" \
+              "${PRERELEASE_FLAG[@]}"
+          fi

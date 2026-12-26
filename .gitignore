@@ -57,3 +57,9 @@ apps/native/dist/
 apps/native/src-tauri/target/
 apps/native/src-tauri/gen/android/.gradle/
 
+# android signing secrets (never commit)
+*.jks
+*.keystore
+keystore.properties
+*.b64
+

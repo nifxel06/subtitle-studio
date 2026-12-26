@@ -403,52 +403,42 @@ jobs:
           fi
           echo "Found generated APK: ${UNSIGNED_APK}"
 
-          BUILD_TOOLS_DIR=""
-          for candidate in $(ls -1 "${ANDROID_HOME}/build-tools" | sort -Vr); do
-            if [ -x "${ANDROID_HOME}/build-tools/${candidate}/apksigner" ] && [ -x "${ANDROID_HOME}/build-tools/${candidate}/zipalign" ]; then
-              BUILD_TOOLS_DIR="${ANDROID_HOME}/build-tools/${candidate}"
-              break
-            fi
-          done
-
-          if [ -z "${BUILD_TOOLS_DIR}" ]; then
-            echo "::error::Could not locate apksigner and zipalign under ${ANDROID_HOME}/build-tools/."
-            ls -la "${ANDROID_HOME}/build-tools" || true
-            exit 1
-          fi
-
-          ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
-          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
-          echo "Using Android build-tools: ${BUILD_TOOLS_DIR}"
-
-          ALIGNED_APK="${RUNNER_TEMP}/subtitle-studio-aligned.apk"
-          KEYSTORE_PATH="${RUNNER_TEMP}/android-signing.keystore"
-          trap 'rm -f "${ALIGNED_APK}" "${KEYSTORE_PATH}"' EXIT
-
-          if "${ZIPALIGN}" -P 16 -f -v 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" >/dev/null 2>&1; then
-            echo "Aligned APK with 16 KB page alignment (-P 16)."
-          else
-            "${ZIPALIGN}" -p -f -v 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" >/dev/null
-            echo "Aligned APK with 4 KB page alignment fallback (-p 4)."
-          fi
-
           OUT_DIR="apps/native/dist-android"
           mkdir -p "${OUT_DIR}"
 
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
-            echo "Signing APK with configured release keystore."
-            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
-            chmod 600 "${KEYSTORE_PATH}"
-            OUT_APK="${OUT_DIR}/subtitle-studio-arm64-release.apk"
-            "${APKSIGNER}" sign \
-              --ks "${KEYSTORE_PATH}" \
-              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
-              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-              --key-pass env:ANDROID_KEY_PASSWORD \
-              --out "${OUT_APK}" \
-              "${ALIGNED_APK}"
+            echo "Signing APK with configured persistent release keystore via scripts/sign-android-apk.sh."
+            OUT_APK="${OUT_DIR}/subtitle-studio-android-arm64.apk"
+            bash scripts/sign-android-apk.sh "${UNSIGNED_APK}" "${OUT_APK}"
+            ls -lh "${OUT_APK}"
           else
-            echo "::notice::ANDROID_KEYSTORE_* secrets not configured; signing APK with an ephemeral CI test keystore (CN=Subtitle Studio CI) for sideload testing."
+            echo "::notice::ANDROID_KEYSTORE_* secrets not configured; signing CI artifact with an ephemeral test keystore (CN=Subtitle Studio CI) for sideload testing."
+            BUILD_TOOLS_DIR=""
+            for candidate in $(ls -1 "${ANDROID_HOME}/build-tools" | sort -Vr); do
+              if [ -x "${ANDROID_HOME}/build-tools/${candidate}/apksigner" ] && [ -x "${ANDROID_HOME}/build-tools/${candidate}/zipalign" ]; then
+                BUILD_TOOLS_DIR="${ANDROID_HOME}/build-tools/${candidate}"
+                break
+              fi
+            done
+            if [ -z "${BUILD_TOOLS_DIR}" ]; then
+              echo "::error::Could not locate apksigner and zipalign under ${ANDROID_HOME}/build-tools/."
+              exit 1
+            fi
+
+            ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
+            APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+            ALIGNED_APK="${RUNNER_TEMP}/subtitle-studio-aligned.apk"
+            KEYSTORE_PATH="${RUNNER_TEMP}/android-signing.keystore"
+            trap 'rm -f "${ALIGNED_APK}" "${KEYSTORE_PATH}"' EXIT
+
+            if "${ZIPALIGN}" -c -P 16 4 "${UNSIGNED_APK}" >/dev/null 2>&1; then
+              cp "${UNSIGNED_APK}" "${ALIGNED_APK}"
+            elif "${ZIPALIGN}" -P 16 -f 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" >/dev/null 2>&1; then
+              echo "Aligned APK with 16 KB page alignment (-P 16)."
+            else
+              "${ZIPALIGN}" -p -f 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" >/dev/null
+            fi
+
             CI_KS_PASS="subtitle-studio-ci-ephemeral"
             export CI_KS_PASS
             keytool -genkeypair -v \
@@ -470,10 +460,9 @@ jobs:
               --key-pass env:CI_KS_PASS \
               --out "${OUT_APK}" \
               "${ALIGNED_APK}"
+            "${APKSIGNER}" verify --verbose "${OUT_APK}"
+            ls -lh "${OUT_APK}"
           fi
-
-          "${APKSIGNER}" verify --verbose "${OUT_APK}"
-          ls -lh "${OUT_APK}"
 
       - name: Upload signed Android ARM64 APK
         uses: actions/upload-artifact@v7

@@ -38,6 +38,7 @@ import {
   Globe,
   HelpCircle,
   History,
+  Info,
   Languages,
   ListVideo,
   Loader2,
@@ -61,6 +62,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
 import { NativeConvertView } from "./components/convert/NativeConvertView";
+import { AboutLicensesModal } from "./components/guide/AboutLicensesModal";
 import { OnboardingWizard } from "./components/guide/OnboardingWizard";
 import { SetupGuideModal } from "./components/guide/SetupGuideModal";
 import {
@@ -86,10 +88,12 @@ import { NativeToolsView } from "./components/tools/NativeToolsView";
 import {
   ANDROID_BACK_EVENT,
   DEFAULT_SUBTITLE_STYLE,
+  FALLBACK_NATIVE_APP_VERSION,
   WakeLockController,
   appendOpenedTabs,
   applySafeAreaCssVars,
   canInspectMkvSource,
+  classifyLaunchFiles,
   closeStudioTab,
   createEmptyStudioTab,
   createPlayerAdapter,
@@ -101,14 +105,17 @@ import {
   extractMkvTrack,
   findActiveCuesAtTime,
   findNearestCueIndexAtTime,
+  getAppVersion,
   getBrowserFallbackCapabilities,
   getDisplayCapabilities,
   getNativeSafeAreaInsets,
   inspectMkvTracks,
   isAndroidContentSource,
   nativeProfileAdapter,
+  normalizeVideoPathToUri,
   openSubtitleFiles,
   openVideoFile,
+  readSubtitleFromPath,
   resolveAndroidBackAction,
   sanitizeSubtitleStyle,
   saveSubtitleFile,
@@ -117,6 +124,7 @@ import {
   setNativeStatusBarStyle,
   setOrientationLock,
   shouldWrapLoop,
+  takeLaunchFiles,
   type DisplayCapabilities,
   type LoopRange,
   type MediaTrackItem,
@@ -296,6 +304,11 @@ export function App() {
   const [streamModalOpen, setStreamModalOpen] = useState(false);
   const [streamModalUrl, setStreamModalUrl] = useState("");
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>(
+    FALLBACK_NATIVE_APP_VERSION
+  );
+  const launchFilesConsumedRef = useRef(false);
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const openMenuRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
@@ -720,6 +733,66 @@ export function App() {
           Boolean(c.translatedText?.trim())
         );
         setOverlayMode(hasTranslations ? "target" : "source");
+      }
+
+      const resolvedVersion = await getAppVersion();
+      if (active) {
+        setAppVersion(resolvedVersion);
+      }
+
+      if (!launchFilesConsumedRef.current) {
+        launchFilesConsumedRef.current = true;
+        const launchPaths = await takeLaunchFiles();
+        if (active && launchPaths.length > 0) {
+          const { videoPaths, subtitlePaths } = classifyLaunchFiles(launchPaths);
+
+          let openedSubtitleCount = 0;
+          if (subtitlePaths.length > 0) {
+            const openedDocs: Array<{
+              doc: SubtitleDocument;
+              filePath?: string;
+            }> = [];
+            for (const subPath of subtitlePaths) {
+              const item = await readSubtitleFromPath(subPath);
+              if (!item) continue;
+              const parsedDoc = parseSubtitles(item.bytes, item.fileName);
+              revisionsRef.current.set(parsedDoc.id, 1);
+              openedDocs.push({ doc: parsedDoc, filePath: item.filePath });
+            }
+
+            if (active && openedDocs.length > 0) {
+              openedSubtitleCount = openedDocs.length;
+              setTabs((prev) => {
+                const { tabs: nextTabs, activeTabId: nextActiveId } =
+                  appendOpenedTabs(prev, activeTabIdRef.current, openedDocs);
+                setActiveTabId(nextActiveId);
+                return nextTabs;
+              });
+              const firstHasTranslations = openedDocs[0].doc.cues.some((c) =>
+                Boolean(c.translatedText?.trim())
+              );
+              setOverlayMode(firstHasTranslations ? "target" : "source");
+              setShellMode("studio");
+              setStudioTab("editor");
+            }
+          }
+
+          if (active && videoPaths.length > 0) {
+            const videoPath = videoPaths[0];
+            const videoName = extractBaseFileName(videoPath);
+            setStudioVideoCollapsed(false);
+            setShellMode(openedSubtitleCount > 0 ? "studio" : "watch");
+            await playerAdapter.load(
+              {
+                name: videoName,
+                uri: normalizeVideoPathToUri(videoPath),
+                rawPath: videoPath,
+                isObjectUrl: false,
+              },
+              { autoplay: false }
+            );
+          }
+        }
       }
     })();
 
@@ -1237,6 +1310,7 @@ export function App() {
       const action = resolveAndroidBackAction({
         exitConfirmOpen,
         hasOpenModal:
+          aboutOpen ||
           subtitleStyleOpen ||
           onboardingOpen ||
           setupGuideOpen ||
@@ -1257,7 +1331,8 @@ export function App() {
           setExitConfirmOpen(false);
           break;
         case "close-modal":
-          if (subtitleStyleOpen) setSubtitleStyleOpen(false);
+          if (aboutOpen) setAboutOpen(false);
+          else if (subtitleStyleOpen) setSubtitleStyleOpen(false);
           else if (pendingCloseTabId !== null) setPendingCloseTabId(null);
           else if (findReplaceOpen) setFindReplaceOpen(false);
           else if (snapshotsOpen) setSnapshotsOpen(false);
@@ -1291,6 +1366,7 @@ export function App() {
     return () => window.removeEventListener(ANDROID_BACK_EVENT, onAndroidBack);
   }, [
     exitConfirmOpen,
+    aboutOpen,
     subtitleStyleOpen,
     onboardingOpen,
     setupGuideOpen,
@@ -1321,6 +1397,12 @@ export function App() {
         return;
       }
 
+      if (aboutOpen && e.key === "Escape") {
+        e.preventDefault();
+        setAboutOpen(false);
+        return;
+      }
+
       if (subtitleStyleOpen && e.key === "Escape") {
         e.preventDefault();
         setSubtitleStyleOpen(false);
@@ -1335,6 +1417,7 @@ export function App() {
 
       if (e.metaKey || e.ctrlKey) {
         if (
+          aboutOpen ||
           subtitleStyleOpen ||
           onboardingOpen ||
           setupGuideOpen ||
@@ -1365,6 +1448,7 @@ export function App() {
       }
 
       if (
+        aboutOpen ||
         subtitleStyleOpen ||
         onboardingOpen ||
         setupGuideOpen ||
@@ -1451,6 +1535,7 @@ export function App() {
     handleRedo,
     handleSetFullscreen,
     handleChangeShellMode,
+    aboutOpen,
     subtitleStyleOpen,
     onboardingOpen,
     setupGuideOpen,
@@ -3004,6 +3089,16 @@ export function App() {
                   />
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setAboutOpen(true)}
+                aria-label={`About and licenses (v${appVersion})`}
+                title={`About & Licenses · v${appVersion}`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+              >
+                <Info className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+              </button>
             </div>
 
             {/* Single Primary Blue Accent Button in Header */}
@@ -3194,9 +3289,23 @@ export function App() {
                   </button>
 
                   <div className="my-1.5 border-t border-slate-200 dark:border-white/8" />
-                  <div className="px-2.5 py-1 text-[11px] text-slate-400 dark:text-slate-500">
-                    Subtitle Studio · v1.0.8
-                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setAboutOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Info className="h-3.5 w-3.5 text-slate-400" />
+                      <span>About &amp; Licenses</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      v{appVersion}
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -3318,6 +3427,7 @@ export function App() {
               }
               externalOverlayOpen={
                 isConvertOrTools ||
+                aboutOpen ||
                 subtitleStyleOpen ||
                 modeMenuOpen ||
                 openMenuOpen ||
@@ -4191,6 +4301,15 @@ export function App() {
         }}
         onOpenMkvTracks={handleOpenMkvModal}
         onReplayOnboarding={handleReplayOnboarding}
+      />
+
+      <AboutLicensesModal
+        open={aboutOpen}
+        appVersion={appVersion}
+        platform={devicePlatform}
+        videoEngine={playerSnapshot.enginePreference}
+        supportsFullscreen={displayCapabilities.supportsFullscreen}
+        onClose={() => setAboutOpen(false)}
       />
     </div>
   );

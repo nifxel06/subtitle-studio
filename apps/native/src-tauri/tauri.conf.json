@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Subtitle Studio",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "identifier": "site.nifael06.subtitlestudio",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -28,12 +28,61 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Subtitle Studio Contributors",
+    "copyright": "Copyright (c) 2026 Subtitle Studio Contributors",
+    "category": "AudioVideo",
+    "shortDescription": "Local-first video player and AI subtitle workbench.",
+    "longDescription": "Subtitle Studio is a cross-platform, privacy-first subtitle editor, translator, format converter, and MKV video player with embedded subtitle extraction and live bilingual styling.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["srt"],
+        "name": "SubRip Subtitle",
+        "description": "SubRip Subtitle File (.srt)",
+        "mimeType": "application/x-subrip",
+        "role": "Editor"
+      },
+      {
+        "ext": ["vtt"],
+        "name": "WebVTT Subtitle",
+        "description": "Web Video Text Tracks File (.vtt)",
+        "mimeType": "text/vtt",
+        "role": "Editor"
+      },
+      {
+        "ext": ["ass", "ssa"],
+        "name": "SubStation Alpha Subtitle",
+        "description": "Advanced SubStation Alpha Subtitle File (.ass, .ssa)",
+        "mimeType": "text/x-ssa",
+        "role": "Editor"
+      },
+      {
+        "ext": ["sub", "sbv", "ttml", "smi", "lrc"],
+        "name": "Subtitle Document",
+        "description": "Subtitle & Lyrics File (.sub, .sbv, .ttml, .smi, .lrc)",
+        "mimeType": "text/plain",
+        "role": "Editor"
+      },
+      {
+        "ext": ["mkv"],
+        "name": "Matroska Video",
+        "description": "Matroska Video File (.mkv)",
+        "mimeType": "video/x-matroska",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["mp4", "webm", "mov"],
+        "name": "Video File",
+        "description": "Video File (.mp4, .webm, .mov)",
+        "mimeType": "video/mp4",
+        "role": "Viewer"
+      }
     ]
   }
 }

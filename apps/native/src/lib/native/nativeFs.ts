@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { isTauriRuntime } from "../tauriRuntime";
@@ -646,5 +647,107 @@ export async function openVideoFile(
     rawPath: selected,
     isObjectUrl: false,
   };
+}
+
+const SUBTITLE_EXT_SET = new Set<string>(SUBTITLE_FILE_EXTENSIONS);
+const VIDEO_EXT_SET = new Set<string>(VIDEO_FILE_EXTENSIONS);
+
+function extractLowerExtension(filePath: string): string {
+  const base = extractBaseFileName(filePath).split(/[?#]/)[0] ?? "";
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+export function isSupportedSubtitlePath(filePath: string): boolean {
+  if (!filePath || !filePath.trim()) return false;
+  return SUBTITLE_EXT_SET.has(extractLowerExtension(filePath));
+}
+
+export function isSupportedVideoPath(filePath: string): boolean {
+  if (!filePath || !filePath.trim()) return false;
+  return VIDEO_EXT_SET.has(extractLowerExtension(filePath));
+}
+
+export interface ClassifiedLaunchFiles {
+  videoPaths: string[];
+  subtitlePaths: string[];
+}
+
+export function classifyLaunchFiles(
+  paths: readonly string[]
+): ClassifiedLaunchFiles {
+  const videoPaths: string[] = [];
+  const subtitlePaths: string[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of paths) {
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    if (isSupportedVideoPath(trimmed)) {
+      videoPaths.push(trimmed);
+    } else if (isSupportedSubtitlePath(trimmed)) {
+      subtitlePaths.push(trimmed);
+    }
+  }
+
+  return { videoPaths, subtitlePaths };
+}
+
+export interface TakeLaunchFilesDeps {
+  isTauri?: () => boolean;
+  invokeCommand?: <T>(command: string) => Promise<T>;
+}
+
+/**
+ * Drains desktop file-association launch paths from Rust `LaunchFilesState`.
+ * Returns `[]` cleanly in browser preview or on mobile/error.
+ */
+export async function takeLaunchFiles(
+  deps: TakeLaunchFilesDeps = {}
+): Promise<string[]> {
+  const inTauri = deps.isTauri ? deps.isTauri() : isTauriRuntime();
+  if (!inTauri) return [];
+
+  try {
+    const runInvoke =
+      deps.invokeCommand ?? (<T>(cmd: string) => invoke<T>(cmd));
+    const list = await runInvoke<unknown>("take_launch_files");
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (item): item is string =>
+        typeof item === "string" && item.trim().length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads a subtitle file directly from a known local path (used for desktop file-association launches).
+ */
+export async function readSubtitleFromPath(
+  filePath: string,
+  deps: Pick<NativeFsDeps, "isTauri" | "readFile" | "resolveDisplayName"> = {}
+): Promise<OpenedSubtitleFileItem | null> {
+  const inTauri = deps.isTauri ? deps.isTauri() : isTauriRuntime();
+  if (!inTauri || !filePath.trim()) return null;
+
+  try {
+    const runRead = deps.readFile ?? readFile;
+    const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
+    const bytes = await runRead(filePath);
+    const resolvedName = filePath.startsWith("content://")
+      ? await runResolveName(filePath)
+      : null;
+    return {
+      bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+      fileName: resolvedName || extractBaseFileName(filePath),
+      filePath,
+    };
+  } catch {
+    return null;
+  }
 }
 
