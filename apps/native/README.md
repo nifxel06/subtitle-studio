@@ -94,6 +94,10 @@ npm run native:build
 npm --workspace=@subtitle-studio/native run tauri -- dev
 npm --workspace=@subtitle-studio/native run tauri -- build
 
+# Android local init & branded launcher icon sync (required before tauri android build)
+npm --workspace=@subtitle-studio/native run tauri -- android init --ci
+bash scripts/sync-android-icons.sh
+
 # Run all unit tests (root Web + packages/core + apps/native)
 npm test
 ```

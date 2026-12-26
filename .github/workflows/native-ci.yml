@@ -369,6 +369,10 @@ jobs:
       - name: Initialize Tauri Android project
         run: npm --workspace=@subtitle-studio/native run tauri -- android init --ci
 
+      - name: Sync branded Android launcher icons
+        shell: bash
+        run: bash scripts/sync-android-icons.sh
+
       - name: Configure Gradle compatibility for tauri-plugin-video on AGP 9
         shell: bash
         run: |
