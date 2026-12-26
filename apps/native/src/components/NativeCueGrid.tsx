@@ -13,7 +13,9 @@ import {
   Play,
   Repeat,
   Scissors,
+  Trash2,
   Unlock,
+  X,
 } from "lucide-react";
 import { AutoResizeTextarea } from "./AutoResizeTextarea";
 
@@ -30,12 +32,20 @@ export interface NativeCueGridProps {
   qcByCueId: Record<string, CueQcResult>;
   activeCueId: string | null;
   highlightedCueId?: string | null;
+  selectedCueIds: ReadonlySet<string>;
+  canMergeSelected: boolean;
   playingCueIds?: Set<string>;
   loopingCueId?: string | null;
   followPlayback?: boolean;
   scrollToCueRequest?: ScrollToCueRequest | null;
   isTranslating: boolean;
   onSelectCue: (cueId: string) => void;
+  onToggleCueSelection: (cueId: string, shiftKey?: boolean) => void;
+  onSelectAllVisible: () => void;
+  onClearSelection: () => void;
+  onMergeSelected: () => void;
+  onBulkLockSelected: (locked: boolean) => void;
+  onBulkDeleteSelected: () => void;
   onSeekToCue?: (cue: SubtitleCue) => void;
   onPlayLoopCue?: (cue: SubtitleCue) => void;
   onChangeSource: (cueId: string, nextText: string) => void;
@@ -69,12 +79,20 @@ export function NativeCueGrid({
   qcByCueId,
   activeCueId,
   highlightedCueId = null,
+  selectedCueIds,
+  canMergeSelected,
   playingCueIds,
   loopingCueId,
   followPlayback = false,
   scrollToCueRequest,
   isTranslating,
   onSelectCue,
+  onToggleCueSelection,
+  onSelectAllVisible,
+  onClearSelection,
+  onMergeSelected,
+  onBulkLockSelected,
+  onBulkDeleteSelected,
   onSeekToCue,
   onPlayLoopCue,
   onChangeSource,
@@ -191,90 +209,210 @@ export function NativeCueGrid({
     );
   }
 
+  const allVisibleSelected =
+    cues.length > 0 && cues.every((cue) => selectedCueIds.has(cue.id));
+  const selectedCount = selectedCueIds.size;
+
   return (
-    <div
-      ref={scrollParentRef}
-      onWheel={() => {
-        manualScrollPauseUntilRef.current = Date.now() + 4000;
-      }}
-      onTouchMove={() => {
-        manualScrollPauseUntilRef.current = Date.now() + 4000;
-      }}
-      onFocusCapture={(e) => {
-        if (e.target instanceof HTMLTextAreaElement) {
-          hasFocusedInputRef.current = true;
-        }
-      }}
-      onBlurCapture={() => {
-        hasFocusedInputRef.current = false;
-      }}
-      className="safe-area-scroll-end h-[540px] overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/70 p-2 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65"
-    >
+    <div className="flex h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65">
+      {/* Pinned Selection & Bulk Actions Bar */}
       <div
-        style={{
-          height: `${virtualizer.getTotalSize()}px`,
-          width: "100%",
-          position: "relative",
-        }}
+        className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs transition ${
+          selectedCount > 0
+            ? "border-sky-500/30 bg-sky-500/10 dark:border-sky-400/25 dark:bg-sky-500/12"
+            : "border-slate-200/80 bg-white/85 dark:border-white/8 dark:bg-[#111827]/85"
+        }`}
       >
-        {virtualizer.getVirtualItems().map((virtualRow) => {
-          const cue = cues[virtualRow.index];
-          if (!cue) return null;
+        <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+          <input
+            type="checkbox"
+            checked={allVisibleSelected}
+            onChange={() => {
+              if (allVisibleSelected) {
+                onClearSelection();
+              } else {
+                onSelectAllVisible();
+              }
+            }}
+            aria-label="Select all visible subtitle cues"
+            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
+          />
+          <span
+            className={
+              selectedCount > 0
+                ? "font-semibold text-sky-900 dark:text-sky-200"
+                : "text-[11px] font-medium text-slate-500 dark:text-slate-400"
+            }
+          >
+            {selectedCount > 0
+              ? `${selectedCount} cue${selectedCount === 1 ? "" : "s"} selected`
+              : `Select all (${cues.length})`}
+          </span>
+        </label>
 
-          const docIndex = allCueIndexById.get(cue.id) ?? virtualRow.index;
-          const qc = qcByCueId[cue.id];
-          const isSelected = cue.id === activeCueId;
-          const isHighlighted = cue.id === highlightedCueId;
-          const isPlayingCue = Boolean(playingCueIds?.has(cue.id));
-          const isLoopingThisCue = loopingCueId === cue.id;
-          const splittable = !isTranslating && canSplitCue(cue);
-          const mergeable = !isTranslating && docIndex < totalCueCount - 1;
-          const hasIssues = Boolean(qc && qc.issues.length > 0);
-          const hasParseWarnings = Boolean(
-            cue.warnings && cue.warnings.length > 0
-          );
-          const hasGlossaryHints = Boolean(
-            qc?.glossaryMismatches && qc.glossaryMismatches.length > 0
-          );
-
-          return (
-            <div
-              key={virtualRow.key}
-              data-index={virtualRow.index}
-              ref={virtualizer.measureElement}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                transform: `translateY(${virtualRow.start}px)`,
-              }}
-              className="pb-1.5"
-            >
-              <div
-                onClick={() => onSelectCue(cue.id)}
-                className={`rounded-xl border px-3 py-2.5 transition ${
-                  isHighlighted
-                    ? "border-amber-500/80 bg-amber-50/70 ring-2 ring-amber-500/35 dark:border-amber-400/75 dark:bg-amber-950/25 dark:ring-amber-400/30"
-                    : isPlayingCue
-                      ? "border-sky-500/70 bg-sky-50/60 ring-1 ring-sky-500/30 dark:border-sky-400/70 dark:bg-[#142038] dark:ring-sky-400/25"
-                      : isSelected
-                        ? "border-indigo-500/50 bg-white shadow-xs dark:border-indigo-400/50 dark:bg-[#151F33]"
-                        : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
-                }`}
+        {selectedCount > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedCount >= 2 && (
+              <button
+                type="button"
+                disabled={isTranslating || !canMergeSelected}
+                onClick={onMergeSelected}
+                title={
+                  isTranslating
+                    ? "Disabled while translating"
+                    : canMergeSelected
+                      ? `Merge ${selectedCount} adjacent cues`
+                      : "Select adjacent cues to merge"
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-white px-2 py-1 text-[11px] font-medium text-sky-700 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#111827] dark:text-sky-300 dark:hover:bg-sky-500/15"
               >
-                {/* Compact Row Header: index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-white/6 dark:text-sky-300">
-                      {isPlayingCue && (
-                        <span
-                          aria-label="Currently playing"
-                          className="h-1.5 w-1.5 rounded-full bg-sky-500"
-                        />
-                      )}
-                      #{docIndex + 1}
-                    </span>
+                <GitMerge className="h-3 w-3" />
+                <span>Merge</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isTranslating}
+              onClick={() => onBulkLockSelected(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-white px-2 py-1 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-40 dark:bg-[#111827] dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+            >
+              <Lock className="h-3 w-3" />
+              <span>Lock</span>
+            </button>
+            <button
+              type="button"
+              disabled={isTranslating}
+              onClick={() => onBulkLockSelected(false)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:bg-[#111827] dark:text-slate-300 dark:hover:bg-white/8"
+            >
+              <Unlock className="h-3 w-3" />
+              <span>Unlock</span>
+            </button>
+            <button
+              type="button"
+              disabled={isTranslating}
+              onClick={onBulkDeleteSelected}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-300"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>Delete</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClearSelection}
+              aria-label="Clear cue selection"
+              title="Clear selection"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          <span className="hidden text-[10px] text-slate-400 sm:inline dark:text-slate-500">
+            Tap checkboxes to select · Shift+click for range
+          </span>
+        )}
+      </div>
+
+      {/* Virtualized Cue List */}
+      <div
+        ref={scrollParentRef}
+        onWheel={() => {
+          manualScrollPauseUntilRef.current = Date.now() + 4000;
+        }}
+        onTouchMove={() => {
+          manualScrollPauseUntilRef.current = Date.now() + 4000;
+        }}
+        onFocusCapture={(e) => {
+          if (e.target instanceof HTMLTextAreaElement) {
+            hasFocusedInputRef.current = true;
+          }
+        }}
+        onBlurCapture={() => {
+          hasFocusedInputRef.current = false;
+        }}
+        className="safe-area-scroll-end min-h-0 flex-1 overflow-y-auto p-2"
+      >
+        <div
+          style={{
+            height: `${virtualizer.getTotalSize()}px`,
+            width: "100%",
+            position: "relative",
+          }}
+        >
+          {virtualizer.getVirtualItems().map((virtualRow) => {
+            const cue = cues[virtualRow.index];
+            if (!cue) return null;
+
+            const docIndex = allCueIndexById.get(cue.id) ?? virtualRow.index;
+            const qc = qcByCueId[cue.id];
+            const isSelected = cue.id === activeCueId;
+            const isChecked = selectedCueIds.has(cue.id);
+            const isHighlighted = cue.id === highlightedCueId;
+            const isPlayingCue = Boolean(playingCueIds?.has(cue.id));
+            const isLoopingThisCue = loopingCueId === cue.id;
+            const splittable = !isTranslating && canSplitCue(cue);
+            const mergeable = !isTranslating && docIndex < totalCueCount - 1;
+            const hasIssues = Boolean(qc && qc.issues.length > 0);
+            const hasParseWarnings = Boolean(
+              cue.warnings && cue.warnings.length > 0
+            );
+            const hasGlossaryHints = Boolean(
+              qc?.glossaryMismatches && qc.glossaryMismatches.length > 0
+            );
+
+            return (
+              <div
+                key={virtualRow.key}
+                data-index={virtualRow.index}
+                ref={virtualizer.measureElement}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  transform: `translateY(${virtualRow.start}px)`,
+                }}
+                className="pb-1.5"
+              >
+                <div
+                  onClick={() => onSelectCue(cue.id)}
+                  className={`rounded-xl border px-3 py-2.5 transition ${
+                    isHighlighted
+                      ? "border-amber-500/80 bg-amber-50/70 ring-2 ring-amber-500/35 dark:border-amber-400/75 dark:bg-amber-950/25 dark:ring-amber-400/30"
+                      : isChecked
+                        ? "border-sky-500/70 bg-sky-50/70 ring-1 ring-sky-500/25 dark:border-sky-400/70 dark:bg-sky-950/30 dark:ring-sky-400/25"
+                        : isPlayingCue
+                          ? "border-sky-500/70 bg-sky-50/60 ring-1 ring-sky-500/30 dark:border-sky-400/70 dark:bg-[#142038] dark:ring-sky-400/25"
+                          : isSelected
+                            ? "border-indigo-500/50 bg-white shadow-xs dark:border-indigo-400/50 dark:bg-[#151F33]"
+                            : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
+                  }`}
+                >
+                  {/* Compact Row Header: checkbox, index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleCueSelection(cue.id, e.shiftKey);
+                        }}
+                        onChange={() => {}}
+                        aria-label={`Select cue ${docIndex + 1}`}
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
+                      />
+
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-white/6 dark:text-sky-300">
+                        {isPlayingCue && (
+                          <span
+                            aria-label="Currently playing"
+                            className="h-1.5 w-1.5 rounded-full bg-sky-500"
+                          />
+                        )}
+                        #{docIndex + 1}
+                      </span>
 
                     <button
                       type="button"
@@ -472,6 +610,7 @@ export function NativeCueGrid({
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

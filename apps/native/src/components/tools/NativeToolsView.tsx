@@ -495,15 +495,6 @@ export function NativeToolsView({
             <FolderOpen className="h-3.5 w-3.5 text-sky-500" />
             <span>Open Subtitle File</span>
           </button>
-
-          <button
-            type="button"
-            onClick={onSwitchToStudio}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-sky-400/30 dark:text-sky-300"
-          >
-            <span>Open in Studio</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
         </div>
       </div>
 

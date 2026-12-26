@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronLeft,
@@ -22,6 +23,7 @@ import {
   Subtitles,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   ANDROID_BACK_EVENT,
@@ -163,6 +165,7 @@ export function TransportBar({
   const [streamUrlInput, setStreamUrlInput] = useState("");
 
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
+  const settingsDialogRef = useRef<HTMLDivElement | null>(null);
   const volumeWrapRef = useRef<HTMLDivElement | null>(null);
 
   const hasSource = Boolean(snapshot.source);
@@ -196,6 +199,13 @@ export function TransportBar({
         settingsWrapRef.current &&
         target &&
         settingsWrapRef.current.contains(target)
+      ) {
+        return;
+      }
+      if (
+        settingsDialogRef.current &&
+        target &&
+        settingsDialogRef.current.contains(target)
       ) {
         return;
       }
@@ -518,220 +528,278 @@ export function TransportBar({
               <Settings className="h-4 w-4" />
             </button>
 
-            {settingsOpen && (
-              <div
-                data-air-video-controls=""
-                data-air-video-popover="true"
-                role="dialog"
-                aria-label="Player settings"
-                onFocusCapture={() => onHudInteractionChange?.(true)}
-                onBlurCapture={() => onHudInteractionChange?.(false)}
-                className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(58dvh,22rem)] w-76 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white px-3.5 pb-3.5 text-left text-xs text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#182235] dark:text-slate-100"
-              >
-                <div className="sticky top-0 z-10 -mx-3.5 flex items-center justify-between border-b border-slate-200 bg-white/95 px-3.5 pb-2 pt-3 backdrop-blur-xs dark:border-white/8 dark:bg-[#182235]/95">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                    Player Settings
-                  </span>
-                  <button
-                    type="button"
-                    onClick={closeAllPopovers}
-                    className="text-[10px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            {settingsOpen &&
+              typeof document !== "undefined" &&
+              createPortal(
+                <div
+                  data-air-video-controls=""
+                  data-gesture-ignore="true"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Player settings"
+                  onClick={closeAllPopovers}
+                  className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+                >
+                  <div
+                    ref={settingsDialogRef}
+                    onClick={(e) => e.stopPropagation()}
+                    onFocusCapture={() => onHudInteractionChange?.(true)}
+                    onBlurCapture={() => onHudInteractionChange?.(false)}
+                    className="flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white text-left text-xs text-slate-800 shadow-2xl sm:max-w-lg sm:rounded-2xl dark:border-white/10 dark:bg-[#111827] dark:text-slate-100"
                   >
-                    Close
-                  </button>
-                </div>
-
-                {/* Fine Seek Nudge (-0.5s / +0.5s) */}
-                <div className="space-y-1.5">
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Fine Seek Nudge
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      disabled={!hasSource}
-                      onClick={() => onStepBy(-500)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/10"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      -0.5s
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!hasSource}
-                      onClick={() => onStepBy(500)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/10"
-                    >
-                      +0.5s
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Subtitle Overlay */}
-                <div className="space-y-1.5">
-                  <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <Subtitles className="h-3.5 w-3.5 text-sky-500" />
-                    Subtitle Preview on Video
-                  </span>
-                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
-                    {OVERLAY_MODES.map((item) => (
+                    {/* Header */}
+                    <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 dark:border-white/8">
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
+                          <Settings className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                            Player Settings
+                          </h2>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Subtitle overlay, tracks, playback &amp; decoder
+                          </p>
+                        </div>
+                      </div>
                       <button
-                        key={item.id}
                         type="button"
-                        title={item.title}
-                        onClick={() => onChangeOverlayMode(item.id)}
-                        aria-pressed={overlayMode === item.id}
-                        className={`rounded-lg px-1 py-1 text-[10px] font-medium transition ${
-                          overlayMode === item.id
-                            ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
-                            : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                        onClick={closeAllPopovers}
+                        aria-label="Close player settings"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/8 dark:hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Scrollable Organized Settings Body */}
+                    <div className="safe-area-modal-body flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                      {/* 1. Subtitle Preview on Video */}
+                      <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-white/8 dark:bg-[#0B101B]/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            <Subtitles className="h-3.5 w-3.5 text-sky-500" />
+                            Subtitle Overlay
+                          </span>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                            Live video preview
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-200/60 p-1 dark:border-white/8 dark:bg-[#111827]">
+                          {OVERLAY_MODES.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              title={item.title}
+                              onClick={() => onChangeOverlayMode(item.id)}
+                              aria-pressed={overlayMode === item.id}
+                              className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                                overlayMode === item.id
+                                  ? "bg-white text-sky-700 shadow-xs dark:bg-sky-600 dark:text-white"
+                                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+
+                      {/* 2. Audio & Embedded Subtitle Tracks */}
+                      {(snapshot.audioTracks.length > 0 ||
+                        snapshot.subtitleTracks.length > 0) && (
+                        <section className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-white/8 dark:bg-[#0B101B]/80">
+                          <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            Media Tracks
+                          </span>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {snapshot.audioTracks.length > 0 && (
+                              <label className="block space-y-1">
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                  Audio Track
+                                </span>
+                                <select
+                                  aria-label="Audio track"
+                                  value={snapshot.activeAudioTrackId ?? ""}
+                                  onChange={(e) =>
+                                    onSelectAudioTrack(e.target.value || null)
+                                  }
+                                  className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-slate-100"
+                                >
+                                  {snapshot.audioTracks.map((track) => (
+                                    <option key={track.id} value={track.id}>
+                                      {track.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
+
+                            {snapshot.subtitleTracks.length > 0 && (
+                              <label className="block space-y-1">
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                  Embedded Subtitle
+                                </span>
+                                <select
+                                  aria-label="Embedded video subtitle track"
+                                  value={snapshot.activeSubtitleTrackId ?? ""}
+                                  onChange={(e) =>
+                                    onSelectSubtitleTrack(
+                                      e.target.value || null
+                                    )
+                                  }
+                                  className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-slate-100"
+                                >
+                                  <option value="">Off (Use Studio Overlay)</option>
+                                  {snapshot.subtitleTracks.map((track) => (
+                                    <option key={track.id} value={track.id}>
+                                      {track.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
+                          </div>
+                        </section>
+                      )}
+
+                      {/* 3. Fine Seek Nudge & Studio Video Pane Size */}
+                      <div
+                        className={`grid grid-cols-1 gap-3 ${
+                          showSplitControls ? "lg:grid-cols-2" : ""
                         }`}
                       >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                    Show original text, translated text, or both stacked.
-                  </p>
-                </div>
+                        <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-white/8 dark:bg-[#0B101B]/80">
+                          <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            Fine Seek Nudge
+                          </span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={!hasSource}
+                              onClick={() => onStepBy(-500)}
+                              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                              -0.5s
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!hasSource}
+                              onClick={() => onStepBy(500)}
+                              className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                            >
+                              +0.5s
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </section>
 
-                {/* Studio Video Pane Size (desktop / landscape tablet split only) */}
-                {showSplitControls && (
-                  <div className="hidden space-y-1.5 lg:block">
-                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      <Columns2 className="h-3.5 w-3.5 text-sky-500" />
-                      Video Pane Size
-                    </span>
-                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]">
-                      {SPLIT_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          title={preset.title}
-                          aria-pressed={studioSplitPreset === preset.id}
-                          onClick={() => onChangeStudioSplitPreset?.(preset.id)}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                            studioSplitPreset === preset.id
-                              ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
-                              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
+                        {showSplitControls && (
+                          <section className="hidden space-y-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 lg:block dark:border-white/8 dark:bg-[#0B101B]/80">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                              <Columns2 className="h-3.5 w-3.5 text-sky-500" />
+                              Video Pane Size
+                            </span>
+                            <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-200/60 p-1 dark:border-white/8 dark:bg-[#111827]">
+                              {SPLIT_PRESETS.map((preset) => (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  title={preset.title}
+                                  aria-pressed={studioSplitPreset === preset.id}
+                                  onClick={() =>
+                                    onChangeStudioSplitPreset?.(preset.id)
+                                  }
+                                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                                    studioSplitPreset === preset.id
+                                      ? "bg-white text-sky-700 shadow-xs dark:bg-sky-600 dark:text-white"
+                                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        )}
+                      </div>
+
+                      {/* 4. Video Decoder Engine */}
+                      {snapshot.capabilities.availableEngines.length > 1 && (
+                        <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-white/8 dark:bg-[#0B101B]/80">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                              <Cpu className="h-3.5 w-3.5 text-indigo-500" />
+                              Video Engine
+                            </span>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                              Switch if audio/MKV fails
+                            </span>
+                          </div>
+                          <div
+                            role="radiogroup"
+                            aria-label="Video playback engine"
+                            className="flex flex-wrap gap-1.5"
+                          >
+                            {snapshot.capabilities.availableEngines.map(
+                              (eng) => {
+                                const active =
+                                  snapshot.enginePreference === eng;
+                                return (
+                                  <button
+                                    key={eng}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    onClick={() => onChangeEngine(eng)}
+                                    className={`flex-1 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                                      active
+                                        ? "border-sky-500/50 bg-sky-600 text-white shadow-xs"
+                                        : "border-slate-200 bg-white text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-[#111827] dark:text-slate-300 dark:hover:border-sky-500/40 dark:hover:text-white"
+                                    }`}
+                                  >
+                                    {ENGINE_LABELS[eng]}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                        </section>
+                      )}
+
+                      {/* 5. Stream URL Quick Loader */}
+                      <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 dark:border-white/8 dark:bg-[#0B101B]/80">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          <Globe className="h-3.5 w-3.5 text-sky-500" />
+                          Load Stream URL
+                        </span>
+                        <div className="flex gap-2">
+                          <input
+                            type="url"
+                            value={streamUrlInput}
+                            onChange={(e) => setStreamUrlInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleLoadStream();
+                              if (e.key === "Escape") closeAllPopovers();
+                            }}
+                            placeholder="https://example.com/video.mp4 or .m3u8"
+                            className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleLoadStream}
+                            className="h-9 shrink-0 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white transition hover:bg-sky-500"
+                          >
+                            Load
+                          </button>
+                        </div>
+                      </section>
                     </div>
-                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                      Resize the left video panel vs. right editor panel.
-                    </p>
                   </div>
-                )}
-
-                {/* Audio & Embedded Subtitle Tracks */}
-                {(snapshot.audioTracks.length > 0 ||
-                  snapshot.subtitleTracks.length > 0) && (
-                  <div className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-white/8">
-                    {snapshot.audioTracks.length > 0 && (
-                      <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Audio Track
-                        </span>
-                        <select
-                          aria-label="Audio track"
-                          value={snapshot.activeAudioTrackId ?? ""}
-                          onChange={(e) =>
-                            onSelectAudioTrack(e.target.value || null)
-                          }
-                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
-                        >
-                          {snapshot.audioTracks.map((track) => (
-                            <option key={track.id} value={track.id}>
-                              {track.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-
-                    {snapshot.subtitleTracks.length > 0 && (
-                      <label className="block space-y-1">
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Embedded Subtitle Track
-                        </span>
-                        <select
-                          aria-label="Embedded video subtitle track"
-                          value={snapshot.activeSubtitleTrackId ?? ""}
-                          onChange={(e) =>
-                            onSelectSubtitleTrack(e.target.value || null)
-                          }
-                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
-                        >
-                          <option value="">Off</option>
-                          {snapshot.subtitleTracks.map((track) => (
-                            <option key={track.id} value={track.id}>
-                              {track.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                  </div>
-                )}
-
-                {/* Video Engine Selector */}
-                {snapshot.capabilities.availableEngines.length > 1 && (
-                  <label className="block space-y-1 border-t border-slate-200 pt-2.5 dark:border-white/8">
-                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      <Cpu className="h-3.5 w-3.5 text-indigo-400" />
-                      Video Engine
-                    </span>
-                    <select
-                      aria-label="Video playback engine"
-                      value={snapshot.enginePreference}
-                      onChange={(e) =>
-                        onChangeEngine(e.target.value as VideoEnginePreference)
-                      }
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-100"
-                    >
-                      {snapshot.capabilities.availableEngines.map((eng) => (
-                        <option key={eng} value={eng}>
-                          {ENGINE_LABELS[eng]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {/* Stream URL Quick Loader */}
-                <div className="space-y-1.5 border-t border-slate-200 pt-2.5 dark:border-white/8">
-                  <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <Globe className="h-3.5 w-3.5 text-sky-500" />
-                    Stream URL
-                  </span>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="url"
-                      value={streamUrlInput}
-                      onChange={(e) => setStreamUrlInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleLoadStream();
-                        if (e.key === "Escape") closeAllPopovers();
-                      }}
-                      placeholder="https://… (.mp4 / .m3u8)"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleLoadStream}
-                      className="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500"
-                    >
-                      Load
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+                </div>,
+                document.body
+              )}
           </div>
 
           {/* Portrait-only collapse video preview toggle */}

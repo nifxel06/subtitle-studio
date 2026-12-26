@@ -3,10 +3,12 @@ import {
   DEFAULT_MAX_SNAPSHOTS,
   QC_PROFILES,
   analyzeSubtitles,
+  areSelectedCueIdsContiguous,
   autoRepair,
   balanceDocumentLines,
   createDocumentSnapshot,
   formatSrtTimestamp,
+  mergeCueGroup,
   mergeCueWithNext,
   normalizeDocumentEllipsis,
   parseSubtitles,
@@ -269,9 +271,13 @@ export function App() {
     tabsRef.current = tabs;
   }, [activeTab.id, tabs]);
 
-  // Find & Replace, Snapshots, and A/B Preview modal state
+  // Find & Replace, Snapshots, Multi-Cue Selection, and A/B Preview modal state
   const [findReplaceOpen, setFindReplaceOpen] = useState(false);
   const [highlightedCueId, setHighlightedCueId] = useState<string | null>(null);
+  const [selectedCueIds, setSelectedCueIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const lastSelectedCueIdRef = useRef<string | null>(null);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [snapshotsByDocId, setSnapshotsByDocId] = useState<
     Record<string, DocumentSnapshotRecord[]>
@@ -1975,6 +1981,8 @@ export function App() {
     setActiveTabId(tabId);
     setQcFilter("all");
     setHighlightedCueId(null);
+    setSelectedCueIds(new Set());
+    lastSelectedCueIdRef.current = null;
     const nextTab = tabs.find((t) => t.id === tabId);
     if (nextTab) {
       const hasTranslations = nextTab.doc.cues.some((c) =>
@@ -1998,9 +2006,135 @@ export function App() {
       setPendingCloseTabId(null);
       setQcFilter("all");
       setHighlightedCueId(null);
+      setSelectedCueIds(new Set());
+      lastSelectedCueIdRef.current = null;
     },
     [tabs, activeTab.id]
   );
+
+  // Derived valid selection scoped to current active document cues (never leaks stale IDs across tabs/edits)
+  const validSelectedCueIds = useMemo(() => {
+    if (selectedCueIds.size === 0) return selectedCueIds;
+    const docIdSet = new Set(doc.cues.map((c) => c.id));
+    const next = new Set<string>();
+    for (const id of selectedCueIds) {
+      if (docIdSet.has(id)) next.add(id);
+    }
+    return next;
+  }, [selectedCueIds, doc.cues]);
+
+  const canMergeSelectedCues = useMemo(
+    () =>
+      !isTranslating &&
+      validSelectedCueIds.size >= 2 &&
+      areSelectedCueIdsContiguous(doc.cues, validSelectedCueIds),
+    [isTranslating, doc.cues, validSelectedCueIds]
+  );
+
+  const handleToggleCueSelection = (cueId: string, shiftKey = false) => {
+    if (shiftKey && lastSelectedCueIdRef.current) {
+      const anchorIdx = filteredCues.findIndex(
+        (c) => c.id === lastSelectedCueIdRef.current
+      );
+      const targetIdx = filteredCues.findIndex((c) => c.id === cueId);
+      if (anchorIdx >= 0 && targetIdx >= 0) {
+        const [start, end] =
+          anchorIdx <= targetIdx
+            ? [anchorIdx, targetIdx]
+            : [targetIdx, anchorIdx];
+        setSelectedCueIds((prev) => {
+          const next = new Set(prev);
+          for (let i = start; i <= end; i += 1) {
+            next.add(filteredCues[i].id);
+          }
+          return next;
+        });
+        lastSelectedCueIdRef.current = cueId;
+        return;
+      }
+    }
+
+    setSelectedCueIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(cueId)) {
+        next.delete(cueId);
+      } else {
+        next.add(cueId);
+      }
+      return next;
+    });
+    lastSelectedCueIdRef.current = cueId;
+  };
+
+  const handleSelectAllVisibleCues = () => {
+    setSelectedCueIds(new Set(filteredCues.map((c) => c.id)));
+  };
+
+  const handleClearCueSelection = () => {
+    setSelectedCueIds(new Set());
+    lastSelectedCueIdRef.current = null;
+  };
+
+  const handleMergeSelectedCues = () => {
+    if (!canMergeSelectedCues) return;
+    captureSnapshot(
+      activeTab.id,
+      `Before Merge (${validSelectedCueIds.size} cues)`,
+      "auto"
+    );
+    const mergedResult = mergeCueGroup(doc.cues, validSelectedCueIds);
+    if (!mergedResult) return;
+    commitDocChange(
+      (prev) => ({
+        ...prev,
+        cues: mergedResult.cues,
+      }),
+      { immediatePersist: true, recordUndo: true }
+    );
+    setActiveCueId(mergedResult.mergedId);
+    handleClearCueSelection();
+    showToast(`Merged ${validSelectedCueIds.size} cues into 1.`);
+  };
+
+  const handleBulkLockSelectedCues = (locked: boolean) => {
+    if (isTranslating || validSelectedCueIds.size === 0) return;
+    const count = validSelectedCueIds.size;
+    commitDocChange(
+      (prev) => ({
+        ...prev,
+        cues: prev.cues.map((cue) =>
+          validSelectedCueIds.has(cue.id) ? { ...cue, userEdited: locked } : cue
+        ),
+      }),
+      { immediatePersist: true, recordUndo: true }
+    );
+    showToast(
+      locked
+        ? `Locked ${count} cue${count === 1 ? "" : "s"} from AI overwrites.`
+        : `Unlocked ${count} cue${count === 1 ? "" : "s"}.`
+    );
+  };
+
+  const handleBulkDeleteSelectedCues = () => {
+    if (isTranslating || validSelectedCueIds.size === 0) return;
+    const count = validSelectedCueIds.size;
+    captureSnapshot(
+      activeTab.id,
+      `Before Delete (${count} cue${count === 1 ? "" : "s"})`,
+      "auto"
+    );
+    commitDocChange(
+      (prev) => ({
+        ...prev,
+        cues: prev.cues
+          .filter((cue) => !validSelectedCueIds.has(cue.id))
+          .map((cue, idx) => ({ ...cue, index: idx + 1 })),
+      }),
+      { immediatePersist: true, recordUndo: true }
+    );
+    handleClearCueSelection();
+    showToast(`Deleted ${count} cue${count === 1 ? "" : "s"} (Undo available).`);
+  };
 
   const handleRequestCloseTab = (tabId: string) => {
     if (isTranslating) return;
@@ -2708,6 +2842,62 @@ export function App() {
               </button>
             </div>
 
+            <span
+              aria-hidden="true"
+              className="mx-0.5 hidden h-4 w-px bg-slate-200 md:inline-block dark:bg-white/10"
+            />
+
+            {/* Uncollapsed Tablet/Desktop Header Actions (Glossary, Theme, Setup Guide) */}
+            <div className="hidden items-center gap-0.5 md:inline-flex">
+              <button
+                type="button"
+                onClick={() => setGlossaryOpen(true)}
+                aria-label={`Glossary (${activeTermCount} terms)`}
+                title={`Glossary (${activeTermCount} terms)`}
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-500" />
+                <span className="hidden xl:inline">Glossary</span>
+                {activeTermCount > 0 && (
+                  <span className="rounded-full bg-indigo-500/15 px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
+                    {activeTermCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label={
+                  isDark ? "Switch to Light theme" : "Switch to Dark theme"
+                }
+                title={isDark ? "Switch to Light theme" : "Switch to Dark theme"}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+              >
+                {isDark ? (
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openSetupGuide("quickstart")}
+                aria-label="Open Setup Guide"
+                title="Setup Guide"
+                className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-sky-500" />
+                {!setupReadiness.translationReady && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-sky-500"
+                  />
+                )}
+              </button>
+            </div>
+
             {/* Single Primary Blue Accent Button in Header */}
             <button
               type="button"
@@ -2720,8 +2910,8 @@ export function App() {
               <span>Export</span>
             </button>
 
-            {/* More (⋯) Dropdown Popover */}
-            <div ref={moreMenuRef} className="relative">
+            {/* More (⋯) Dropdown Popover (compact overflow on narrow screens < md only) */}
+            <div ref={moreMenuRef} className="relative md:hidden">
               <button
                 type="button"
                 onClick={() => {
@@ -3527,12 +3717,20 @@ export function App() {
                 qcByCueId={qcSummary.byCueId}
                 activeCueId={activeCue?.id ?? null}
                 highlightedCueId={highlightedCueId}
+                selectedCueIds={validSelectedCueIds}
+                canMergeSelected={canMergeSelectedCues}
                 playingCueIds={playingCueIds}
                 loopingCueId={loopActiveCue ? (activeCue?.id ?? null) : null}
                 followPlayback={followPlayback}
                 scrollToCueRequest={scrollToCueRequest}
                 isTranslating={isTranslating}
                 onSelectCue={setActiveCueId}
+                onToggleCueSelection={handleToggleCueSelection}
+                onSelectAllVisible={handleSelectAllVisibleCues}
+                onClearSelection={handleClearCueSelection}
+                onMergeSelected={handleMergeSelectedCues}
+                onBulkLockSelected={handleBulkLockSelectedCues}
+                onBulkDeleteSelected={handleBulkDeleteSelectedCues}
                 onSeekToCue={handleSeekToCue}
                 onPlayLoopCue={handlePlayLoopCue}
                 onChangeSource={handleChangeSource}
