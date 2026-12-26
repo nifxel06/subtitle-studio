@@ -311,6 +311,16 @@ jobs:
           workspaces: "apps/native/src-tauri -> target"
           shared-key: android-aarch64
 
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('apps/native/src-tauri/Cargo.toml', 'apps/native/src-tauri/plugins/tauri-plugin-display-control/android/build.gradle.kts') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
       - name: Resolve Android SDK and NDK environment
         shell: bash
         run: |
@@ -377,9 +387,21 @@ jobs:
           set_gradle_prop "org.gradle.configuration-cache" "false"
 
       - name: Build ARM64 Android release APK (16 KB page-size aligned)
+        shell: bash
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
-        run: npm --workspace=@subtitle-studio/native run tauri -- android build --apk --target aarch64
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if npm --workspace=@subtitle-studio/native run tauri -- android build --apk --target aarch64; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "::warning::Android APK build failed on attempt ${attempt}/3 (e.g. Maven Central 429 rate limit); retrying in 20s..."
+              sleep 20
+            fi
+          done
+          exit 1
 
       - name: Align and sign ARM64 APK for sideloading
         shell: bash

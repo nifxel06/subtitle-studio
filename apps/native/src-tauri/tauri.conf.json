@@ -65,7 +65,7 @@
       {
         "ext": ["sub", "sbv", "ttml", "smi", "lrc"],
         "name": "Subtitle Document",
-        "description": "Subtitle & Lyrics File (.sub, .sbv, .ttml, .smi, .lrc)",
+        "description": "Subtitle and Lyrics File (.sub, .sbv, .ttml, .smi, .lrc)",
         "mimeType": "text/plain",
         "role": "Editor"
       },
