@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Subtitles,
+  Sun,
   Volume2,
   Wrench,
   X,
@@ -822,7 +823,15 @@ export function SetupGuideModal({
                         </span>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
+                        <Sun className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                        <span>
+                          <strong>Brightness Swipe:</strong> Slide up/down on
+                          the left half of the screen in Watch or Fullscreen
+                          mode.
+                        </span>
+                      </div>
                       <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
                         <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
                         <span>
@@ -831,7 +840,7 @@ export function SetupGuideModal({
                         </span>
                       </div>
                       <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
-                        <Hand className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
+                        <Hand className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
                         <span>
                           <strong>Android Back:</strong> Exits Fullscreen first,
                           then asks to confirm before closing the app.

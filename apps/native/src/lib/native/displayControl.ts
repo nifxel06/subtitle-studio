@@ -385,6 +385,68 @@ export async function setNativeStatusBarStyle(
   }
 }
 
+export interface ScreenBrightnessResult {
+  applied: boolean;
+  brightness: number;
+}
+
+function clampBrightness(value: unknown, fallback = 1): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0.05, Math.min(1, Math.round(value * 100) / 100));
+}
+
+export async function getNativeScreenBrightness(
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<ScreenBrightnessResult> {
+  if (!transport.isTauri()) {
+    return { applied: false, brightness: 1 };
+  }
+
+  try {
+    const res = await transport.invoke<Partial<ScreenBrightnessResult>>(
+      "plugin:display-control|get_screen_brightness"
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        brightness: clampBrightness(res.brightness, 1),
+      };
+    }
+  } catch {
+    // Fall back cleanly when native brightness command is unavailable
+  }
+
+  return { applied: false, brightness: 1 };
+}
+
+export async function setNativeScreenBrightness(
+  brightness: number,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<ScreenBrightnessResult> {
+  const clamped = clampBrightness(brightness, 1);
+  if (!transport.isTauri()) {
+    return { applied: false, brightness: clamped };
+  }
+
+  try {
+    const res = await transport.invoke<Partial<ScreenBrightnessResult>>(
+      "plugin:display-control|set_screen_brightness",
+      { brightness: clamped }
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        brightness: clampBrightness(res.brightness, clamped),
+      };
+    }
+    return { applied: true, brightness: clamped };
+  } catch {
+    return { applied: false, brightness: clamped };
+  }
+}
+
 export interface WakeLockControllerOptions {
   transport?: DisplayControlTransport;
   webWakeLock?: WebWakeLockApiLike | null;

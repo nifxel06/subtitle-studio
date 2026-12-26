@@ -1,41 +1,60 @@
+import type { RefObject } from "react";
 import {
   stripSubtitleFormatting,
   type BilingualLineOrder,
   type SubtitleCue,
 } from "@subtitle-studio/core/subtitles";
+import {
+  DEFAULT_SUBTITLE_STYLE,
+  buildSubtitleOverlayStyles,
+  type SubtitleOverlaySurface,
+  type SubtitleStyleSettings,
+} from "../../lib/native/subtitleStyle";
 
 export type SubtitleOverlayMode = "off" | "target" | "source" | "bilingual";
 
 export interface LiveCueOverlayProps {
   activeCues: SubtitleCue[];
   overlayMode: SubtitleOverlayMode;
+  styleSettings?: SubtitleStyleSettings;
+  surface?: SubtitleOverlaySurface;
+  hudVisible?: boolean;
   bilingualOrder?: BilingualLineOrder;
   compact?: boolean;
   fullscreen?: boolean;
+  overlayRef?: RefObject<HTMLDivElement | null>;
 }
 
 export function LiveCueOverlay({
   activeCues,
   overlayMode,
-  bilingualOrder = "target-top",
+  styleSettings = DEFAULT_SUBTITLE_STYLE,
+  surface,
+  hudVisible = false,
+  bilingualOrder,
   compact = false,
   fullscreen = false,
+  overlayRef,
 }: LiveCueOverlayProps) {
   if (overlayMode === "off" || activeCues.length === 0) {
     return null;
   }
 
+  const resolvedSurface: SubtitleOverlaySurface =
+    surface ?? (fullscreen ? "fullscreen" : compact ? "studio" : "watch");
+  const resolvedOrder = bilingualOrder ?? styleSettings.bilingualOrder;
+  const computed = buildSubtitleOverlayStyles(styleSettings, {
+    surface: resolvedSurface,
+    hudVisible,
+  });
+
   return (
     <div
+      ref={overlayRef}
       data-air-video-controls=""
       aria-live="polite"
-      className={`pointer-events-none flex w-full flex-col items-center gap-1 px-3 text-center ${
-        fullscreen
-          ? "safe-area-subtitle"
-          : compact
-            ? "pb-2"
-            : "pb-4 sm:pb-6"
-      }`}
+      className="pointer-events-none absolute inset-x-0 z-20 flex w-full flex-col gap-1.5 transition-[bottom] duration-200"
+      style={computed.containerStyle}
     >
       {activeCues.map((cue) => {
         const srcText = stripSubtitleFormatting(cue.rawText).trim();
@@ -50,7 +69,7 @@ export function LiveCueOverlay({
           primaryLine = trgText || srcText;
         } else {
           // Bilingual mode
-          if (bilingualOrder === "source-top") {
+          if (resolvedOrder === "source-top") {
             primaryLine = srcText;
             secondaryLine = trgText;
           } else {
@@ -64,18 +83,14 @@ export function LiveCueOverlay({
         return (
           <div
             key={cue.id}
-            className="inline-flex max-w-3xl flex-col gap-0.5 rounded-lg bg-black/80 px-3.5 py-1.5 shadow-lg backdrop-blur-xs"
+            className="inline-flex flex-col gap-0.5 transition-all duration-150"
+            style={computed.boxStyle}
           >
             {primaryLine && (
               <p
                 dir="auto"
-                className={`whitespace-pre-line font-semibold leading-snug text-white ${
-                  fullscreen
-                    ? "text-base sm:text-xl md:text-2xl"
-                    : compact
-                      ? "text-xs sm:text-sm"
-                      : "text-sm sm:text-base md:text-lg"
-                }`}
+                className="whitespace-pre-line break-words"
+                style={computed.primaryTextStyle}
               >
                 {primaryLine}
               </p>
@@ -83,13 +98,8 @@ export function LiveCueOverlay({
             {secondaryLine && (
               <p
                 dir="auto"
-                className={`whitespace-pre-line leading-snug text-sky-200/95 ${
-                  fullscreen
-                    ? "text-sm sm:text-base md:text-lg"
-                    : compact
-                      ? "text-[11px] sm:text-xs"
-                      : "text-xs sm:text-sm"
-                }`}
+                className="whitespace-pre-line break-words"
+                style={computed.secondaryTextStyle}
               >
                 {secondaryLine}
               </p>

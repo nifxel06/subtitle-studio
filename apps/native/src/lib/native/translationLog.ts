@@ -8,6 +8,7 @@ export interface LiveTranslationLogEntry {
   level: TranslationLogLevel;
   message: string;
   detail?: string;
+  lines?: string[];
   batchLabel?: string;
   latencyMs?: number;
   tabName?: string;
@@ -21,6 +22,7 @@ export function createTranslationLogEntry(params: {
   level: TranslationLogLevel;
   message: string;
   detail?: string;
+  lines?: string[];
   batchLabel?: string;
   latencyMs?: number;
   tabName?: string;
@@ -34,6 +36,7 @@ export function createTranslationLogEntry(params: {
     level: params.level,
     message: params.message,
     ...(params.detail ? { detail: params.detail } : {}),
+    ...(params.lines && params.lines.length > 0 ? { lines: params.lines } : {}),
     ...(params.batchLabel ? { batchLabel: params.batchLabel } : {}),
     ...(typeof params.latencyMs === "number" && Number.isFinite(params.latencyMs)
       ? { latencyMs: Math.max(0, Math.round(params.latencyMs)) }
@@ -93,7 +96,11 @@ export function formatTranslationLogForCopy(
       const latency =
         typeof entry.latencyMs === "number" ? ` [${entry.latencyMs}ms]` : "";
       const detail = entry.detail ? ` — ${entry.detail}` : "";
-      return `[${ts}] ${lvl} ${tab}${batch}${entry.message}${latency}${detail}`;
+      const header = `[${ts}] ${lvl} ${tab}${batch}${entry.message}${latency}${detail}`;
+      if (entry.lines && entry.lines.length > 0) {
+        return `${header}\n${entry.lines.map((line) => `    ${line}`).join("\n")}`;
+      }
+      return header;
     })
     .join("\n");
 }

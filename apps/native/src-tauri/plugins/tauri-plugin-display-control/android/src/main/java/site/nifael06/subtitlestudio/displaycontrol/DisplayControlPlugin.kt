@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -40,6 +41,11 @@ class UriArgs {
 @InvokeArg
 class StatusBarStyleArgs {
     var light: Boolean = false
+}
+
+@InvokeArg
+class BrightnessArgs {
+    var brightness: Double = 1.0
 }
 
 @TauriPlugin
@@ -383,6 +389,60 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
             }
         } catch (ex: Exception) {
             invoke.reject(ex.message ?: "Invalid arguments for setStatusBarStyle")
+        }
+    }
+
+    @Command
+    fun getScreenBrightness(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                val windowBrightness = activity.window.attributes.screenBrightness
+                val current: Double = if (windowBrightness in 0.0f..1.0f) {
+                    windowBrightness.toDouble()
+                } else {
+                    try {
+                        val raw = Settings.System.getInt(
+                            activity.contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            180
+                        )
+                        val maxScale = if (raw > 255) 4095.0 else 255.0
+                        (raw.toDouble() / maxScale).coerceIn(0.05, 1.0)
+                    } catch (_: Exception) {
+                        0.75
+                    }
+                }
+                val result = JSObject()
+                result.put("applied", true)
+                result.put("brightness", current)
+                invoke.resolve(result)
+            } catch (ex: Exception) {
+                invoke.reject(ex.message ?: "Failed to read Android screen brightness")
+            }
+        }
+    }
+
+    @Command
+    fun setScreenBrightness(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(BrightnessArgs::class.java)
+            val clamped = args.brightness.coerceIn(0.01, 1.0)
+            activity.runOnUiThread {
+                try {
+                    val window = activity.window
+                    val params = window.attributes
+                    params.screenBrightness = clamped.toFloat()
+                    window.attributes = params
+                    val result = JSObject()
+                    result.put("applied", true)
+                    result.put("brightness", clamped)
+                    invoke.resolve(result)
+                } catch (ex: Exception) {
+                    invoke.reject(ex.message ?: "Failed to update Android screen brightness")
+                }
+            }
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: "Invalid arguments for setScreenBrightness")
         }
     }
 }

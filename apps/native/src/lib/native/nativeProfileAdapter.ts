@@ -21,6 +21,10 @@ import {
 } from "@subtitle-studio/core/subtitles";
 import { isTauriRuntime } from "../tauriRuntime";
 import { DEFAULT_OLLAMA_BASE_URL, normalizeOllamaBaseUrl } from "./nativeHttp";
+import {
+  sanitizeSubtitleStyle,
+  type SubtitleStyleSettings,
+} from "./subtitleStyle";
 
 export interface TauriStorageBridge {
   readJson(namespace: string, key: string): Promise<string | null>;
@@ -52,6 +56,7 @@ export interface NativeDeviceSettings {
   mtConfig?: MtProviderConfig;
   videoEnginePreference?: "auto" | "gstreamer" | "mpv" | "media3" | "libvlc";
   studioSplitPreset?: StudioSplitPreset;
+  subtitleStyle?: SubtitleStyleSettings;
 }
 
 interface StoredProfilesDocument {
@@ -728,6 +733,7 @@ export class NativeProfileStorageAdapter implements ProfileStorageAdapter {
       defaultTargetLang,
       sourceLang: parsed.sourceLang ?? defaultSourceLang,
       targetLang: parsed.targetLang ?? defaultTargetLang,
+      subtitleStyle: sanitizeSubtitleStyle(parsed.subtitleStyle),
     };
   }
 
@@ -745,6 +751,9 @@ export class NativeProfileStorageAdapter implements ProfileStorageAdapter {
     if (settings.defaultTargetLang && !settings.targetLang) {
       merged.targetLang = settings.defaultTargetLang;
     }
+    merged.subtitleStyle = sanitizeSubtitleStyle(
+      settings.subtitleStyle ?? current.subtitleStyle
+    );
     await this.bridge.writeJson("root", "settings", JSON.stringify(merged));
     return merged;
   }

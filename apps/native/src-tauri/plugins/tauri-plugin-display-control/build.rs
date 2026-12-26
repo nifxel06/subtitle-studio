@@ -7,6 +7,8 @@ const COMMANDS: &[&str] = &[
     "exit_app",
     "resolve_display_name",
     "set_status_bar_style",
+    "get_screen_brightness",
+    "set_screen_brightness",
 ];
 
 fn main() {

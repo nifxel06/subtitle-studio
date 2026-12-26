@@ -122,6 +122,20 @@ pub struct SetStatusBarStyleRequest {
     pub light: bool,
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetScreenBrightnessRequest {
+    pub brightness: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenBrightnessResult {
+    pub applied: bool,
+    pub brightness: f64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +214,19 @@ mod tests {
         let present: ResolveDisplayNameResponse =
             serde_json::from_str(r#"{"name":"Episode 01.mkv"}"#).expect("deserialize name");
         assert_eq!(present.name.as_deref(), Some("Episode 01.mkv"));
+    }
+
+    #[test]
+    fn screen_brightness_result_round_trips() {
+        let res = ScreenBrightnessResult {
+            applied: true,
+            brightness: 0.65,
+        };
+        let json = serde_json::to_string(&res).expect("serialize brightness");
+        assert!(json.contains("\"applied\":true"));
+        assert!(json.contains("\"brightness\":0.65"));
+        let parsed: ScreenBrightnessResult =
+            serde_json::from_str(&json).expect("deserialize brightness");
+        assert_eq!(parsed, res);
     }
 }

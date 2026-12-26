@@ -1,4 +1,5 @@
 export type TapZone = "left" | "center" | "right";
+export type VerticalSwipeKind = "brightness" | "volume";
 
 export const DOUBLE_TAP_WINDOW_MS = 280;
 export const MULTI_TAP_STREAK_WINDOW_MS = 650;
@@ -15,6 +16,8 @@ export interface SwipeSession {
   startX: number;
   startY: number;
   startVolume: number;
+  startLevel?: number;
+  kind?: VerticalSwipeKind;
   containerHeight: number;
   inRightHalf: boolean;
   engaged: boolean;
@@ -42,6 +45,20 @@ export function classifyTapZone(
 }
 
 /**
+ * Classify which vertical swipe control a touch owns:
+ * left half -> screen brightness, right half -> audio volume.
+ */
+export function classifyVerticalSwipeKind(
+  relativeX: number,
+  containerWidth: number
+): VerticalSwipeKind {
+  if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
+    return "volume";
+  }
+  return relativeX < containerWidth / 2 ? "brightness" : "volume";
+}
+
+/**
  * Determine whether a pointer event originated on an interactive UI control
  * (buttons, sliders, dropdowns, modals, or explicitly marked HUD bars) so
  * gestures never hijack clicks/drags on player controls.
@@ -54,30 +71,58 @@ export function isInteractiveGestureTarget(target: EventTarget | null): boolean 
 }
 
 /**
- * Compute clamped volume (`0..1`) from a vertical drag on the right half of the player.
- * Dragging up (`deltaY < 0`) increases volume; dragging down (`deltaY > 0`) decreases volume.
+ * Compute clamped normalized level (`minLevel..1`) from a vertical drag.
+ * Dragging up (`deltaY < 0`) increases level; dragging down (`deltaY > 0`) decreases level.
  */
-export function computeSwipeVolume(
-  startVolume: number,
+export function computeSwipeLevel(
+  startLevel: number,
   deltaY: number,
-  containerHeight: number
+  containerHeight: number,
+  minLevel = 0
 ): number {
+  const safeMin = Math.max(0, Math.min(0.9, minLevel));
   const safeStart = Math.max(
-    0,
-    Math.min(1, Number.isFinite(startVolume) ? startVolume : 1)
+    safeMin,
+    Math.min(1, Number.isFinite(startLevel) ? startLevel : 1)
   );
   const effectiveTravel = Math.max(
     160,
     Math.min(320, Number.isFinite(containerHeight) ? containerHeight * 0.65 : 220)
   );
   const deltaRatio = -deltaY / effectiveTravel;
-  const clamped = Math.max(0, Math.min(1, safeStart + deltaRatio));
+  const clamped = Math.max(safeMin, Math.min(1, safeStart + deltaRatio));
   return Math.round(clamped * 100) / 100;
 }
 
 /**
+ * Compute clamped volume (`0..1`) from a vertical drag on the right half of the player.
+ */
+export function computeSwipeVolume(
+  startVolume: number,
+  deltaY: number,
+  containerHeight: number
+): number {
+  return computeSwipeLevel(startVolume, deltaY, containerHeight, 0);
+}
+
+/**
  * Decide whether a pointer movement from `(startX, startY)` to `(x, y)` should engage
- * vertical volume-swipe mode after passing the deadzone and vertical dominance check.
+ * vertical swipe mode (brightness on left half, volume on right half) after passing
+ * the deadzone and vertical dominance check.
+ */
+export function shouldEngageVerticalSwipe(
+  session: Pick<SwipeSession, "startX" | "startY">,
+  currentX: number,
+  currentY: number
+): boolean {
+  const dx = Math.abs(currentX - session.startX);
+  const dy = Math.abs(currentY - session.startY);
+  return dy >= VERTICAL_SWIPE_DEADZONE_PX && dy > dx * 1.2;
+}
+
+/**
+ * Decide whether a pointer movement from `(startX, startY)` to `(x, y)` should engage
+ * vertical volume-swipe mode on the right half.
  */
 export function shouldEngageVolumeSwipe(
   session: SwipeSession,
@@ -85,9 +130,7 @@ export function shouldEngageVolumeSwipe(
   currentY: number
 ): boolean {
   if (!session.inRightHalf) return false;
-  const dx = Math.abs(currentX - session.startX);
-  const dy = Math.abs(currentY - session.startY);
-  return dy >= VERTICAL_SWIPE_DEADZONE_PX && dy > dx * 1.2;
+  return shouldEngageVerticalSwipe(session, currentX, currentY);
 }
 
 /**

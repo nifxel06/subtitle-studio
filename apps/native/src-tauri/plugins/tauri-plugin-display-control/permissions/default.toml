@@ -13,4 +13,6 @@ permissions = [
   "allow-exit-app",
   "allow-resolve-display-name",
   "allow-set-status-bar-style",
+  "allow-get-screen-brightness",
+  "allow-set-screen-brightness",
 ]

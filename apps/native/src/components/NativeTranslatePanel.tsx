@@ -55,7 +55,6 @@ import {
   testProviderDirect,
   translateDocumentDirect,
   translateDocumentWithMtDirect,
-  truncateLogSnippet,
   type LiveTranslationLogEntry,
   type NativeDeviceSettings,
   type NativeStudioTab,
@@ -805,17 +804,26 @@ export function NativeTranslatePanel({
             lastBatchStartMs = now;
             lastSeenBatch = event.currentBatch;
 
-            const cueNums = updatedEntries
-              .map(([id]) => cueIndexMap.get(id) ?? 0)
-              .filter((n) => n > 0)
-              .sort((a, b) => a - b);
+            const translatedItems = updatedEntries
+              .map(([id, text]) => ({
+                num: cueIndexMap.get(id) ?? 0,
+                text: text.replace(/\r?\n/g, " / ").trim(),
+              }))
+              .sort((a, b) => a.num - b.num);
+            const cueNums = translatedItems
+              .map((item) => item.num)
+              .filter((n) => n > 0);
             const rangeText =
               cueNums.length > 0
                 ? cueNums[0] === cueNums[cueNums.length - 1]
                   ? `#${cueNums[0]}`
                   : `#${cueNums[0]}–#${cueNums[cueNums.length - 1]}`
                 : `${updatedEntries.length} cues`;
-            const sampleText = truncateLogSnippet(updatedEntries[0][1], 68);
+            const translatedLines = translatedItems
+              .filter((item) => item.text.length > 0)
+              .map((item) =>
+                item.num > 0 ? `#${item.num} ${item.text}` : item.text
+              );
             const spendText =
               spendDelta > 0 ? ` · +$${spendDelta.toFixed(5)}` : "";
 
@@ -828,7 +836,7 @@ export function NativeTranslatePanel({
                   : undefined,
               latencyMs,
               message: `Cues ${rangeText} (${updatedEntries.length} done${spendText})`,
-              detail: sampleText ? `“${sampleText}”` : undefined,
+              lines: translatedLines,
             });
           } else if (
             event.logEntry &&
@@ -1675,9 +1683,21 @@ export function NativeTranslatePanel({
                       </span>
                     )}
                     {entry.detail && (
-                      <span className="basis-full pl-14 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="basis-full whitespace-pre-wrap break-words pl-12 text-[10.5px] text-slate-500 dark:text-slate-400">
                         {entry.detail}
                       </span>
+                    )}
+                    {entry.lines && entry.lines.length > 0 && (
+                      <div className="mt-0.5 basis-full space-y-0.5 border-l-2 border-slate-200 pl-2.5 ml-2 text-[10.5px] text-slate-600 dark:border-white/10 dark:text-slate-300">
+                        {entry.lines.map((line, lineIdx) => (
+                          <p
+                            key={`${entry.id}-line-${lineIdx}`}
+                            className="whitespace-pre-wrap break-words"
+                          >
+                            {line}
+                          </p>
+                        ))}
+                      </div>
                     )}
                   </div>
                 );

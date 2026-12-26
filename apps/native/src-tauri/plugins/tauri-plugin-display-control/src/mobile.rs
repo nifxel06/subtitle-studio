@@ -6,8 +6,9 @@ use tauri::{
 
 use crate::models::{
     DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameRequest,
-    ResolveDisplayNameResponse, SafeAreaInsets, SetFullscreenRequest, SetKeepScreenOnRequest,
-    SetOrientationRequest, SetStatusBarStyleRequest,
+    ResolveDisplayNameResponse, SafeAreaInsets, ScreenBrightnessResult, SetFullscreenRequest,
+    SetKeepScreenOnRequest, SetOrientationRequest, SetScreenBrightnessRequest,
+    SetStatusBarStyleRequest,
 };
 
 #[cfg(target_os = "android")]
@@ -85,5 +86,27 @@ impl<R: Runtime> DisplayControl<R> {
         self.0
             .run_mobile_plugin("setStatusBarStyle", SetStatusBarStyleRequest { light })
             .map_err(|err| format!("Android setStatusBarStyle failed: {err}"))
+    }
+
+    pub fn get_screen_brightness(&self) -> Result<ScreenBrightnessResult, String> {
+        self.0
+            .run_mobile_plugin("getScreenBrightness", ())
+            .map_err(|err| format!("Android getScreenBrightness failed: {err}"))
+    }
+
+    pub fn set_screen_brightness(&self, brightness: f64) -> Result<ScreenBrightnessResult, String> {
+        let clamped = if brightness.is_finite() {
+            brightness.clamp(0.01, 1.0)
+        } else {
+            1.0
+        };
+        self.0
+            .run_mobile_plugin(
+                "setScreenBrightness",
+                SetScreenBrightnessRequest {
+                    brightness: clamped,
+                },
+            )
+            .map_err(|err| format!("Android setScreenBrightness failed: {err}"))
     }
 }

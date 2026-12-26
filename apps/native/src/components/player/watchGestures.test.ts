@@ -6,8 +6,11 @@ import {
   VERTICAL_SWIPE_DEADZONE_PX,
   WatchGestureTapMachine,
   classifyTapZone,
+  classifyVerticalSwipeKind,
+  computeSwipeLevel,
   computeSwipeVolume,
   isInteractiveGestureTarget,
+  shouldEngageVerticalSwipe,
   shouldEngageVolumeSwipe,
   type SwipeSession,
 } from "./watchGestures";
@@ -25,6 +28,14 @@ describe("watchGestures pure helpers", () => {
     expect(classifyTapZone(-50, 900)).toBe("left");
     expect(classifyTapZone(1200, 900)).toBe("right");
     expect(classifyTapZone(100, 0)).toBe("center");
+  });
+
+  it("classifies vertical swipe side into left-half brightness and right-half volume", () => {
+    expect(classifyVerticalSwipeKind(0, 800)).toBe("brightness");
+    expect(classifyVerticalSwipeKind(399, 800)).toBe("brightness");
+    expect(classifyVerticalSwipeKind(400, 800)).toBe("volume");
+    expect(classifyVerticalSwipeKind(799, 800)).toBe("volume");
+    expect(classifyVerticalSwipeKind(50, 0)).toBe("volume");
   });
 
   it("ignores interactive controls and gesture-ignored HUD bars", () => {
@@ -106,7 +117,7 @@ describe("watchGestures pure helpers", () => {
     });
   });
 
-  it("enforces right-half vertical swipe deadzone and horizontal-drag rejection", () => {
+  it("enforces vertical swipe deadzone and horizontal-drag rejection for both left and right halves", () => {
     const rightSession: SwipeSession = {
       pointerId: 1,
       startX: 500,
@@ -118,7 +129,9 @@ describe("watchGestures pure helpers", () => {
     };
     const leftSession: SwipeSession = {
       ...rightSession,
+      startX: 150,
       inRightHalf: false,
+      kind: "brightness",
     };
 
     // Inside deadzone -> not engaged
@@ -132,15 +145,17 @@ describe("watchGestures pure helpers", () => {
 
     // Primarily horizontal drag -> not engaged
     expect(shouldEngageVolumeSwipe(rightSession, 540, 320)).toBe(false);
+    expect(shouldEngageVerticalSwipe(leftSession, 190, 320)).toBe(false);
 
-    // Left half vertical drag -> not engaged
-    expect(shouldEngageVolumeSwipe(leftSession, 500, 260)).toBe(false);
+    // Left half vertical drag -> rejected by legacy volume-only helper, accepted by generalized helper
+    expect(shouldEngageVolumeSwipe(leftSession, 150, 260)).toBe(false);
+    expect(shouldEngageVerticalSwipe(leftSession, 152, 260)).toBe(true);
 
     // Clean vertical drag on right half past deadzone -> engaged
     expect(shouldEngageVolumeSwipe(rightSession, 504, 270)).toBe(true);
   });
 
-  it("computes clamped volume (0..1) smoothly for vertical swipes", () => {
+  it("computes clamped volume (0..1) and brightness (0.05..1) smoothly for vertical swipes", () => {
     // Dragging up (negative deltaY) raises volume
     const higher = computeSwipeVolume(0.5, -130, 400);
     expect(higher).toBeGreaterThan(0.5);
@@ -151,8 +166,10 @@ describe("watchGestures pure helpers", () => {
     expect(lower).toBeLessThan(0.5);
     expect(lower).toBeGreaterThanOrEqual(0);
 
-    // Extreme drags clamp cleanly to [0, 1]
+    // Extreme drags clamp cleanly to [0, 1] for volume and [0.05, 1] for brightness
     expect(computeSwipeVolume(0.8, -1000, 400)).toBe(1);
     expect(computeSwipeVolume(0.2, 1000, 400)).toBe(0);
+    expect(computeSwipeLevel(0.2, 1000, 400, 0.05)).toBe(0.05);
+    expect(computeSwipeLevel(0.8, -1000, 400, 0.05)).toBe(1);
   });
 });

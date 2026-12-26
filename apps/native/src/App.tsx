@@ -79,10 +79,12 @@ import {
   MkvTrackModal,
   type MkvExtractingAction,
 } from "./components/player/MkvTrackModal";
+import { SubtitleStyleDrawer } from "./components/player/SubtitleStyleDrawer";
 import { VideoViewport } from "./components/player/VideoViewport";
 import { NativeToolsView } from "./components/tools/NativeToolsView";
 import {
   ANDROID_BACK_EVENT,
+  DEFAULT_SUBTITLE_STYLE,
   WakeLockController,
   appendOpenedTabs,
   applySafeAreaCssVars,
@@ -107,6 +109,7 @@ import {
   openSubtitleFiles,
   openVideoFile,
   resolveAndroidBackAction,
+  sanitizeSubtitleStyle,
   saveSubtitleFile,
   selectPreferredMkvTrack,
   setNativeFullscreen,
@@ -123,6 +126,7 @@ import {
   type PlayerSnapshot,
   type SetupGuideTab,
   type StudioSplitPreset,
+  type SubtitleStyleSettings,
   type VideoEnginePreference,
 } from "./lib/native";
 import { getAppRuntimeInfo, type AppRuntimeInfo } from "./lib/tauriRuntime";
@@ -309,6 +313,13 @@ export function App() {
   const [followPlayback, setFollowPlayback] = useState<boolean>(true);
   const [loopActiveCue, setLoopActiveCue] = useState<boolean>(false);
   const [overlayMode, setOverlayMode] = useState<SubtitleOverlayMode>("source");
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyleSettings>(
+    () => ({ ...DEFAULT_SUBTITLE_STYLE })
+  );
+  const [subtitleStyleOpen, setSubtitleStyleOpen] = useState<boolean>(false);
+  const subtitleStylePersistTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const [scrollToCueRequest, setScrollToCueRequest] =
     useState<ScrollToCueRequest | null>(null);
   const lastLoopWrapAtRef = useRef<number>(0);
@@ -685,6 +696,10 @@ export function App() {
         setStudioSplitPreset(savedSettings.studioSplitPreset);
       }
 
+      if (savedSettings.subtitleStyle) {
+        setSubtitleStyle(sanitizeSubtitleStyle(savedSettings.subtitleStyle));
+      }
+
       if (savedProjects.length > 0) {
         const latest = savedProjects[0];
         const rev = Math.max(1, latest.revision ?? 1);
@@ -708,6 +723,10 @@ export function App() {
       active = false;
       for (const timer of timersMap.values()) {
         clearTimeout(timer);
+      }
+      if (subtitleStylePersistTimerRef.current) {
+        clearTimeout(subtitleStylePersistTimerRef.current);
+        subtitleStylePersistTimerRef.current = null;
       }
       timersMap.clear();
     };
@@ -1085,6 +1104,35 @@ export function App() {
     []
   );
 
+  const handleChangeSubtitleStyle = useCallback(
+    (next: SubtitleStyleSettings) => {
+      const sanitized = sanitizeSubtitleStyle(next);
+      setSubtitleStyle(sanitized);
+      setDeviceSettings((prev) => ({ ...prev, subtitleStyle: sanitized }));
+      if (subtitleStylePersistTimerRef.current) {
+        clearTimeout(subtitleStylePersistTimerRef.current);
+      }
+      subtitleStylePersistTimerRef.current = setTimeout(() => {
+        subtitleStylePersistTimerRef.current = null;
+        void nativeProfileAdapter.saveDeviceSettings({
+          subtitleStyle: sanitized,
+        });
+      }, 220);
+    },
+    []
+  );
+
+  const handleResetSubtitleStyle = useCallback(() => {
+    const reset = { ...DEFAULT_SUBTITLE_STYLE };
+    setSubtitleStyle(reset);
+    setDeviceSettings((prev) => ({ ...prev, subtitleStyle: reset }));
+    if (subtitleStylePersistTimerRef.current) {
+      clearTimeout(subtitleStylePersistTimerRef.current);
+      subtitleStylePersistTimerRef.current = null;
+    }
+    void nativeProfileAdapter.saveDeviceSettings({ subtitleStyle: reset });
+  }, []);
+
   // Keep Studio's LiveCueOverlay and the native player's built-in subtitle track mutually exclusive
   // so Media3 / GStreamer / LibVLC never render duplicate subtitles behind Studio's editable overlay.
   const studioOverlayActive = overlayMode !== "off" && doc.cues.length > 0;
@@ -1150,6 +1198,7 @@ export function App() {
       const action = resolveAndroidBackAction({
         exitConfirmOpen,
         hasOpenModal:
+          subtitleStyleOpen ||
           onboardingOpen ||
           setupGuideOpen ||
           findReplaceOpen ||
@@ -1169,7 +1218,8 @@ export function App() {
           setExitConfirmOpen(false);
           break;
         case "close-modal":
-          if (pendingCloseTabId !== null) setPendingCloseTabId(null);
+          if (subtitleStyleOpen) setSubtitleStyleOpen(false);
+          else if (pendingCloseTabId !== null) setPendingCloseTabId(null);
           else if (findReplaceOpen) setFindReplaceOpen(false);
           else if (snapshotsOpen) setSnapshotsOpen(false);
           else if (abModalOpen) setAbModalOpen(false);
@@ -1202,6 +1252,7 @@ export function App() {
     return () => window.removeEventListener(ANDROID_BACK_EVENT, onAndroidBack);
   }, [
     exitConfirmOpen,
+    subtitleStyleOpen,
     onboardingOpen,
     setupGuideOpen,
     findReplaceOpen,
@@ -1231,6 +1282,12 @@ export function App() {
         return;
       }
 
+      if (subtitleStyleOpen && e.key === "Escape") {
+        e.preventDefault();
+        setSubtitleStyleOpen(false);
+        return;
+      }
+
       if (pendingCloseTabId !== null && e.key === "Escape") {
         e.preventDefault();
         setPendingCloseTabId(null);
@@ -1239,6 +1296,7 @@ export function App() {
 
       if (e.metaKey || e.ctrlKey) {
         if (
+          subtitleStyleOpen ||
           onboardingOpen ||
           setupGuideOpen ||
           glossaryOpen ||
@@ -1268,6 +1326,7 @@ export function App() {
       }
 
       if (
+        subtitleStyleOpen ||
         onboardingOpen ||
         setupGuideOpen ||
         findReplaceOpen ||
@@ -1353,6 +1412,7 @@ export function App() {
     handleRedo,
     handleSetFullscreen,
     handleChangeShellMode,
+    subtitleStyleOpen,
     onboardingOpen,
     setupGuideOpen,
     findReplaceOpen,
@@ -3185,10 +3245,13 @@ export function App() {
               activeCues={studioOverlayActive ? playingCues : []}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
+              subtitleStyle={subtitleStyle}
+              subtitleStyleOpen={subtitleStyleOpen}
               canInspectMkv={showMkvTrackControls}
               mkvTrackCount={mkvTracks.length}
               mkvInspecting={mkvInspecting}
               onOpenMkvTracks={handleOpenMkvModal}
+              onOpenSubtitleStyle={() => setSubtitleStyleOpen(true)}
               onOpenVideoFile={() => void handleOpenVideoFile()}
               onOpenStreamUrl={(url) => void handleOpenStreamUrl(url)}
               onToggleLoopActiveCue={() => setLoopActiveCue((prev) => !prev)}
@@ -3205,6 +3268,7 @@ export function App() {
               }
               externalOverlayOpen={
                 isConvertOrTools ||
+                subtitleStyleOpen ||
                 modeMenuOpen ||
                 openMenuOpen ||
                 moreMenuOpen ||
@@ -4014,6 +4078,17 @@ export function App() {
           setMkvModalOpen(false);
           openSetupGuide("video-mkv");
         }}
+      />
+
+      <SubtitleStyleDrawer
+        open={subtitleStyleOpen}
+        styleSettings={subtitleStyle}
+        overlayMode={overlayMode}
+        activeCue={playingCues[0] ?? previewCue ?? null}
+        onChangeStyle={handleChangeSubtitleStyle}
+        onResetStyle={handleResetSubtitleStyle}
+        onChangeOverlayMode={handleChangeOverlayMode}
+        onClose={() => setSubtitleStyleOpen(false)}
       />
 
       <OnboardingWizard

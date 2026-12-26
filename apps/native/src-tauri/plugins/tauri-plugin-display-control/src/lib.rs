@@ -5,7 +5,7 @@ use tauri::{
 
 pub use models::{
     DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
-    SafeAreaInsets,
+    SafeAreaInsets, ScreenBrightnessResult,
 };
 
 #[cfg(desktop)]
@@ -85,6 +85,19 @@ fn set_status_bar_style<R: Runtime>(
     app.display_control().set_status_bar_style(light)
 }
 
+#[tauri::command]
+fn get_screen_brightness<R: Runtime>(app: AppHandle<R>) -> Result<ScreenBrightnessResult, String> {
+    app.display_control().get_screen_brightness()
+}
+
+#[tauri::command]
+fn set_screen_brightness<R: Runtime>(
+    app: AppHandle<R>,
+    brightness: f64,
+) -> Result<ScreenBrightnessResult, String> {
+    app.display_control().set_screen_brightness(brightness)
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("display-control")
         .invoke_handler(tauri::generate_handler![
@@ -96,6 +109,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             exit_app,
             resolve_display_name,
             set_status_bar_style,
+            get_screen_brightness,
+            set_screen_brightness,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

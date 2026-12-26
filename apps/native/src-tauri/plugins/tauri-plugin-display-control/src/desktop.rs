@@ -3,7 +3,7 @@ use tauri::{plugin::PluginApi, AppHandle, Runtime, Window};
 
 use crate::models::{
     DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
-    SafeAreaInsets,
+    SafeAreaInsets, ScreenBrightnessResult,
 };
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -68,6 +68,25 @@ impl<R: Runtime> DisplayControl<R> {
         Ok(DisplayActionResult {
             applied: false,
             active: false,
+        })
+    }
+
+    pub fn get_screen_brightness(&self) -> Result<ScreenBrightnessResult, String> {
+        Ok(ScreenBrightnessResult {
+            applied: false,
+            brightness: 1.0,
+        })
+    }
+
+    pub fn set_screen_brightness(&self, brightness: f64) -> Result<ScreenBrightnessResult, String> {
+        let clamped = if brightness.is_finite() {
+            brightness.clamp(0.05, 1.0)
+        } else {
+            1.0
+        };
+        Ok(ScreenBrightnessResult {
+            applied: false,
+            brightness: clamped,
         })
     }
 }

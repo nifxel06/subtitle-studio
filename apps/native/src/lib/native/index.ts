@@ -8,3 +8,4 @@ export * from "./setupGuide";
 export * from "./translationLog";
 export * from "./workspaceTabs";
 export * from "./convertArchive";
+export * from "./subtitleStyle";

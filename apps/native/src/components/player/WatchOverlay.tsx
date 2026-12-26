@@ -4,6 +4,7 @@ import type {
   PlayerSnapshot,
   VideoEnginePreference,
 } from "../../lib/native/playerAdapter";
+import type { SubtitleStyleSettings } from "../../lib/native/subtitleStyle";
 import type { SubtitleOverlayMode } from "./LiveCueOverlay";
 import { TransportBar } from "./TransportBar";
 
@@ -16,10 +17,12 @@ export interface WatchOverlayProps {
   snapshot: PlayerSnapshot;
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
+  subtitleStyle?: SubtitleStyleSettings;
   canInspectMkv?: boolean;
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
+  onOpenSubtitleStyle?: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
   onStepBy: (deltaMs: number) => void;
@@ -48,10 +51,12 @@ export function WatchOverlay({
   snapshot,
   loopActiveCue,
   overlayMode,
+  subtitleStyle,
   canInspectMkv = false,
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
+  onOpenSubtitleStyle,
   onOpenStreamUrl,
   onTogglePlayPause,
   onStepBy,
@@ -70,6 +75,9 @@ export function WatchOverlay({
   onPopoverOpenChange,
   onHudInteractionChange,
 }: WatchOverlayProps) {
+  const showRightHudActions =
+    isFullscreen || supportsOrientationLock || Boolean(onOpenSubtitleStyle);
+
   return (
     <div
       data-air-video-controls=""
@@ -77,32 +85,66 @@ export function WatchOverlay({
         isFullscreen ? "safe-area-hud" : "p-3 sm:p-4"
       } ${visible ? "opacity-100" : "opacity-0"}`}
     >
-      {/* Clean Minimal Top Watch HUD Bar (Studio button only shown in fullscreen where app header is hidden) */}
-      <div
-        data-gesture-ignore="true"
-        onPointerDown={() => onHudInteractionChange?.(true)}
-        onPointerUp={() => onHudInteractionChange?.(false)}
-        onPointerCancel={() => onHudInteractionChange?.(false)}
-        className={`flex flex-nowrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-white shadow-lg backdrop-blur-md ${
-          visible ? "pointer-events-auto" : "pointer-events-none"
-        }`}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <Film className="h-4 w-4 shrink-0 text-sky-400" />
-          <span className="truncate text-xs font-medium text-slate-100 sm:text-sm">
+      {/* Clean Minimal Top Watch HUD Row: compact content-hugging title pill on left + compact controls on right */}
+      <div className="flex flex-nowrap items-start justify-between gap-2">
+        <div
+          data-gesture-ignore="true"
+          onPointerDown={() => onHudInteractionChange?.(true)}
+          onPointerUp={() => onHudInteractionChange?.(false)}
+          onPointerCancel={() => onHudInteractionChange?.(false)}
+          className={`inline-flex min-w-0 max-w-[min(100%,26rem)] items-center gap-2 rounded-full border px-3 py-1.5 shadow-md backdrop-blur-md transition ${
+            isFullscreen
+              ? "border-white/12 bg-slate-950/70 text-white"
+              : "border-slate-200/80 bg-white/85 text-slate-900 dark:border-white/12 dark:bg-slate-950/70 dark:text-white"
+          } ${visible ? "pointer-events-auto" : "pointer-events-none"}`}
+        >
+          <Film
+            className={`h-3.5 w-3.5 shrink-0 ${
+              isFullscreen
+                ? "text-sky-400"
+                : "text-sky-600 dark:text-sky-400"
+            }`}
+          />
+          <span className="truncate text-xs font-medium sm:text-[13px]">
             {snapshot.source?.name ?? "No video loaded"}
           </span>
         </div>
 
-        {(isFullscreen || supportsOrientationLock) && (
-          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+        {showRightHudActions && (
+          <div
+            data-gesture-ignore="true"
+            onPointerDown={() => onHudInteractionChange?.(true)}
+            onPointerUp={() => onHudInteractionChange?.(false)}
+            onPointerCancel={() => onHudInteractionChange?.(false)}
+            className={`flex shrink-0 flex-nowrap items-center gap-1 rounded-full border p-1 shadow-md backdrop-blur-md transition ${
+              isFullscreen
+                ? "border-white/12 bg-slate-950/70 text-white"
+                : "border-slate-200/80 bg-white/85 text-slate-800 dark:border-white/12 dark:bg-slate-950/70 dark:text-white"
+            } ${visible ? "pointer-events-auto" : "pointer-events-none"}`}
+          >
+            {onOpenSubtitleStyle && (
+              <button
+                type="button"
+                onClick={onOpenSubtitleStyle}
+                aria-label="Subtitle Style"
+                title="Subtitle Style"
+                className={`native-touch-target inline-flex h-7 items-center justify-center rounded-full px-2 text-xs font-semibold tracking-tight transition ${
+                  isFullscreen
+                    ? "bg-white/10 text-white hover:bg-white/20"
+                    : "text-slate-700 hover:bg-slate-200/70 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
+                }`}
+              >
+                Aa
+              </button>
+            )}
+
             {isFullscreen && (
               <button
                 type="button"
                 onClick={onSwitchToStudio}
                 aria-label="Switch to Studio Mode"
                 title="Switch to Studio Mode"
-                className="native-touch-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-2 text-xs font-medium text-slate-100 transition hover:bg-white/20 md:px-2.5"
+                className="native-touch-target inline-flex h-7 items-center justify-center gap-1.5 rounded-full bg-white/10 px-2.5 text-xs font-medium text-slate-100 transition hover:bg-white/20"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">Studio</span>
@@ -124,10 +166,12 @@ export function WatchOverlay({
                     ? "Unlock rotation (Auto)"
                     : "Lock landscape"
                 }
-                className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                className={`native-touch-target inline-flex h-7 w-7 items-center justify-center rounded-full transition ${
                   orientationMode === "landscape"
-                    ? "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/50"
-                    : "bg-white/10 text-white hover:bg-white/20"
+                    ? "bg-sky-500/25 text-sky-600 ring-1 ring-sky-500/40 dark:text-sky-200"
+                    : isFullscreen
+                      ? "bg-white/10 text-white hover:bg-white/20"
+                      : "text-slate-700 hover:bg-slate-200/70 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
                 }`}
               >
                 <Smartphone className="h-3.5 w-3.5" />
@@ -147,6 +191,7 @@ export function WatchOverlay({
           shellMode="watch"
           loopActiveCue={loopActiveCue}
           overlayMode={overlayMode}
+          subtitleStyle={subtitleStyle}
           isFullscreen={isFullscreen}
           supportsFullscreen={supportsFullscreen}
           supportsOrientationLock={supportsOrientationLock}
@@ -155,6 +200,7 @@ export function WatchOverlay({
           mkvTrackCount={mkvTrackCount}
           mkvInspecting={mkvInspecting}
           onOpenMkvTracks={onOpenMkvTracks}
+          onOpenSubtitleStyle={onOpenSubtitleStyle}
           onEditCurrentCue={onEditCurrentCue}
           onOpenStreamUrl={onOpenStreamUrl}
           onTogglePlayPause={onTogglePlayPause}

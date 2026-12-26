@@ -106,6 +106,17 @@ describe("Live Translation Log helper", () => {
     expect(copied).toContain("429 rate limit");
 
     expect(truncateLogSnippet("Line one\n  line two  ", 12)).toBe("Line one li…");
+
+    const multiLineEntry = createTranslationLogEntry({
+      level: "info",
+      message: "Batch 1/1 translated (#1–#3)",
+      lines: ["#1 Helo dunia", "#2 Apa khabar?", "#3 Selamat tinggal"],
+      timestamp: Date.UTC(2026, 0, 1, 10, 5, 0),
+    });
+    const multiLineCopied = formatTranslationLogForCopy([multiLineEntry]);
+    expect(multiLineCopied).toContain("#1 Helo dunia");
+    expect(multiLineCopied).toContain("#2 Apa khabar?");
+    expect(multiLineCopied).toContain("#3 Selamat tinggal");
   });
 });
 

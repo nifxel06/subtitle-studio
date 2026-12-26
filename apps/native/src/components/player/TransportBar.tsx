@@ -21,6 +21,7 @@ import {
   Settings,
   Smartphone,
   Subtitles,
+  Type,
   Volume2,
   VolumeX,
   X,
@@ -34,6 +35,10 @@ import type {
   PlayerSnapshot,
   VideoEnginePreference,
 } from "../../lib/native/playerAdapter";
+import {
+  getSubtitlePresetLabel,
+  type SubtitleStyleSettings,
+} from "../../lib/native/subtitleStyle";
 import type { SubtitleOverlayMode } from "./LiveCueOverlay";
 
 export interface TransportBarProps {
@@ -41,6 +46,7 @@ export interface TransportBarProps {
   shellMode: "watch" | "studio";
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
+  subtitleStyle?: SubtitleStyleSettings;
   compact?: boolean;
   isFullscreen?: boolean;
   supportsFullscreen?: boolean;
@@ -52,6 +58,7 @@ export interface TransportBarProps {
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
+  onOpenSubtitleStyle?: () => void;
   onEditCurrentCue?: () => void;
   onOpenStreamUrl: (url: string) => void;
   onTogglePlayPause: () => void;
@@ -130,6 +137,7 @@ export function TransportBar({
   shellMode,
   loopActiveCue,
   overlayMode,
+  subtitleStyle,
   compact = false,
   isFullscreen = false,
   supportsFullscreen = true,
@@ -141,6 +149,7 @@ export function TransportBar({
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
+  onOpenSubtitleStyle,
   onEditCurrentCue,
   onOpenStreamUrl,
   onTogglePlayPause,
@@ -255,9 +264,13 @@ export function TransportBar({
     closeAllPopovers();
   };
 
+  const isLightWatchHud = !compact && !isFullscreen;
+
   const ghostBtnClass = compact
     ? "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-    : "text-slate-200 hover:bg-white/15 hover:text-white";
+    : isLightWatchHud
+      ? "text-slate-700 hover:bg-slate-200/75 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-white/15 dark:hover:text-white"
+      : "text-slate-200 hover:bg-white/15 hover:text-white";
 
   const showSplitControls =
     compact &&
@@ -275,14 +288,18 @@ export function TransportBar({
       className={`relative select-none ${
         compact
           ? "border-t border-slate-200 bg-white px-3 py-2 dark:border-white/8 dark:bg-[#111827]"
-          : "rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-slate-100 shadow-lg backdrop-blur-md"
+          : isLightWatchHud
+            ? "rounded-2xl border border-slate-200/80 bg-white/88 px-3.5 py-2 text-slate-900 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-slate-950/75 dark:text-slate-100"
+            : "rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-slate-100 shadow-lg backdrop-blur-md"
       }`}
     >
       {/* Row 1: Full-width slim timeline scrubber with compact tabular timestamps */}
       <div className="flex items-center gap-2.5">
         <span
           className={`w-12 shrink-0 font-mono text-[11px] tabular-nums ${
-            compact ? "text-slate-600 dark:text-slate-300" : "text-slate-200"
+            compact || isLightWatchHud
+              ? "text-slate-600 dark:text-slate-200"
+              : "text-slate-200"
           }`}
         >
           {formatCompactTime(snapshot.currentTimeMs)}
@@ -306,7 +323,9 @@ export function TransportBar({
         </div>
         <span
           className={`w-12 shrink-0 text-right font-mono text-[11px] tabular-nums ${
-            compact ? "text-slate-500 dark:text-slate-400" : "text-slate-300"
+            compact || isLightWatchHud
+              ? "text-slate-500 dark:text-slate-300"
+              : "text-slate-300"
           }`}
         >
           {formatCompactTime(snapshot.durationMs)}
@@ -375,7 +394,9 @@ export function TransportBar({
           <span
             aria-hidden="true"
             className={`mx-0.5 hidden h-4 w-px shrink-0 sm:inline-block ${
-              compact ? "bg-slate-200 dark:bg-white/10" : "bg-white/15"
+              compact || isLightWatchHud
+                ? "bg-slate-200 dark:bg-white/15"
+                : "bg-white/15"
             }`}
           />
 
@@ -471,9 +492,9 @@ export function TransportBar({
               }
               className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition md:px-2.5 ${
                 !compact
-                  ? "bg-indigo-600/90 text-white hover:bg-indigo-500"
+                  ? "bg-sky-600 text-white hover:bg-sky-500"
                   : mkvTrackCount > 0
-                    ? "bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/30 hover:bg-indigo-500/20 dark:text-indigo-300"
+                    ? "bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/30 hover:bg-sky-500/22 dark:text-sky-300"
                     : ghostBtnClass
               }`}
             >
@@ -488,7 +509,7 @@ export function TransportBar({
               {!mkvInspecting && mkvTrackCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
-                    !compact ? "bg-white/20" : "bg-indigo-500/25"
+                    !compact ? "bg-white/20" : "bg-sky-500/22"
                   }`}
                 >
                   {mkvTrackCount}
@@ -503,7 +524,11 @@ export function TransportBar({
               onClick={onEditCurrentCue}
               title="Edit subtitle cue at current timestamp"
               aria-label="Edit current cue"
-              className="native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-2 text-xs font-medium text-white transition hover:bg-sky-500 md:px-2.5"
+              className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition md:px-2.5 ${
+                isLightWatchHud
+                  ? "border border-sky-500/30 bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:border-white/15 dark:bg-white/12 dark:text-white dark:hover:bg-white/20"
+                  : "border border-white/15 bg-white/12 text-white hover:bg-white/20"
+              }`}
             >
               <Edit3 className="h-3.5 w-3.5" />
               <span className="hidden md:inline">Edit Cue</span>
@@ -603,6 +628,27 @@ export function TransportBar({
                             </button>
                           ))}
                         </div>
+                        {onOpenSubtitleStyle && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeAllPopovers();
+                              onOpenSubtitleStyle();
+                            }}
+                            className="native-touch-target flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Type className="h-3.5 w-3.5 text-sky-500" />
+                              Customize Subtitle Appearance…
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                              {subtitleStyle
+                                ? getSubtitlePresetLabel(subtitleStyle.presetId)
+                                : "Cinema"}
+                              <ChevronRight className="h-3 w-3" />
+                            </span>
+                          </button>
+                        )}
                       </section>
 
                       {/* 2. Audio & Embedded Subtitle Tracks */}

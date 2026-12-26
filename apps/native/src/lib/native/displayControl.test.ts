@@ -5,9 +5,11 @@ import {
   exitNativeApp,
   getDisplayCapabilities,
   getNativeSafeAreaInsets,
+  getNativeScreenBrightness,
   resolveAndroidBackAction,
   resolveNativeDisplayName,
   setNativeFullscreen,
+  setNativeScreenBrightness,
   setNativeStatusBarStyle,
   setOrientationLock,
   type DisplayControlTransport,
@@ -358,6 +360,39 @@ describe("displayControl bridge", () => {
     const browserTransport = createMockTransport(false);
     const browserRes = await setNativeStatusBarStyle(false, browserTransport);
     expect(browserRes).toEqual({ applied: false, active: false });
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("gets and sets native screen brightness with clamping in Tauri and falls back cleanly in browser preview", async () => {
+    const tauriTransport = createMockTransport(true, async (cmd, args) => {
+      if (cmd === "plugin:display-control|get_screen_brightness") {
+        return { applied: true, brightness: 0.72 };
+      }
+      if (cmd === "plugin:display-control|set_screen_brightness") {
+        return { applied: true, brightness: Number(args?.brightness ?? 1) };
+      }
+      return { applied: false, brightness: 1 };
+    });
+
+    const initial = await getNativeScreenBrightness(tauriTransport);
+    expect(initial).toEqual({ applied: true, brightness: 0.72 });
+
+    const dimmed = await setNativeScreenBrightness(0.01, tauriTransport);
+    expect(dimmed).toEqual({ applied: true, brightness: 0.05 });
+    expect(tauriTransport.invokeMock).toHaveBeenCalledWith(
+      "plugin:display-control|set_screen_brightness",
+      { brightness: 0.05 }
+    );
+
+    const browserTransport = createMockTransport(false);
+    expect(await getNativeScreenBrightness(browserTransport)).toEqual({
+      applied: false,
+      brightness: 1,
+    });
+    expect(await setNativeScreenBrightness(1.4, browserTransport)).toEqual({
+      applied: false,
+      brightness: 1,
+    });
     expect(browserTransport.invokeMock).not.toHaveBeenCalled();
   });
 });

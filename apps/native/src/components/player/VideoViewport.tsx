@@ -17,15 +17,25 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Sun,
   Volume2,
+  VolumeX,
 } from "lucide-react";
-import type { OrientationMode } from "../../lib/native/displayControl";
+import {
+  getNativeScreenBrightness,
+  setNativeScreenBrightness,
+  type OrientationMode,
+} from "../../lib/native/displayControl";
 import type { StudioSplitPreset } from "../../lib/native/nativeProfileAdapter";
 import type {
   PlayerAdapter,
   PlayerSnapshot,
   VideoEnginePreference,
 } from "../../lib/native/playerAdapter";
+import {
+  DEFAULT_SUBTITLE_STYLE,
+  type SubtitleStyleSettings,
+} from "../../lib/native/subtitleStyle";
 import {
   computeEffectiveHudVisible,
   isImmersiveWatchUi,
@@ -36,9 +46,10 @@ import { TransportBar } from "./TransportBar";
 import {
   WatchGestureTapMachine,
   classifyTapZone,
-  computeSwipeVolume,
+  classifyVerticalSwipeKind,
+  computeSwipeLevel,
   isInteractiveGestureTarget,
-  shouldEngageVolumeSwipe,
+  shouldEngageVerticalSwipe,
   type SwipeSession,
 } from "./watchGestures";
 import { WatchOverlay } from "./WatchOverlay";
@@ -56,11 +67,14 @@ export interface VideoViewportProps {
   activeCues: SubtitleCue[];
   loopActiveCue: boolean;
   overlayMode: SubtitleOverlayMode;
+  subtitleStyle?: SubtitleStyleSettings;
+  subtitleStyleOpen?: boolean;
   bilingualOrder?: BilingualLineOrder;
   canInspectMkv?: boolean;
   mkvTrackCount?: number;
   mkvInspecting?: boolean;
   onOpenMkvTracks?: () => void;
+  onOpenSubtitleStyle?: () => void;
   onOpenVideoFile: () => void;
   onOpenStreamUrl: (url: string) => void;
   onToggleLoopActiveCue: () => void;
@@ -77,9 +91,16 @@ export interface VideoViewportProps {
 }
 
 interface GestureFeedback {
-  kind: "seek-back" | "seek-forward" | "play" | "pause" | "volume";
+  kind:
+    | "seek-back"
+    | "seek-forward"
+    | "play"
+    | "pause"
+    | "volume"
+    | "brightness";
   label: string;
   position: "left" | "center" | "right";
+  level?: number;
 }
 
 const HUD_AUTO_HIDE_MS = 3500;
@@ -98,11 +119,14 @@ export function VideoViewport({
   activeCues,
   loopActiveCue,
   overlayMode,
-  bilingualOrder = "target-top",
+  subtitleStyle = DEFAULT_SUBTITLE_STYLE,
+  subtitleStyleOpen = false,
+  bilingualOrder,
   canInspectMkv = false,
   mkvTrackCount = 0,
   mkvInspecting = false,
   onOpenMkvTracks,
+  onOpenSubtitleStyle,
   onOpenVideoFile,
   onOpenStreamUrl,
   onToggleLoopActiveCue,
@@ -126,6 +150,8 @@ export function VideoViewport({
   const [hudVisible, setHudVisible] = useState(true);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [hudInteracting, setHudInteracting] = useState(false);
+  const [brightness, setBrightness] = useState(1);
+  const [nativeBrightnessApplied, setNativeBrightnessApplied] = useState(false);
   const [gestureFeedback, setGestureFeedback] =
     useState<GestureFeedback | null>(null);
 
@@ -142,13 +168,14 @@ export function VideoViewport({
 
   const isWatch = shellMode === "watch";
   const isImmersiveWatch = isImmersiveWatchUi(isFullscreen, shellMode);
+  const anyOverlayPopoverOpen = popoverOpen || subtitleStyleOpen;
 
   const effectiveWatchHudVisible = computeEffectiveHudVisible({
     isFullscreen,
     shellMode,
     hudVisible,
     status: snapshot.status,
-    streamPopoverOpen: popoverOpen,
+    streamPopoverOpen: anyOverlayPopoverOpen,
     hudInteracting,
   });
 
@@ -200,6 +227,9 @@ export function VideoViewport({
     isFullscreen,
     effectiveWatchHudVisible,
     popoverOpen,
+    subtitleStyleOpen,
+    subtitleStyle,
+    activeCues.length,
     externalOverlayOpen,
     orientationMode,
     studioSplitPreset,
@@ -268,7 +298,7 @@ export function VideoViewport({
       shellMode,
       hudVisible,
       status: snapshot.status,
-      streamPopoverOpen: popoverOpen,
+      streamPopoverOpen: anyOverlayPopoverOpen,
       hudInteracting,
     });
     if (!shouldHide) return;
@@ -287,7 +317,7 @@ export function VideoViewport({
     shellMode,
     hudVisible,
     snapshot.status,
-    popoverOpen,
+    anyOverlayPopoverOpen,
     hudInteracting,
   ]);
 
@@ -300,7 +330,7 @@ export function VideoViewport({
         shellMode,
         hudVisible: true,
         status: snapshot.status,
-        streamPopoverOpen: popoverOpen,
+        streamPopoverOpen: anyOverlayPopoverOpen,
         hudInteracting,
       })
     ) {
@@ -314,7 +344,7 @@ export function VideoViewport({
     isFullscreen,
     shellMode,
     snapshot.status,
-    popoverOpen,
+    anyOverlayPopoverOpen,
     hudInteracting,
   ]);
 
@@ -344,6 +374,21 @@ export function VideoViewport({
     };
   }, [clearHideTimer]);
 
+  // Read initial Android/native screen brightness once so the first left-side swipe starts seamlessly
+  useEffect(() => {
+    let cancelled = false;
+    void getNativeScreenBrightness().then((res) => {
+      if (cancelled) return;
+      setBrightness(res.brightness);
+      if (res.applied) {
+        setNativeBrightnessApplied(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Reset tap machine when leaving Watch/Fullscreen mode
   useEffect(() => {
     if (!isImmersiveWatch) {
@@ -361,14 +406,18 @@ export function VideoViewport({
     if (!stage) return;
     const rect = stage.getBoundingClientRect();
     const relX = e.clientX - rect.left;
+    const kind = classifyVerticalSwipeKind(relX, rect.width);
+    const currentVol = snapshot.muted ? 0 : snapshot.volume;
 
     swipeRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
-      startVolume: snapshot.muted ? 0 : snapshot.volume,
+      startVolume: currentVol,
+      startLevel: kind === "brightness" ? brightness : currentVol,
+      kind,
       containerHeight: rect.height,
-      inRightHalf: relX >= rect.width / 2,
+      inRightHalf: kind === "volume",
       engaged: false,
     };
   };
@@ -380,7 +429,7 @@ export function VideoViewport({
     if (session && session.pointerId === e.pointerId) {
       if (
         !session.engaged &&
-        shouldEngageVolumeSwipe(session, e.clientX, e.clientY)
+        shouldEngageVerticalSwipe(session, e.clientX, e.clientY)
       ) {
         session.engaged = true;
         tapMachineRef.current.reset();
@@ -397,10 +446,38 @@ export function VideoViewport({
 
       if (session.engaged) {
         const deltaY = e.clientY - session.startY;
-        const nextVol = computeSwipeVolume(
-          session.startVolume,
+        const kind = session.kind ?? (session.inRightHalf ? "volume" : "brightness");
+
+        if (kind === "brightness") {
+          const nextBrightness = computeSwipeLevel(
+            session.startLevel ?? brightness,
+            deltaY,
+            session.containerHeight,
+            0.05
+          );
+          setBrightness(nextBrightness);
+          void setNativeScreenBrightness(nextBrightness).then((res) => {
+            if (res.applied) {
+              setNativeBrightnessApplied(true);
+            }
+          });
+          showTransientFeedback(
+            {
+              kind: "brightness",
+              label: `${Math.round(nextBrightness * 100)}%`,
+              position: "left",
+              level: nextBrightness,
+            },
+            1000
+          );
+          return;
+        }
+
+        const nextVol = computeSwipeLevel(
+          session.startLevel ?? session.startVolume,
           deltaY,
-          session.containerHeight
+          session.containerHeight,
+          0
         );
         if (snapshot.muted && nextVol > 0) {
           void adapter.setMuted(false);
@@ -409,10 +486,11 @@ export function VideoViewport({
         showTransientFeedback(
           {
             kind: "volume",
-            label: `Volume ${Math.round(nextVol * 100)}%`,
+            label: `${Math.round(nextVol * 100)}%`,
             position: "right",
+            level: nextVol,
           },
-          900
+          1000
         );
         return;
       }
@@ -523,6 +601,17 @@ export function VideoViewport({
           className="absolute inset-0 z-0 h-full w-full object-contain"
         />
 
+        {/* Fallback visual brightness scrim on desktop/browser when native screen brightness is unavailable */}
+        {!nativeBrightnessApplied && brightness < 0.99 && snapshot.source && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[5] bg-black transition-opacity duration-75"
+            style={{
+              opacity: Math.max(0, Math.min(0.8, (1 - brightness) * 0.78)),
+            }}
+          />
+        )}
+
         {/* Layer z-10: Dedicated Watch/Fullscreen touch & pointer gesture capture layer */}
         {isImmersiveWatch && snapshot.source && (
           <div
@@ -571,7 +660,7 @@ export function VideoViewport({
           </div>
         )}
 
-        {/* Transient Gesture Feedback Pill (Double-Tap Seek / Play-Pause / Volume Swipe) */}
+        {/* Transient Gesture Feedback (Vertical Brightness/Volume Bar + Seek/Play Pills) */}
         {gestureFeedback && (
           <div
             data-air-video-controls=""
@@ -579,30 +668,58 @@ export function VideoViewport({
             aria-live="polite"
             className={`pointer-events-none absolute inset-y-0 z-30 flex items-center ${
               gestureFeedback.position === "left"
-                ? "left-6 sm:left-12"
+                ? "left-5 sm:left-10"
                 : gestureFeedback.position === "right"
-                  ? "right-6 sm:right-12"
+                  ? "right-5 sm:right-10"
                   : "inset-x-0 justify-center"
             }`}
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/85 px-4 py-2 text-sm font-semibold text-white shadow-xl backdrop-blur-md">
-              {gestureFeedback.kind === "seek-back" && (
-                <RotateCcw className="h-4 w-4 text-sky-400" />
-              )}
-              {gestureFeedback.kind === "seek-forward" && (
-                <RotateCw className="h-4 w-4 text-sky-400" />
-              )}
-              {gestureFeedback.kind === "play" && (
-                <Play className="h-4 w-4 text-sky-400" />
-              )}
-              {gestureFeedback.kind === "pause" && (
-                <Pause className="h-4 w-4 text-sky-400" />
-              )}
-              {gestureFeedback.kind === "volume" && (
-                <Volume2 className="h-4 w-4 text-sky-400" />
-              )}
-              <span>{gestureFeedback.label}</span>
-            </div>
+            {gestureFeedback.kind === "volume" ||
+            gestureFeedback.kind === "brightness" ? (
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/15 bg-slate-950/80 px-2.5 py-3 text-white shadow-xl backdrop-blur-md">
+                <span className="min-w-[34px] text-center text-[11px] font-semibold tabular-nums">
+                  {gestureFeedback.label}
+                </span>
+                <div className="relative h-28 w-1.5 overflow-hidden rounded-full bg-white/25 sm:h-32">
+                  <div
+                    className={`absolute inset-x-0 bottom-0 rounded-full transition-[height] duration-75 ${
+                      gestureFeedback.kind === "brightness"
+                        ? "bg-amber-400"
+                        : "bg-sky-400"
+                    }`}
+                    style={{
+                      height: `${Math.round(
+                        Math.max(0, Math.min(1, gestureFeedback.level ?? 0)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                {gestureFeedback.kind === "brightness" ? (
+                  <Sun className="h-4 w-4 text-amber-400" />
+                ) : (gestureFeedback.level ?? 0) <= 0 ? (
+                  <VolumeX className="h-4 w-4 text-slate-400" />
+                ) : (
+                  <Volume2 className="h-4 w-4 text-sky-400" />
+                )}
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/85 px-4 py-2 text-sm font-semibold text-white shadow-xl backdrop-blur-md">
+                {gestureFeedback.kind === "seek-back" && (
+                  <RotateCcw className="h-4 w-4 text-sky-400" />
+                )}
+                {gestureFeedback.kind === "seek-forward" && (
+                  <RotateCw className="h-4 w-4 text-sky-400" />
+                )}
+                {gestureFeedback.kind === "play" && (
+                  <Play className="h-4 w-4 text-sky-400" />
+                )}
+                {gestureFeedback.kind === "pause" && (
+                  <Pause className="h-4 w-4 text-sky-400" />
+                )}
+                <span>{gestureFeedback.label}</span>
+              </div>
+            )}
           </div>
         )}
 
@@ -620,25 +737,19 @@ export function VideoViewport({
         )}
 
         {/* Layer z-20: Live Editable Studio Subtitle Overlay */}
-        <div
-          ref={subtitleOverlayRef}
-          data-air-video-controls=""
-          className={`pointer-events-none absolute inset-x-0 z-20 ${
-            isImmersiveWatch && effectiveWatchHudVisible
-              ? "bottom-24 sm:bottom-28"
-              : isFullscreen
-                ? "bottom-4 sm:bottom-6"
-                : "bottom-2"
-          } transition-all duration-200`}
-        >
-          <LiveCueOverlay
-            activeCues={activeCues}
-            overlayMode={overlayMode}
-            bilingualOrder={bilingualOrder}
-            compact={!isImmersiveWatch}
-            fullscreen={isFullscreen}
-          />
-        </div>
+        <LiveCueOverlay
+          overlayRef={subtitleOverlayRef}
+          activeCues={activeCues}
+          overlayMode={overlayMode}
+          styleSettings={subtitleStyle}
+          surface={
+            isFullscreen ? "fullscreen" : isWatch ? "watch" : "studio"
+          }
+          hudVisible={isImmersiveWatch ? effectiveWatchHudVisible : false}
+          bilingualOrder={bilingualOrder}
+          compact={!isImmersiveWatch}
+          fullscreen={isFullscreen}
+        />
 
         {/* Layer z-30: Watch Mode / Fullscreen Floating HUD Container (strictly absolute inset-0) */}
         <div
@@ -656,10 +767,12 @@ export function VideoViewport({
               snapshot={snapshot}
               loopActiveCue={loopActiveCue}
               overlayMode={overlayMode}
+              subtitleStyle={subtitleStyle}
               canInspectMkv={canInspectMkv}
               mkvTrackCount={mkvTrackCount}
               mkvInspecting={mkvInspecting}
               onOpenMkvTracks={onOpenMkvTracks}
+              onOpenSubtitleStyle={onOpenSubtitleStyle}
               onOpenStreamUrl={onOpenStreamUrl}
               onTogglePlayPause={() => void adapter.togglePlayPause()}
               onStepBy={(delta) => void adapter.stepBy(delta)}
@@ -700,6 +813,7 @@ export function VideoViewport({
             shellMode="studio"
             loopActiveCue={loopActiveCue}
             overlayMode={overlayMode}
+            subtitleStyle={subtitleStyle}
             compact
             isFullscreen={false}
             supportsFullscreen={supportsFullscreen}
@@ -711,6 +825,7 @@ export function VideoViewport({
             mkvTrackCount={mkvTrackCount}
             mkvInspecting={mkvInspecting}
             onOpenMkvTracks={onOpenMkvTracks}
+            onOpenSubtitleStyle={onOpenSubtitleStyle}
             onOpenStreamUrl={onOpenStreamUrl}
             onTogglePlayPause={() => void adapter.togglePlayPause()}
             onStepBy={(delta) => void adapter.stepBy(delta)}
