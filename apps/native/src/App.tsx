@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  DEFAULT_MAX_SNAPSHOTS,
   QC_PROFILES,
   analyzeSubtitles,
   autoRepair,
+  balanceDocumentLines,
+  createDocumentSnapshot,
   formatSrtTimestamp,
   mergeCueWithNext,
+  normalizeDocumentEllipsis,
   parseSubtitles,
+  pruneSnapshots,
   serializeSubtitle,
   splitCueInList,
-  type CueQcIssue,
+  type DocumentSnapshotKind,
+  type DocumentSnapshotRecord,
   type QcProfileId,
   type SubtitleCue,
   type SubtitleDocument,
@@ -21,6 +27,7 @@ import {
   type GlossaryProfile,
 } from "@subtitle-studio/core/glossary";
 import {
+  ArrowLeftRight,
   BookMarked,
   ChevronDown,
   Download,
@@ -28,6 +35,7 @@ import {
   FolderOpen,
   Globe,
   HelpCircle,
+  History,
   Languages,
   ListVideo,
   Loader2,
@@ -36,16 +44,20 @@ import {
   Moon,
   MoreHorizontal,
   Play,
+  Plus,
   Redo2,
   Save,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Sun,
   Undo2,
+  WrapText,
   Wrench,
   X,
 } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
+import { NativeConvertView } from "./components/convert/NativeConvertView";
 import { OnboardingWizard } from "./components/guide/OnboardingWizard";
 import { SetupGuideModal } from "./components/guide/SetupGuideModal";
 import {
@@ -53,7 +65,9 @@ import {
   type ScrollToCueRequest,
 } from "./components/NativeCueGrid";
 import { NativeExportModal } from "./components/NativeExportModal";
+import { NativeFindReplaceModal } from "./components/NativeFindReplaceModal";
 import { NativeGlossaryModal } from "./components/NativeGlossaryModal";
+import { NativeSnapshotsModal } from "./components/NativeSnapshotsModal";
 import {
   NativeTranslatePanel,
   type ExtractedTranslateBanner,
@@ -64,12 +78,17 @@ import {
   type MkvExtractingAction,
 } from "./components/player/MkvTrackModal";
 import { VideoViewport } from "./components/player/VideoViewport";
+import { NativeToolsView } from "./components/tools/NativeToolsView";
 import {
   ANDROID_BACK_EVENT,
   WakeLockController,
+  appendOpenedTabs,
   applySafeAreaCssVars,
   canInspectMkvSource,
+  closeStudioTab,
+  createEmptyStudioTab,
   createPlayerAdapter,
+  createStudioTabFromDoc,
   detectDevicePlatform,
   evaluateSetupReadiness,
   exitNativeApp,
@@ -83,7 +102,7 @@ import {
   inspectMkvTracks,
   isAndroidContentSource,
   nativeProfileAdapter,
-  openSubtitleFile,
+  openSubtitleFiles,
   openVideoFile,
   resolveAndroidBackAction,
   saveSubtitleFile,
@@ -97,6 +116,7 @@ import {
   type MediaTrackItem,
   type MkvSubtitleTrack,
   type NativeDeviceSettings,
+  type NativeStudioTab,
   type OrientationMode,
   type PlayerSnapshot,
   type SetupGuideTab,
@@ -105,9 +125,22 @@ import {
 } from "./lib/native";
 import { getAppRuntimeInfo, type AppRuntimeInfo } from "./lib/tauriRuntime";
 
-type ShellMode = "watch" | "studio";
+type ShellMode = "watch" | "studio" | "convert" | "tools";
 type StudioRightTab = "editor" | "translate";
-type QcFilter = "all" | "flagged" | CueQcIssue;
+type QcFilter =
+  | "all"
+  | "flagged"
+  | "high-cps"
+  | "too-long"
+  | "overlap"
+  | "invalid-timing"
+  | "duration-gap"
+  | "glossary-drift"
+  | "glossary-mismatch"
+  | "tag-mismatch"
+  | "empty-translation"
+  | "locked"
+  | "warnings";
 
 const THEME_STORAGE_KEY = "subtitle-studio-theme";
 const MAX_UNDO_SNAPSHOTS = 50;
@@ -143,20 +176,6 @@ function applyThemeChoice(nextDark: boolean): void {
   } catch {
     if (meta) meta.setAttribute("content", nextDark ? "dark" : "light");
   }
-}
-
-function createEmptyDocument(): SubtitleDocument {
-  return {
-    id: "empty-subtitle-doc",
-    fileName: "Untitled",
-    sourceFormat: "srt",
-    detectedEncoding: "utf-8",
-    encodingConfidence: 1,
-    encodingNeedsReview: false,
-    cues: [],
-    warnings: [],
-    rawMetadata: {},
-  };
 }
 
 function buildExtractedSubtitleFileName(
@@ -212,24 +231,69 @@ export function App() {
   const [studioTab, setStudioTab] = useState<StudioRightTab>("editor");
   const [qcProfile, setQcProfile] = useState<QcProfileId>("netflix-adult");
   const [qcFilter, setQcFilter] = useState<QcFilter>("all");
-  const [doc, setDoc] = useState<SubtitleDocument>(createEmptyDocument);
-  const [currentFilePath, setCurrentFilePath] = useState<string | undefined>(
-    undefined
+
+  // Multi-file Studio workspace tabs (each tab owns its own cues, undo/redo, dirty state, path, and linked video)
+  const [tabs, setTabs] = useState<NativeStudioTab[]>(() => [
+    createEmptyStudioTab(),
+  ]);
+  const [activeTabId, setActiveTabId] = useState<string>("empty-subtitle-doc");
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(
+    null
   );
-  const [activeCueId, setActiveCueId] = useState<string | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
 
+  // Derived active tab shortcuts
+  const activeTab = useMemo(
+    () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId]
+  );
+  const pendingCloseTab = useMemo(
+    () =>
+      pendingCloseTabId
+        ? (tabs.find((t) => t.id === pendingCloseTabId) ?? null)
+        : null,
+    [pendingCloseTabId, tabs]
+  );
+  const doc = activeTab.doc;
+  const currentFilePath = activeTab.filePath;
+  const activeCueId = activeTab.activeCueId;
+  const undoStack = activeTab.undoStack;
+  const redoStack = activeTab.redoStack;
+  const hasUnsavedEdits = activeTab.isDirty;
+  const anyUnsavedEdits = useMemo(() => tabs.some((t) => t.isDirty), [tabs]);
+
+  const activeTabIdRef = useRef<string>(activeTab.id);
+  const tabsRef = useRef<NativeStudioTab[]>(tabs);
+  useEffect(() => {
+    activeTabIdRef.current = activeTab.id;
+    tabsRef.current = tabs;
+  }, [activeTab.id, tabs]);
+
+  // Find & Replace, Snapshots, and A/B Preview modal state
+  const [findReplaceOpen, setFindReplaceOpen] = useState(false);
+  const [highlightedCueId, setHighlightedCueId] = useState<string | null>(null);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  const [snapshotsByDocId, setSnapshotsByDocId] = useState<
+    Record<string, DocumentSnapshotRecord[]>
+  >({});
+  const [abModalOpen, setAbModalOpen] = useState(false);
+
   // Header dropdown menus, Stream URL dialog & Android Exit confirmation
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [openMenuOpen, setOpenMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [streamModalOpen, setStreamModalOpen] = useState(false);
   const [streamModalUrl, setStreamModalUrl] = useState("");
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const openMenuRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const safeAreaSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const videoLayoutRestoreTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   // Persistent PlayerAdapter & reactive snapshot (never recreated across Watch/Studio toggles)
   const [playerAdapter] = useState(() => createPlayerAdapter());
@@ -255,15 +319,14 @@ export function App() {
   const [studioVideoCollapsed, setStudioVideoCollapsed] = useState(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
-  // 50-step Bounded Undo / Redo state
-  const [undoStack, setUndoStack] = useState<SubtitleDocument[]>([]);
-  const [redoStack, setRedoStack] = useState<SubtitleDocument[]>([]);
+  // Typing undo coalescing ref
   const coalesceRef = useRef<{ key: string; timestamp: number } | null>(null);
 
-  // Monotonic per-document revision persistence refs
-  const revisionRef = useRef<number>(1);
-  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const currentFilePathRef = useRef<string | undefined>(undefined);
+  // Per-document monotonic revision & debounced persistence timers
+  const revisionsRef = useRef<Map<string, number>>(new Map());
+  const persistTimersRef = useRef<
+    Map<string, ReturnType<typeof setTimeout>>
+  >(new Map());
 
   // Glossaries & Term Lock (clean empty default on fresh install)
   const [glossaries, setGlossaries] = useState<GlossaryProfile[]>(() => [
@@ -284,7 +347,6 @@ export function App() {
   const [termLockEnabled, setTermLockEnabled] = useState<boolean>(true);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
 
   // Embedded MKV track inspection & extraction state
   const [mkvModalOpen, setMkvModalOpen] = useState(false);
@@ -353,6 +415,9 @@ export function App() {
       if (safeAreaSettleTimerRef.current) {
         clearTimeout(safeAreaSettleTimerRef.current);
       }
+      if (videoLayoutRestoreTimerRef.current) {
+        clearTimeout(videoLayoutRestoreTimerRef.current);
+      }
     };
   }, [syncSafeAreaInsets]);
 
@@ -363,10 +428,17 @@ export function App() {
 
   // Dismiss header dropdown popovers on outside pointerdown or Escape
   useEffect(() => {
-    if (!openMenuOpen && !moreMenuOpen) return;
+    if (!modeMenuOpen && !openMenuOpen && !moreMenuOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      if (
+        modeMenuRef.current &&
+        target &&
+        modeMenuRef.current.contains(target)
+      ) {
+        return;
+      }
       if (
         openMenuRef.current &&
         target &&
@@ -381,12 +453,14 @@ export function App() {
       ) {
         return;
       }
+      setModeMenuOpen(false);
       setOpenMenuOpen(false);
       setMoreMenuOpen(false);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        setModeMenuOpen(false);
         setOpenMenuOpen(false);
         setMoreMenuOpen(false);
       }
@@ -398,7 +472,7 @@ export function App() {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [openMenuOpen, moreMenuOpen]);
+  }, [modeMenuOpen, openMenuOpen, moreMenuOpen]);
 
   // Subscribe to persistent PlayerAdapter and clean up on app unmount
   useEffect(() => {
@@ -440,10 +514,6 @@ export function App() {
     };
   }, [runtimeState.isTauri]);
 
-  useEffect(() => {
-    currentFilePathRef.current = currentFilePath;
-  }, [currentFilePath]);
-
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
@@ -456,20 +526,28 @@ export function App() {
 
   const scheduleProjectPersist = useCallback(
     (nextDoc: SubtitleDocument, immediate: boolean, filePathOverride?: string) => {
-      const nextRev = revisionRef.current + 1;
-      revisionRef.current = nextRev;
+      const prevRev = revisionsRef.current.get(nextDoc.id) ?? 1;
+      const nextRev = prevRev + 1;
+      revisionsRef.current.set(nextDoc.id, nextRev);
 
-      if (persistTimerRef.current) {
-        clearTimeout(persistTimerRef.current);
-        persistTimerRef.current = null;
+      const existingTimer = persistTimersRef.current.get(nextDoc.id);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        persistTimersRef.current.delete(nextDoc.id);
       }
 
+      const resolvedPath =
+        filePathOverride !== undefined
+          ? filePathOverride
+          : tabsRef.current.find((t) => t.id === nextDoc.id)?.filePath;
+
       const writeNow = () => {
+        persistTimersRef.current.delete(nextDoc.id);
         void nativeProfileAdapter
           .saveProject({
             id: nextDoc.id,
             fileName: nextDoc.fileName,
-            filePath: filePathOverride ?? currentFilePathRef.current,
+            filePath: resolvedPath,
             updatedAt: Date.now(),
             revision: nextRev,
             doc: nextDoc,
@@ -482,8 +560,57 @@ export function App() {
       if (immediate) {
         writeNow();
       } else {
-        persistTimerRef.current = setTimeout(writeNow, PERSIST_DEBOUNCE_MS);
+        const timer = setTimeout(writeNow, PERSIST_DEBOUNCE_MS);
+        persistTimersRef.current.set(nextDoc.id, timer);
       }
+    },
+    []
+  );
+
+  // Hydrate snapshots lazily for whichever tab is currently active
+  useEffect(() => {
+    const targetDocId = activeTab.doc.id;
+    if (activeTab.isEmptyPlaceholder && activeTab.doc.cues.length === 0) return;
+    let cancelled = false;
+    void nativeProfileAdapter.listSnapshots(targetDocId).then((loaded) => {
+      if (cancelled) return;
+      setSnapshotsByDocId((prev) =>
+        prev[targetDocId] ? prev : { ...prev, [targetDocId]: loaded }
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab.doc.id, activeTab.isEmptyPlaceholder, activeTab.doc.cues.length]);
+
+  const activeDocSnapshots = useMemo(
+    () => snapshotsByDocId[doc.id] ?? [],
+    [snapshotsByDocId, doc.id]
+  );
+
+  const captureSnapshot = useCallback(
+    (
+      targetTabId: string,
+      label?: string,
+      kind: DocumentSnapshotKind = "manual"
+    ) => {
+      const targetTab = tabsRef.current.find((t) => t.id === targetTabId);
+      if (!targetTab || targetTab.doc.cues.length === 0) return null;
+      const snap = createDocumentSnapshot(targetTab.doc, { label, kind });
+      setSnapshotsByDocId((prev) => {
+        const currentList = prev[targetTab.doc.id] ?? [];
+        const nextList = pruneSnapshots(
+          [snap, ...currentList],
+          DEFAULT_MAX_SNAPSHOTS
+        );
+        void nativeProfileAdapter
+          .saveSnapshots(targetTab.doc.id, nextList, DEFAULT_MAX_SNAPSHOTS)
+          .catch(() => {
+            // Best-effort atomic disk write
+          });
+        return { ...prev, [targetTab.doc.id]: nextList };
+      });
+      return snap;
     },
     []
   );
@@ -554,10 +681,15 @@ export function App() {
 
       if (savedProjects.length > 0) {
         const latest = savedProjects[0];
-        revisionRef.current = Math.max(1, latest.revision ?? 1);
-        setDoc(latest.doc);
-        setCurrentFilePath(latest.filePath);
-        setActiveCueId(latest.doc.cues[0]?.id ?? null);
+        const rev = Math.max(1, latest.revision ?? 1);
+        revisionsRef.current.set(latest.doc.id, rev);
+        const restoredTab = createStudioTabFromDoc(latest.doc, {
+          filePath: latest.filePath,
+          revision: rev,
+          isDirty: false,
+        });
+        setTabs([restoredTab]);
+        setActiveTabId(restoredTab.id);
         const hasTranslations = latest.doc.cues.some((c) =>
           Boolean(c.translatedText?.trim())
         );
@@ -565,56 +697,113 @@ export function App() {
       }
     })();
 
+    const timersMap = persistTimersRef.current;
     return () => {
       active = false;
-      if (persistTimerRef.current) {
-        clearTimeout(persistTimerRef.current);
+      for (const timer of timersMap.values()) {
+        clearTimeout(timer);
       }
+      timersMap.clear();
     };
   }, [playerAdapter]);
+
+  const setActiveCueId = useCallback((cueId: string | null) => {
+    const targetId = activeTabIdRef.current;
+    setTabs((prev) =>
+      prev.map((tab) =>
+        tab.id === targetId ? { ...tab, activeCueId: cueId } : tab
+      )
+    );
+  }, []);
+
+  const setCurrentFilePath = useCallback(
+    (nextPath: string | undefined, tabId?: string) => {
+      const targetId = tabId ?? activeTabIdRef.current;
+      setTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === targetId ? { ...tab, filePath: nextPath } : tab
+        )
+      );
+    },
+    []
+  );
+
+  const setHasUnsavedEdits = useCallback((dirty: boolean, tabId?: string) => {
+    const targetId = tabId ?? activeTabIdRef.current;
+    setTabs((prev) =>
+      prev.map((tab) => (tab.id === targetId ? { ...tab, isDirty: dirty } : tab))
+    );
+  }, []);
 
   const commitDocChange = useCallback(
     (
       updater: (prev: SubtitleDocument) => SubtitleDocument,
       options: {
+        tabId?: string;
         coalesceKey?: string;
         immediatePersist?: boolean;
         recordUndo?: boolean;
       } = {}
     ) => {
-      const { coalesceKey, immediatePersist = false, recordUndo = true } = options;
-      setDoc((prev) => {
-        const next = updater(prev);
-        if (next === prev) return prev;
+      const {
+        tabId,
+        coalesceKey,
+        immediatePersist = false,
+        recordUndo = true,
+      } = options;
+      const targetTabId = tabId ?? activeTabIdRef.current;
+
+      setTabs((prevTabs) => {
+        const idx = prevTabs.findIndex((t) => t.id === targetTabId);
+        if (idx < 0) return prevTabs;
+        const tab = prevTabs[idx];
+        const nextDoc = updater(tab.doc);
+        if (nextDoc === tab.doc) return prevTabs;
+
+        let nextUndo = tab.undoStack;
+        let nextRedo = tab.redoStack;
 
         if (recordUndo) {
           const now = Date.now();
+          const fullCoalesceKey = coalesceKey
+            ? `${targetTabId}:${coalesceKey}`
+            : undefined;
           const canCoalesce =
-            Boolean(coalesceKey) &&
-            coalesceRef.current?.key === coalesceKey &&
+            Boolean(fullCoalesceKey) &&
+            coalesceRef.current?.key === fullCoalesceKey &&
             now - coalesceRef.current!.timestamp < TYPING_COALESCE_WINDOW_MS;
 
           if (!canCoalesce) {
-            const snapshot = cloneDocDeep(prev);
-            setUndoStack((stack) => {
-              const updated = [...stack, snapshot];
-              return updated.length > MAX_UNDO_SNAPSHOTS
+            const snapshot = cloneDocDeep(tab.doc);
+            const updated = [...tab.undoStack, snapshot];
+            nextUndo =
+              updated.length > MAX_UNDO_SNAPSHOTS
                 ? updated.slice(updated.length - MAX_UNDO_SNAPSHOTS)
                 : updated;
-            });
           }
 
-          coalesceRef.current = coalesceKey
-            ? { key: coalesceKey, timestamp: now }
+          coalesceRef.current = fullCoalesceKey
+            ? { key: fullCoalesceKey, timestamp: now }
             : null;
-          setRedoStack([]);
+          nextRedo = [];
         } else {
           coalesceRef.current = null;
         }
 
-        setHasUnsavedEdits(true);
-        scheduleProjectPersist(next, immediatePersist);
-        return next;
+        const nextTab: NativeStudioTab = {
+          ...tab,
+          doc: nextDoc,
+          undoStack: nextUndo,
+          redoStack: nextRedo,
+          isDirty: true,
+          isEmptyPlaceholder: false,
+        };
+
+        scheduleProjectPersist(nextDoc, immediatePersist, tab.filePath);
+
+        const nextTabs = [...prevTabs];
+        nextTabs[idx] = nextTab;
+        return nextTabs;
       });
     },
     [scheduleProjectPersist]
@@ -623,28 +812,48 @@ export function App() {
   const handleUndo = useCallback(() => {
     if (isTranslating || undoStack.length === 0) return;
     coalesceRef.current = null;
+    const targetId = activeTab.id;
     const previous = undoStack[undoStack.length - 1];
-    setUndoStack((stack) => stack.slice(0, -1));
-    setRedoStack((stack) =>
-      [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
+    setTabs((prevTabs) =>
+      prevTabs.map((tab) => {
+        if (tab.id !== targetId || tab.undoStack.length === 0) return tab;
+        const prevSnap = tab.undoStack[tab.undoStack.length - 1];
+        return {
+          ...tab,
+          doc: prevSnap,
+          undoStack: tab.undoStack.slice(0, -1),
+          redoStack: [...tab.redoStack, cloneDocDeep(tab.doc)].slice(
+            -MAX_UNDO_SNAPSHOTS
+          ),
+          isDirty: true,
+        };
+      })
     );
-    setDoc(previous);
-    setHasUnsavedEdits(true);
-    scheduleProjectPersist(previous, true);
-  }, [isTranslating, undoStack, doc, scheduleProjectPersist]);
+    scheduleProjectPersist(previous, true, activeTab.filePath);
+  }, [isTranslating, undoStack, activeTab, scheduleProjectPersist]);
 
   const handleRedo = useCallback(() => {
     if (isTranslating || redoStack.length === 0) return;
     coalesceRef.current = null;
+    const targetId = activeTab.id;
     const nextDoc = redoStack[redoStack.length - 1];
-    setRedoStack((stack) => stack.slice(0, -1));
-    setUndoStack((stack) =>
-      [...stack, cloneDocDeep(doc)].slice(-MAX_UNDO_SNAPSHOTS)
+    setTabs((prevTabs) =>
+      prevTabs.map((tab) => {
+        if (tab.id !== targetId || tab.redoStack.length === 0) return tab;
+        const redoSnap = tab.redoStack[tab.redoStack.length - 1];
+        return {
+          ...tab,
+          doc: redoSnap,
+          redoStack: tab.redoStack.slice(0, -1),
+          undoStack: [...tab.undoStack, cloneDocDeep(tab.doc)].slice(
+            -MAX_UNDO_SNAPSHOTS
+          ),
+          isDirty: true,
+        };
+      })
     );
-    setDoc(nextDoc);
-    setHasUnsavedEdits(true);
-    scheduleProjectPersist(nextDoc, true);
-  }, [isTranslating, redoStack, doc, scheduleProjectPersist]);
+    scheduleProjectPersist(nextDoc, true, activeTab.filePath);
+  }, [isTranslating, redoStack, activeTab, scheduleProjectPersist]);
 
   const activeGlossary = useMemo(
     () => glossaries.find((g) => g.id === activeGlossaryId) ?? glossaries[0],
@@ -674,25 +883,65 @@ export function App() {
 
   const qcCounts = useMemo(() => {
     let flagged = 0;
-    for (const res of Object.values(qcSummary.byCueId)) {
+    let durationGap = 0;
+    let locked = 0;
+    let warnings = 0;
+    let missingTarget = 0;
+
+    for (const cue of doc.cues) {
+      if (cue.userEdited) locked += 1;
+      if (cue.warnings && cue.warnings.length > 0) warnings += 1;
+      if (!cue.translatedText || cue.translatedText.trim().length === 0) {
+        missingTarget += 1;
+      }
+      const res = qcSummary.byCueId[cue.id];
+      if (!res) continue;
       if (res.issues.length > 0) flagged += 1;
+      if (
+        res.issues.includes("duration-too-short") ||
+        res.issues.includes("duration-too-long") ||
+        res.issues.includes("gap-too-small")
+      ) {
+        durationGap += 1;
+      }
     }
+
     return {
       flagged,
       highCps: qcSummary.highCpsCount,
       tooLong: qcSummary.tooLongCount,
       overlap: qcSummary.overlapCount,
+      invalidTiming: qcSummary.invalidTimingCount,
+      durationGap,
+      glossaryDrift: qcSummary.glossaryDriftCount,
       glossaryMismatch: qcSummary.glossaryMismatchCount,
-      emptyTranslation: qcSummary.missingTranslationCount,
+      tagMismatch: qcSummary.tagMismatchCount,
+      emptyTranslation: missingTarget,
+      locked,
+      warnings,
     };
-  }, [qcSummary]);
+  }, [doc.cues, qcSummary]);
 
   const filteredCues = useMemo(() => {
     if (qcFilter === "all") return doc.cues;
     return doc.cues.filter((cue) => {
+      if (qcFilter === "locked") return Boolean(cue.userEdited);
+      if (qcFilter === "warnings") {
+        return Boolean(cue.warnings && cue.warnings.length > 0);
+      }
+      if (qcFilter === "empty-translation") {
+        return !cue.translatedText || cue.translatedText.trim().length === 0;
+      }
       const qc = qcSummary.byCueId[cue.id];
       if (!qc) return false;
       if (qcFilter === "flagged") return qc.issues.length > 0;
+      if (qcFilter === "duration-gap") {
+        return (
+          qc.issues.includes("duration-too-short") ||
+          qc.issues.includes("duration-too-long") ||
+          qc.issues.includes("gap-too-small")
+        );
+      }
       return qc.issues.includes(qcFilter);
     });
   }, [doc.cues, qcSummary, qcFilter]);
@@ -747,6 +996,7 @@ export function App() {
 
   const handleSetFullscreen = useCallback(
     async (next: boolean) => {
+      setModeMenuOpen(false);
       setOpenMenuOpen(false);
       setMoreMenuOpen(false);
       setIsFullscreen(next);
@@ -780,12 +1030,42 @@ export function App() {
 
   const handleChangeShellMode = useCallback(
     (mode: ShellMode) => {
-      if (mode === "studio" && isFullscreen) {
+      setModeMenuOpen(false);
+      setOpenMenuOpen(false);
+      setMoreMenuOpen(false);
+      if (mode !== "watch" && isFullscreen) {
         void handleSetFullscreen(false);
       }
+      const enteringUtility = mode === "convert" || mode === "tools";
+      const leavingUtility = shellMode === "convert" || shellMode === "tools";
+
+      if (enteringUtility && playerSnapshot.status === "playing") {
+        void playerAdapter.pause();
+      }
+
       setShellMode(mode);
+
+      // Re-sync native video surface bounds cleanly whenever returning from Convert/Tools to Watch/Studio
+      if (leavingUtility && !enteringUtility) {
+        requestAnimationFrame(() => {
+          playerAdapter.refreshLayout();
+        });
+        if (videoLayoutRestoreTimerRef.current) {
+          clearTimeout(videoLayoutRestoreTimerRef.current);
+        }
+        videoLayoutRestoreTimerRef.current = setTimeout(() => {
+          videoLayoutRestoreTimerRef.current = null;
+          playerAdapter.refreshLayout();
+        }, 150);
+      }
     },
-    [isFullscreen, handleSetFullscreen]
+    [
+      isFullscreen,
+      handleSetFullscreen,
+      shellMode,
+      playerSnapshot.status,
+      playerAdapter,
+    ]
   );
 
   const handleChangeStudioSplitPreset = useCallback(
@@ -856,7 +1136,7 @@ export function App() {
 
   // Android hardware / gesture Back button handler:
   // closes open dialogs/popovers, exits fullscreen cleanly instead of quitting,
-  // and prompts a double-check Exit confirmation before closing the app.
+  // returns from Convert/Tools back to Studio cleanly, and prompts a double-check Exit confirmation.
   useEffect(() => {
     const onAndroidBack = (event: Event) => {
       if (event.defaultPrevented) return;
@@ -866,11 +1146,15 @@ export function App() {
         hasOpenModal:
           onboardingOpen ||
           setupGuideOpen ||
+          findReplaceOpen ||
+          snapshotsOpen ||
+          abModalOpen ||
+          pendingCloseTabId !== null ||
           streamModalOpen ||
           mkvModalOpen ||
           glossaryOpen ||
           exportOpen,
-        hasOpenPopover: openMenuOpen || moreMenuOpen,
+        hasOpenPopover: modeMenuOpen || openMenuOpen || moreMenuOpen,
         isFullscreen,
       });
 
@@ -879,7 +1163,11 @@ export function App() {
           setExitConfirmOpen(false);
           break;
         case "close-modal":
-          if (onboardingOpen) handleSkipOnboarding();
+          if (pendingCloseTabId !== null) setPendingCloseTabId(null);
+          else if (findReplaceOpen) setFindReplaceOpen(false);
+          else if (snapshotsOpen) setSnapshotsOpen(false);
+          else if (abModalOpen) setAbModalOpen(false);
+          else if (onboardingOpen) handleSkipOnboarding();
           else if (setupGuideOpen) setSetupGuideOpen(false);
           else if (streamModalOpen) setStreamModalOpen(false);
           else if (mkvModalOpen) setMkvModalOpen(false);
@@ -887,6 +1175,7 @@ export function App() {
           else if (exportOpen) setExportOpen(false);
           break;
         case "close-popover":
+          setModeMenuOpen(false);
           setOpenMenuOpen(false);
           setMoreMenuOpen(false);
           break;
@@ -894,7 +1183,11 @@ export function App() {
           void handleSetFullscreen(false);
           break;
         case "prompt-exit":
-          setExitConfirmOpen(true);
+          if (shellMode === "convert" || shellMode === "tools") {
+            handleChangeShellMode("studio");
+          } else {
+            setExitConfirmOpen(true);
+          }
           break;
       }
     };
@@ -905,18 +1198,25 @@ export function App() {
     exitConfirmOpen,
     onboardingOpen,
     setupGuideOpen,
+    findReplaceOpen,
+    snapshotsOpen,
+    abModalOpen,
+    pendingCloseTabId,
     streamModalOpen,
     mkvModalOpen,
     glossaryOpen,
     exportOpen,
+    modeMenuOpen,
     openMenuOpen,
     moreMenuOpen,
     isFullscreen,
+    shellMode,
     handleSetFullscreen,
+    handleChangeShellMode,
     handleSkipOnboarding,
   ]);
 
-  // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Playback + Fullscreen controls)
+  // Focus-safe & modal-safe global keyboard shortcuts (Undo/Redo + Ctrl/Cmd+F + Playback + Fullscreen controls)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (exitConfirmOpen && e.key === "Escape") {
@@ -925,10 +1225,33 @@ export function App() {
         return;
       }
 
+      if (pendingCloseTabId !== null && e.key === "Escape") {
+        e.preventDefault();
+        setPendingCloseTabId(null);
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey) {
-        if (onboardingOpen || setupGuideOpen) return;
+        if (
+          onboardingOpen ||
+          setupGuideOpen ||
+          glossaryOpen ||
+          exportOpen ||
+          mkvModalOpen ||
+          streamModalOpen ||
+          snapshotsOpen ||
+          abModalOpen ||
+          exitConfirmOpen ||
+          pendingCloseTabId !== null
+        ) {
+          return;
+        }
         const key = e.key.toLowerCase();
-        if (key === "z" && !e.shiftKey) {
+        if (key === "f" && shellMode === "studio" && !isFullscreen) {
+          e.preventDefault();
+          setStudioTab("editor");
+          setFindReplaceOpen(true);
+        } else if (key === "z" && !e.shiftKey) {
           e.preventDefault();
           handleUndo();
         } else if ((key === "z" && e.shiftKey) || key === "y") {
@@ -941,6 +1264,10 @@ export function App() {
       if (
         onboardingOpen ||
         setupGuideOpen ||
+        findReplaceOpen ||
+        snapshotsOpen ||
+        abModalOpen ||
+        pendingCloseTabId !== null ||
         glossaryOpen ||
         exportOpen ||
         mkvModalOpen ||
@@ -948,6 +1275,15 @@ export function App() {
         exitConfirmOpen ||
         isEditableElement(e.target)
       ) {
+        return;
+      }
+
+      // Disable video playback shortcuts inside Convert & Tools workspaces so typing/interacting never triggers playback
+      if (shellMode === "convert" || shellMode === "tools") {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          handleChangeShellMode("studio");
+        }
         return;
       }
 
@@ -1013,6 +1349,10 @@ export function App() {
     handleChangeShellMode,
     onboardingOpen,
     setupGuideOpen,
+    findReplaceOpen,
+    snapshotsOpen,
+    abModalOpen,
+    pendingCloseTabId,
     glossaryOpen,
     exportOpen,
     mkvModalOpen,
@@ -1171,13 +1511,53 @@ export function App() {
         const bytes = new TextEncoder().encode(extracted.content);
         const parsed = parseSubtitles(bytes, targetFileName);
 
-        setUndoStack([]);
-        setRedoStack([]);
         coalesceRef.current = null;
-        revisionRef.current = 1;
-        setDoc(parsed);
-        setCurrentFilePath(undefined);
-        setHasUnsavedEdits(false);
+        revisionsRef.current.set(parsed.id, 1);
+
+        const initialFocusCueId =
+          focusCurrentTimeCue && parsed.cues.length > 0
+            ? (() => {
+                const nearestIdx = findNearestCueIndexAtTime(
+                  parsed.cues,
+                  playerTimeMsRef.current
+                );
+                return (
+                  (nearestIdx >= 0 ? parsed.cues[nearestIdx] : parsed.cues[0])
+                    ?.id ?? null
+                );
+              })()
+            : parsed.cues[0]?.id ?? null;
+
+        // Replace untouched active/linked tab for the same video, or append cleanly as a new tab
+        let nextActiveId = parsed.id;
+        setTabs((prevTabs) => {
+          const sameVideoIdx = prevTabs.findIndex(
+            (t) => t.linkedVideoUri === currentSource.uri && !t.isDirty
+          );
+          if (sameVideoIdx >= 0) {
+            const replacement = createStudioTabFromDoc(parsed, {
+              linkedVideoUri: currentSource.uri,
+              revision: 1,
+            });
+            replacement.activeCueId = initialFocusCueId;
+            nextActiveId = replacement.id;
+            const copy = [...prevTabs];
+            copy[sameVideoIdx] = replacement;
+            return copy;
+          }
+          const appended = appendOpenedTabs(prevTabs, activeTabIdRef.current, [
+            {
+              doc: parsed,
+              linkedVideoUri: currentSource.uri,
+              revision: 1,
+            },
+          ]);
+          nextActiveId = appended.activeTabId;
+          return appended.tabs.map((t) =>
+            t.id === nextActiveId ? { ...t, activeCueId: initialFocusCueId } : t
+          );
+        });
+        setActiveTabId(nextActiveId);
         setQcFilter("all");
         scheduleProjectPersist(parsed, true, undefined);
 
@@ -1193,21 +1573,12 @@ export function App() {
           setMkvModalOpen(false);
         }
 
-        if (focusCurrentTimeCue && parsed.cues.length > 0) {
-          const nearestIdx = findNearestCueIndexAtTime(
-            parsed.cues,
-            playerTimeMsRef.current
-          );
-          const targetCue =
-            nearestIdx >= 0 ? parsed.cues[nearestIdx] : parsed.cues[0];
-          setActiveCueId(targetCue.id);
+        if (focusCurrentTimeCue && initialFocusCueId) {
           setScrollToCueRequest({
-            cueId: targetCue.id,
+            cueId: initialFocusCueId,
             focusTarget: true,
             nonce: Date.now(),
           });
-        } else {
-          setActiveCueId(parsed.cues[0]?.id ?? null);
         }
 
         if (openTranslate) {
@@ -1480,28 +1851,166 @@ export function App() {
   };
 
   const handleOpenFile = async () => {
-    const result = await openSubtitleFile();
-    if (result.cancelled) return;
-    const parsed = parseSubtitles(result.bytes, result.fileName);
-    setUndoStack([]);
-    setRedoStack([]);
+    const result = await openSubtitleFiles();
+    if (result.cancelled || result.files.length === 0) return;
+
+    const openedInputs = result.files.map((item) => {
+      const parsed = parseSubtitles(item.bytes, item.fileName);
+      revisionsRef.current.set(parsed.id, 1);
+      return {
+        doc: parsed,
+        filePath: item.filePath,
+        revision: 1,
+      };
+    });
+
+    const appended = appendOpenedTabs(
+      tabsRef.current,
+      activeTabIdRef.current,
+      openedInputs
+    );
     coalesceRef.current = null;
-    revisionRef.current = 1;
-    setDoc(parsed);
-    setCurrentFilePath(result.filePath);
-    setHasUnsavedEdits(false);
+    setTabs(appended.tabs);
+    setActiveTabId(appended.activeTabId);
     setExtractTranslateBanner(null);
     setStudioEmbeddedNotice(null);
-    setActiveCueId(parsed.cues[0]?.id ?? null);
     setQcFilter("all");
-    const hasTranslations = parsed.cues.some((c) =>
-      Boolean(c.translatedText?.trim())
+
+    const firstNewTab = appended.tabs.find(
+      (t) => t.id === appended.activeTabId
     );
-    setOverlayMode(hasTranslations ? "target" : "source");
-    scheduleProjectPersist(parsed, true, result.filePath);
+    if (firstNewTab) {
+      const hasTranslations = firstNewTab.doc.cues.some((c) =>
+        Boolean(c.translatedText?.trim())
+      );
+      setOverlayMode(hasTranslations ? "target" : "source");
+    }
+
+    for (const tabId of appended.addedIds) {
+      const addedTab = appended.tabs.find((t) => t.id === tabId);
+      if (addedTab) {
+        scheduleProjectPersist(addedTab.doc, true, addedTab.filePath);
+      }
+    }
+
+    if (openedInputs.length === 1) {
+      const first = openedInputs[0].doc;
+      showToast(
+        `Opened ${first.fileName} (${first.cues.length} cues, ${first.detectedEncoding})`
+      );
+    } else {
+      const totalCues = openedInputs.reduce(
+        (sum, item) => sum + item.doc.cues.length,
+        0
+      );
+      showToast(`Added ${openedInputs.length} files (${totalCues} total cues)`);
+    }
+  };
+
+  const handleOpenDocsInStudio = (docs: SubtitleDocument[]) => {
+    if (docs.length === 0) {
+      handleChangeShellMode("studio");
+      return;
+    }
+    const openedInputs = docs.map((item) => {
+      revisionsRef.current.set(item.id, 1);
+      return {
+        doc: item,
+        revision: 1,
+      };
+    });
+    const appended = appendOpenedTabs(
+      tabsRef.current,
+      activeTabIdRef.current,
+      openedInputs
+    );
+    coalesceRef.current = null;
+    setTabs(appended.tabs);
+    setActiveTabId(appended.activeTabId);
+    setQcFilter("all");
+    setHighlightedCueId(null);
+
+    const firstNewTab = appended.tabs.find(
+      (t) => t.id === appended.activeTabId
+    );
+    if (firstNewTab) {
+      const hasTranslations = firstNewTab.doc.cues.some((c) =>
+        Boolean(c.translatedText?.trim())
+      );
+      setOverlayMode(hasTranslations ? "target" : "source");
+    }
+
+    for (const tabId of appended.addedIds) {
+      const addedTab = appended.tabs.find((t) => t.id === tabId);
+      if (addedTab) {
+        scheduleProjectPersist(addedTab.doc, true, addedTab.filePath);
+      }
+    }
+
+    handleChangeShellMode("studio");
+    setStudioTab("editor");
     showToast(
-      `Opened ${parsed.fileName} (${parsed.cues.length} cues, ${parsed.detectedEncoding})`
+      docs.length === 1
+        ? `Opened ${docs[0].fileName} in Studio`
+        : `Opened ${docs.length} files in Studio`
     );
+  };
+
+  const handleApplyToolDocToTab = (
+    tabId: string,
+    nextDoc: SubtitleDocument,
+    snapshotLabel: string
+  ) => {
+    captureSnapshot(tabId, snapshotLabel, "auto");
+    commitDocChange(() => nextDoc, {
+      tabId,
+      immediatePersist: true,
+      recordUndo: true,
+    });
+  };
+
+  const handleSelectTab = (tabId: string) => {
+    if (tabId === activeTab.id) return;
+    coalesceRef.current = null;
+    setActiveTabId(tabId);
+    setQcFilter("all");
+    setHighlightedCueId(null);
+    const nextTab = tabs.find((t) => t.id === tabId);
+    if (nextTab) {
+      const hasTranslations = nextTab.doc.cues.some((c) =>
+        Boolean(c.translatedText?.trim())
+      );
+      setOverlayMode(hasTranslations ? "target" : "source");
+    }
+  };
+
+  const performCloseTab = useCallback(
+    (targetTabId: string) => {
+      const existingTimer = persistTimersRef.current.get(targetTabId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        persistTimersRef.current.delete(targetTabId);
+      }
+      const closed = closeStudioTab(tabs, activeTab.id, targetTabId);
+      coalesceRef.current = null;
+      setTabs(closed.tabs);
+      setActiveTabId(closed.activeTabId);
+      setPendingCloseTabId(null);
+      setQcFilter("all");
+      setHighlightedCueId(null);
+    },
+    [tabs, activeTab.id]
+  );
+
+  const handleRequestCloseTab = (tabId: string) => {
+    if (isTranslating) return;
+    const target = tabs.find((t) => t.id === tabId);
+    if (!target) return;
+    if (target.isDirty && target.doc.cues.length > 0) {
+      setPendingCloseTabId(tabId);
+      return;
+    }
+    performCloseTab(tabId);
   };
 
   const handleQuickSave = async () => {
@@ -1517,8 +2026,8 @@ export function App() {
       currentPath: currentFilePath,
     });
     if (res.saved) {
-      if (res.filePath) setCurrentFilePath(res.filePath);
-      setHasUnsavedEdits(false);
+      if (res.filePath) setCurrentFilePath(res.filePath, activeTab.id);
+      setHasUnsavedEdits(false, activeTab.id);
       showToast(`Saved ${res.fileName ?? doc.fileName}`);
     } else if (res.error) {
       showToast(res.error);
@@ -1526,7 +2035,8 @@ export function App() {
   };
 
   const handleAutoRepair = () => {
-    if (isTranslating) return;
+    if (isTranslating || doc.cues.length === 0) return;
+    captureSnapshot(activeTab.id, "Before Auto-Repair", "auto");
     commitDocChange(
       (prev) => {
         const repaired = autoRepair(prev);
@@ -1537,6 +2047,120 @@ export function App() {
       },
       { immediatePersist: true }
     );
+  };
+
+  const handleSmartWrap = () => {
+    if (isTranslating || doc.cues.length === 0) return;
+    const maxChars = QC_PROFILES[qcProfile].maxCharsPerLine;
+    captureSnapshot(activeTab.id, "Before Smart Wrap & Ellipsis", "auto");
+    commitDocChange(
+      (prev) => {
+        const wrapped = balanceDocumentLines(prev, maxChars, "both");
+        const normalized = normalizeDocumentEllipsis(wrapped, "both");
+        let changedCount = 0;
+        for (let i = 0; i < normalized.cues.length; i += 1) {
+          const before = prev.cues[i];
+          const after = normalized.cues[i];
+          if (
+            !before ||
+            before.rawText !== after.rawText ||
+            (before.translatedText ?? "") !== (after.translatedText ?? "")
+          ) {
+            changedCount += 1;
+          }
+        }
+        showToast(
+          changedCount > 0
+            ? `Smart Wrap (${maxChars}ch) & Ellipsis updated ${changedCount} cue${changedCount === 1 ? "" : "s"}.`
+            : `All cues already fit within ${maxChars}ch with clean ellipses.`
+        );
+        return normalized;
+      },
+      { immediatePersist: true }
+    );
+  };
+
+  const handleCreateManualSnapshot = (label?: string) => {
+    if (doc.cues.length === 0) return;
+    const snap = captureSnapshot(activeTab.id, label, "manual");
+    if (snap) {
+      showToast(`Saved snapshot "${snap.label}".`);
+    }
+  };
+
+  const handleRestoreSnapshot = (snapshot: DocumentSnapshotRecord) => {
+    if (isTranslating) return;
+    commitDocChange(() => cloneDocDeep(snapshot.doc), {
+      immediatePersist: true,
+      recordUndo: true,
+    });
+    setSnapshotsOpen(false);
+    showToast(
+      `Restored "${snapshot.label}" (previous state kept on Undo stack).`
+    );
+  };
+
+  const handleDeleteSnapshot = (snapshotId: string) => {
+    const docId = doc.id;
+    setSnapshotsByDocId((prev) => {
+      const nextList = (prev[docId] ?? []).filter((s) => s.id !== snapshotId);
+      void nativeProfileAdapter
+        .saveSnapshots(docId, nextList, DEFAULT_MAX_SNAPSHOTS)
+        .catch(() => {});
+      return { ...prev, [docId]: nextList };
+    });
+  };
+
+  const handleClearAutoSnapshots = () => {
+    const docId = doc.id;
+    setSnapshotsByDocId((prev) => {
+      const nextList = (prev[docId] ?? []).filter((s) => s.kind !== "auto");
+      void nativeProfileAdapter
+        .saveSnapshots(docId, nextList, DEFAULT_MAX_SNAPSHOTS)
+        .catch(() => {});
+      return { ...prev, [docId]: nextList };
+    });
+    showToast("Cleared automatic snapshots for this document.");
+  };
+
+  const handleJumpToMatchedCue = useCallback(
+    (cueId: string) => {
+      setQcFilter("all");
+      setActiveCueId(cueId);
+      setScrollToCueRequest({
+        cueId,
+        focusTarget: false,
+        nonce: Date.now(),
+      });
+    },
+    [setActiveCueId]
+  );
+
+  const handleApplyFindReplace = (
+    nextDoc: SubtitleDocument,
+    meta: {
+      isReplaceAll: boolean;
+      replacedCount: number;
+      affectedCues: number;
+      skippedLockedCues: number;
+    }
+  ) => {
+    if (meta.isReplaceAll) {
+      captureSnapshot(activeTab.id, "Before Replace All", "auto");
+    }
+    commitDocChange(() => nextDoc, {
+      immediatePersist: true,
+      recordUndo: true,
+    });
+    if (meta.isReplaceAll) {
+      const lockedNote =
+        meta.skippedLockedCues > 0
+          ? ` (${meta.skippedLockedCues} locked skipped)`
+          : "";
+      showToast(
+        `Replaced ${meta.replacedCount} match${meta.replacedCount === 1 ? "" : "es"} in ${meta.affectedCues} cue${meta.affectedCues === 1 ? "" : "s"}${lockedNote}.`
+      );
+    }
   };
 
   const handleSplitCue = (cueId: string) => {
@@ -1607,38 +2231,51 @@ export function App() {
   };
 
   const handleApplyBatchUpdates = useCallback(
-    (updates: Record<string, string>) => {
+    (updates: Record<string, string>, tabId?: string) => {
+      const targetTabId = tabId ?? activeTabIdRef.current;
       const hasNonEmptyUpdate = Object.values(updates).some((v) =>
         Boolean(v?.trim())
       );
-      if (hasNonEmptyUpdate) {
+      if (hasNonEmptyUpdate && targetTabId === activeTabIdRef.current) {
         setOverlayMode((prev) => (prev === "source" ? "target" : prev));
       }
-      setDoc((prev) => {
-        const next: SubtitleDocument = {
-          ...prev,
-          cues: prev.cues.map((cue) => {
-            if (cue.userEdited) return cue;
-            const translated = updates[cue.id];
-            return translated !== undefined
-              ? { ...cue, translatedText: translated }
-              : cue;
-          }),
-        };
-        scheduleProjectPersist(next, false);
-        return next;
-      });
+      setTabs((prevTabs) =>
+        prevTabs.map((tab) => {
+          if (tab.id !== targetTabId) return tab;
+          const nextDoc: SubtitleDocument = {
+            ...tab.doc,
+            cues: tab.doc.cues.map((cue) => {
+              if (cue.userEdited) return cue;
+              const translated = updates[cue.id];
+              return translated !== undefined
+                ? { ...cue, translatedText: translated }
+                : cue;
+            }),
+          };
+          scheduleProjectPersist(nextDoc, false, tab.filePath);
+          return {
+            ...tab,
+            doc: nextDoc,
+            isDirty: true,
+            isEmptyPlaceholder: false,
+          };
+        })
+      );
     },
     [scheduleProjectPersist]
   );
 
   const handleApplyTranslatedDoc = useCallback(
-    (nextDoc: SubtitleDocument) => {
-      commitDocChange(() => nextDoc, { immediatePersist: true });
+    (nextDoc: SubtitleDocument, tabId?: string) => {
+      const targetTabId = tabId ?? activeTabIdRef.current;
+      commitDocChange(() => nextDoc, {
+        tabId: targetTabId,
+        immediatePersist: true,
+      });
       const hasTranslated = nextDoc.cues.some((c) =>
         Boolean(c.translatedText?.trim())
       );
-      if (hasTranslated) {
+      if (hasTranslated && targetTabId === activeTabIdRef.current) {
         setOverlayMode((prev) => (prev === "source" ? "target" : prev));
       }
     },
@@ -1753,6 +2390,24 @@ export function App() {
   );
 
   const isWatch = shellMode === "watch";
+  const isConvert = shellMode === "convert";
+  const isTools = shellMode === "tools";
+  const isConvertOrTools = isConvert || isTools;
+  const openSubtitleTabCount = useMemo(
+    () => tabs.filter((t) => !t.isEmptyPlaceholder || t.doc.cues.length > 0).length,
+    [tabs]
+  );
+
+  const WORKSPACE_MODES = [
+    { id: "watch" as const, label: "Watch", icon: MonitorPlay },
+    { id: "studio" as const, label: "Studio", icon: SlidersHorizontal },
+    { id: "convert" as const, label: "Convert", icon: ArrowLeftRight },
+    { id: "tools" as const, label: "Tools", icon: Wrench },
+  ];
+  const activeWorkspaceMeta =
+    WORKSPACE_MODES.find((m) => m.id === shellMode) ?? WORKSPACE_MODES[1];
+  const ActiveWorkspaceIcon = activeWorkspaceMeta.icon;
+
   const studioLeftWidthClass =
     studioSplitPreset === "compact"
       ? "lg:w-[36%]"
@@ -1774,11 +2429,13 @@ export function App() {
   return (
     <div
       className={`flex flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#0B101B] dark:text-slate-100 ${
-        isWatch && !isFullscreen
-          ? "h-dvh overflow-hidden"
-          : isFullscreen
-            ? "min-h-dvh"
-            : "min-h-dvh lg:h-dvh lg:overflow-hidden"
+        isConvertOrTools
+          ? "min-h-dvh"
+          : isWatch && !isFullscreen
+            ? "h-dvh overflow-hidden"
+            : isFullscreen
+              ? "min-h-dvh"
+              : "min-h-dvh lg:h-dvh lg:overflow-hidden"
       }`}
     >
       {/* Calm Single-Row 48px Header (padded below Android status bar + side cutouts; hidden via CSS in fullscreen) */}
@@ -1797,7 +2454,7 @@ export function App() {
                 <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
                   Subtitle Studio
                 </h1>
-                <span className="hidden truncate text-[11px] text-slate-500 md:inline dark:text-slate-400">
+                <span className="hidden truncate text-[11px] text-slate-500 xl:inline dark:text-slate-400">
                   {doc.cues.length > 0
                     ? `${doc.fileName} · ${doc.cues.length} cues`
                     : "No subtitle loaded"}
@@ -1806,38 +2463,102 @@ export function App() {
             </div>
           </div>
 
-          {/* Center: Single Authoritative Mode Switcher */}
+          {/* Center: Responsive Authoritative 4-Workspace Switcher */}
+          {/* Portrait Phones (< sm): Compact single-button Mode Switcher ▾ dropdown (zero overflow at 360px) */}
+          <div ref={modeMenuRef} className="relative shrink-0 sm:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setModeMenuOpen((prev) => !prev);
+                setOpenMenuOpen(false);
+                setMoreMenuOpen(false);
+              }}
+              aria-expanded={modeMenuOpen}
+              aria-haspopup="menu"
+              aria-label="Switch workspace mode"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-slate-200/70 dark:border-white/10 dark:bg-[#0B101B] dark:text-sky-300 dark:hover:bg-white/8"
+            >
+              <ActiveWorkspaceIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{activeWorkspaceMeta.label}</span>
+              {shellMode === "studio" && openSubtitleTabCount > 1 && (
+                <span className="rounded-full bg-sky-500/18 px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums text-sky-700 dark:text-sky-200">
+                  {openSubtitleTabCount}
+                </span>
+              )}
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </button>
+
+            {modeMenuOpen && (
+              <div
+                data-air-video-controls=""
+                data-air-video-popover="true"
+                role="menu"
+                aria-label="Workspace modes"
+                className="absolute left-1/2 top-full z-50 mt-1.5 w-44 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#182235]"
+              >
+                {WORKSPACE_MODES.map((item) => {
+                  const Icon = item.icon;
+                  const active = shellMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => handleChangeShellMode(item.id)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition ${
+                        active
+                          ? "bg-sky-500/12 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
+                          : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/8"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.id === "studio" && openSubtitleTabCount > 1 && (
+                        <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                          {openSubtitleTabCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Tablets & Desktop (>= sm): Clean 4-item segmented pill */}
           <div
             role="group"
             aria-label="Workspace mode"
-            className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]"
+            className="hidden shrink-0 items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 sm:inline-flex dark:border-white/8 dark:bg-[#0B101B]"
           >
-            <button
-              type="button"
-              onClick={() => handleChangeShellMode("watch")}
-              aria-pressed={isWatch}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition sm:gap-1.5 sm:px-2.5 ${
-                isWatch
-                  ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-              }`}
-            >
-              <MonitorPlay className="h-3.5 w-3.5" />
-              <span>Watch</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeShellMode("studio")}
-              aria-pressed={!isWatch}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition sm:gap-1.5 sm:px-2.5 ${
-                !isWatch
-                  ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Studio</span>
-            </button>
+            {WORKSPACE_MODES.map((item) => {
+              const Icon = item.icon;
+              const active = shellMode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleChangeShellMode(item.id)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition md:gap-1.5 md:px-2.5 ${
+                    active
+                      ? "bg-white text-sky-700 shadow-xs dark:bg-[#182235] dark:text-sky-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                  {item.id === "studio" && openSubtitleTabCount > 1 && (
+                    <span className="rounded-full bg-sky-500/15 px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums text-sky-700 dark:text-sky-300">
+                      {openSubtitleTabCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {/* Right: Uncluttered Action Cluster */}
@@ -1849,6 +2570,7 @@ export function App() {
                 onClick={() => {
                   setOpenMenuOpen((prev) => !prev);
                   setMoreMenuOpen(false);
+                  setModeMenuOpen(false);
                 }}
                 aria-expanded={openMenuOpen}
                 aria-haspopup="menu"
@@ -1857,7 +2579,7 @@ export function App() {
                 className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:px-2.5 dark:text-slate-200 dark:hover:bg-white/8"
               >
                 <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                <span className="hidden sm:inline">Open</span>
+                <span className="hidden md:inline">Open</span>
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
 
@@ -1953,7 +2675,7 @@ export function App() {
               className="relative hidden h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:inline-flex dark:text-slate-200 dark:hover:bg-white/8"
             >
               <Save className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-              <span className="hidden md:inline">Save</span>
+              <span className="hidden lg:inline">Save</span>
               {hasUnsavedEdits && (
                 <span
                   aria-label="Unsaved changes"
@@ -1963,7 +2685,7 @@ export function App() {
             </button>
 
             {/* Compact Undo / Redo Icon Buttons */}
-            <div className="hidden items-center gap-0.5 sm:inline-flex">
+            <div className="hidden items-center gap-0.5 md:inline-flex">
               <button
                 type="button"
                 onClick={handleUndo}
@@ -2005,6 +2727,7 @@ export function App() {
                 onClick={() => {
                   setMoreMenuOpen((prev) => !prev);
                   setOpenMenuOpen(false);
+                  setModeMenuOpen(false);
                 }}
                 aria-expanded={moreMenuOpen}
                 aria-haspopup="menu"
@@ -2077,6 +2800,43 @@ export function App() {
                         Redo
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={doc.cues.length === 0}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        handleChangeShellMode("studio");
+                        setStudioTab("editor");
+                        setFindReplaceOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                    >
+                      <Search className="h-3.5 w-3.5 text-sky-500" />
+                      <span>Find &amp; Replace</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={doc.cues.length === 0}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setSnapshotsOpen(true);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/8"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <History className="h-3.5 w-3.5 text-amber-500" />
+                        <span>Snapshots</span>
+                      </span>
+                      {activeDocSnapshots.length > 0 && (
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                          {activeDocSnapshots.length}
+                        </span>
+                      )}
+                    </button>
                     <div className="my-1 border-t border-slate-200 dark:border-white/8" />
                   </div>
 
@@ -2157,16 +2917,52 @@ export function App() {
         </div>
       )}
 
-      {/* Unified Persistent Layout — VideoViewport NEVER unmounts when switching Watch <-> Studio <-> Fullscreen */}
+      {/* Convert & Tools Workspaces (Watch/Studio <video> stays mounted & hidden underneath so playback state never resets) */}
+      {isConvert && (
+        <section
+          aria-label="Universal Batch Subtitle Converter"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <NativeConvertView
+            studioTabs={tabs}
+            onOpenDocsInStudio={handleOpenDocsInStudio}
+            onSwitchToStudio={() => handleChangeShellMode("studio")}
+            onShowToast={showToast}
+          />
+        </section>
+      )}
+
+      {isTools && (
+        <section
+          aria-label="Subtitle Utility and Repair Toolkit"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <NativeToolsView
+            studioTabs={tabs}
+            activeStudioTabId={activeTab.id}
+            qcProfile={qcProfile}
+            onSelectStudioTab={handleSelectTab}
+            onOpenSubtitleFiles={handleOpenFile}
+            onApplyDocToTab={handleApplyToolDocToTab}
+            onOpenDocsInStudio={handleOpenDocsInStudio}
+            onSwitchToStudio={() => handleChangeShellMode("studio")}
+            onShowToast={showToast}
+          />
+        </section>
+      )}
+
+      {/* Unified Persistent Layout — VideoViewport NEVER unmounts when switching Watch <-> Studio <-> Convert <-> Tools <-> Fullscreen */}
       <main
         className={
-          isFullscreen
-            ? "flex min-h-0 flex-1 flex-col"
-            : `safe-area-main mx-auto flex w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-4 ${
-                isWatch
-                  ? "min-h-0 flex-col"
-                  : "flex-col lg:min-h-0 lg:overflow-hidden"
-              }`
+          isConvertOrTools
+            ? "hidden"
+            : isFullscreen
+              ? "flex min-h-0 flex-1 flex-col"
+              : `safe-area-main mx-auto flex w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-4 ${
+                  isWatch
+                    ? "min-h-0 flex-col"
+                    : "flex-col lg:min-h-0 lg:overflow-hidden"
+                }`
         }
       >
         <div
@@ -2187,7 +2983,7 @@ export function App() {
             <VideoViewport
               adapter={playerAdapter}
               snapshot={playerSnapshot}
-              shellMode={shellMode}
+              shellMode={isWatch ? "watch" : "studio"}
               isFullscreen={isFullscreen}
               supportsFullscreen={displayCapabilities.supportsFullscreen}
               supportsOrientationLock={
@@ -2218,10 +3014,16 @@ export function App() {
                 setStudioVideoCollapsed((prev) => !prev)
               }
               externalOverlayOpen={
+                isConvertOrTools ||
+                modeMenuOpen ||
                 openMenuOpen ||
                 moreMenuOpen ||
                 onboardingOpen ||
                 setupGuideOpen ||
+                findReplaceOpen ||
+                snapshotsOpen ||
+                abModalOpen ||
+                pendingCloseTabId !== null ||
                 streamModalOpen ||
                 exitConfirmOpen ||
                 glossaryOpen ||
@@ -2301,7 +3103,7 @@ export function App() {
             </div>
           </div>
 
-          {/* Option 1 Studio Right Column: Tabbed Editor (N) | Translate Workspace */}
+          {/* Option 1 Studio Right Column: Multi-File Tab Strip + Tabbed Editor (N) | Translate Workspace */}
           <div
             className={
               isWatch || isFullscreen
@@ -2309,16 +3111,79 @@ export function App() {
                 : "flex min-w-0 flex-1 flex-col gap-2.5 lg:h-full lg:min-h-0"
             }
           >
-            {doc.cues.length > 0 && (
-              <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-slate-500 sm:hidden dark:text-slate-400">
-                <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                  {doc.fileName}
-                </span>
-                <span className="shrink-0 font-mono tabular-nums">
-                  {doc.cues.length} cues
-                </span>
+            {/* Slim Multi-File Tab Strip (+ Add Files) */}
+            <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 dark:border-white/8 dark:bg-[#111827]">
+              <div
+                role="tablist"
+                aria-label="Open subtitle files"
+                className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
+              >
+                {tabs.map((tab) => {
+                  const isActive = tab.id === activeTab.id;
+                  const formatBadge = (
+                    tab.doc.sourceFormat || "srt"
+                  ).toUpperCase();
+                  return (
+                    <div
+                      key={tab.id}
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`group inline-flex h-7 max-w-[180px] shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition ${
+                        isActive
+                          ? "border-sky-500/40 bg-sky-500/12 text-sky-900 dark:border-sky-400/40 dark:bg-sky-500/18 dark:text-sky-100"
+                          : "border-transparent bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:bg-white/5 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab(tab.id)}
+                        title={tab.doc.fileName}
+                        className="flex min-w-0 items-center gap-1.5 text-left"
+                      >
+                        <span className="truncate">{tab.doc.fileName}</span>
+                        <span className="shrink-0 rounded bg-slate-200/80 px-1 py-0.2 font-mono text-[9px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                          {formatBadge}
+                        </span>
+                        {tab.isDirty && (
+                          <span
+                            aria-label="Unsaved changes"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                          />
+                        )}
+                      </button>
+
+                      {(tabs.length > 1 || tab.doc.cues.length > 0) && (
+                        <button
+                          type="button"
+                          disabled={isTranslating}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRequestCloseTab(tab.id);
+                          }}
+                          aria-label={`Close ${tab.doc.fileName}`}
+                          title="Close tab"
+                          className="ml-0.5 rounded p-0.5 text-slate-400 transition hover:bg-slate-200/80 hover:text-slate-800 disabled:opacity-35 dark:hover:bg-white/15 dark:hover:text-white"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            )}
+
+              <button
+                type="button"
+                disabled={isTranslating}
+                onClick={() => void handleOpenFile()}
+                title="Add one or more subtitle files as tabs"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+              >
+                <Plus className="h-3 w-3 text-sky-500" />
+                <span>Add Files</span>
+              </button>
+            </div>
+
             {studioEmbeddedNotice && (
               <div
                 role="status"
@@ -2384,7 +3249,7 @@ export function App() {
               </div>
             )}
 
-            {/* Top Tab Strip: Editor (N) | Translate */}
+            {/* Top Tab Strip: Editor (N) | Translate + Compact Find / Snapshots */}
             <div className="flex shrink-0 items-center justify-between gap-2">
               <div
                 role="tablist"
@@ -2430,13 +3295,47 @@ export function App() {
                 </button>
               </div>
 
-              <span className="hidden font-mono text-[11px] tabular-nums text-slate-400 sm:inline">
-                {studioTab === "editor"
-                  ? `${filteredCues.length}/${doc.cues.length} cues`
-                  : isTranslating
-                    ? "Translating…"
-                    : `${doc.cues.filter((c) => Boolean(c.translatedText?.trim())).length}/${doc.cues.length} translated`}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={doc.cues.length === 0}
+                  onClick={() => {
+                    setStudioTab("editor");
+                    setFindReplaceOpen(true);
+                  }}
+                  title="Find & Replace (Ctrl/Cmd+F)"
+                  aria-label="Find and replace"
+                  className="hidden h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 sm:inline-flex dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                >
+                  <Search className="h-3 w-3 text-sky-500" />
+                  <span>Find</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={doc.cues.length === 0}
+                  onClick={() => setSnapshotsOpen(true)}
+                  title="Snapshots & Visual Diff"
+                  aria-label="Snapshots"
+                  className="hidden h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 sm:inline-flex dark:border-white/10 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                >
+                  <History className="h-3 w-3 text-amber-500" />
+                  <span>Snapshots</span>
+                  {activeDocSnapshots.length > 0 && (
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                      {activeDocSnapshots.length}
+                    </span>
+                  )}
+                </button>
+
+                <span className="hidden font-mono text-[11px] tabular-nums text-slate-400 md:inline">
+                  {studioTab === "editor"
+                    ? `${filteredCues.length}/${doc.cues.length}`
+                    : isTranslating
+                      ? "Translating…"
+                      : `${doc.cues.filter((c) => Boolean(c.translatedText?.trim())).length}/${doc.cues.length} tr.`}
+                </span>
+              </div>
             </div>
 
             {/* Editor Panel (kept mounted via CSS hidden so tab switching is instant) */}
@@ -2449,7 +3348,7 @@ export function App() {
                   : "hidden"
               }
             >
-              {/* Single-Row Horizontally Scrollable QC Strip */}
+              {/* Single-Row Horizontally Scrollable QC Strip (Full Web v1.0.8 Filter Parity) */}
               <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 no-scrollbar dark:border-white/8 dark:bg-[#111827]">
                 <select
                   aria-label="QC preset"
@@ -2468,13 +3367,24 @@ export function App() {
 
                 <button
                   type="button"
-                  disabled={isTranslating}
+                  disabled={isTranslating || doc.cues.length === 0}
                   onClick={handleAutoRepair}
                   title="Fix overlapping & reversed timestamps"
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
                 >
                   <Wrench className="h-3 w-3 text-amber-500" />
                   <span>Auto-Repair</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isTranslating || doc.cues.length === 0}
+                  onClick={handleSmartWrap}
+                  title="Linguistic 2-line wrap & normalize ... to … (Undoable)"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
+                >
+                  <WrapText className="h-3 w-3 text-emerald-500" />
+                  <span>Smart Wrap</span>
                 </button>
 
                 <button
@@ -2499,51 +3409,115 @@ export function App() {
 
                 {(
                   [
-                    { id: "all", label: "All", count: doc.cues.length },
-                    { id: "flagged", label: "Flagged", count: qcCounts.flagged },
+                    {
+                      id: "all",
+                      label: "All",
+                      count: doc.cues.length,
+                      tone: "neutral",
+                    },
+                    {
+                      id: "flagged",
+                      label: "Flagged",
+                      count: qcCounts.flagged,
+                      tone: "amber",
+                    },
                     {
                       id: "high-cps",
                       label: "High CPS",
                       count: qcCounts.highCps,
+                      tone: "amber",
                     },
                     {
                       id: "too-long",
                       label: "Too Long",
                       count: qcCounts.tooLong,
+                      tone: "amber",
                     },
                     {
                       id: "overlap",
                       label: "Overlaps",
                       count: qcCounts.overlap,
+                      tone: "rose",
+                    },
+                    {
+                      id: "invalid-timing",
+                      label: "Invalid Timing",
+                      count: qcCounts.invalidTiming,
+                      tone: "rose",
+                    },
+                    {
+                      id: "duration-gap",
+                      label: "Duration/Gap",
+                      count: qcCounts.durationGap,
+                      tone: "amber",
+                    },
+                    {
+                      id: "glossary-drift",
+                      label: "Glossary Drift",
+                      count: qcCounts.glossaryDrift,
+                      tone: "rose",
                     },
                     {
                       id: "glossary-mismatch",
-                      label: "Glossary",
+                      label: "Term Lock",
                       count: qcCounts.glossaryMismatch,
+                      tone: "rose",
+                    },
+                    {
+                      id: "tag-mismatch",
+                      label: "Tag Mismatch",
+                      count: qcCounts.tagMismatch,
+                      tone: "rose",
                     },
                     {
                       id: "empty-translation",
-                      label: "Untranslated",
+                      label: "Missing Target",
                       count: qcCounts.emptyTranslation,
+                      tone: "neutral",
+                    },
+                    {
+                      id: "locked",
+                      label: "Locked",
+                      count: qcCounts.locked,
+                      tone: "emerald",
+                    },
+                    {
+                      id: "warnings",
+                      label: "Parse Warnings",
+                      count: qcCounts.warnings,
+                      tone: "amber",
                     },
                   ] as const
-                ).map((pill) => (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setQcFilter(pill.id)}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                      qcFilter === pill.id
-                        ? "bg-sky-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/10"
-                    }`}
-                  >
-                    <span>{pill.label}</span>
-                    <span className="font-mono text-[10px] tabular-nums opacity-80">
-                      {pill.count}
-                    </span>
-                  </button>
-                ))}
+                ).map((pill) => {
+                  const isActive = qcFilter === pill.id;
+                  const hasAlert = pill.count > 0 && pill.id !== "all";
+                  const isSubdued = pill.count === 0 && pill.id !== "all";
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setQcFilter(pill.id)}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                        isActive
+                          ? "bg-sky-600 text-white"
+                          : hasAlert && pill.tone === "rose"
+                            ? "bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                            : hasAlert && pill.tone === "amber"
+                              ? "bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                              : hasAlert && pill.tone === "emerald"
+                                ? "bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                                : `bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/10 ${
+                                    isSubdued ? "opacity-65" : ""
+                                  }`
+                      }`}
+                    >
+                      <span>{pill.label}</span>
+                      <span className="font-mono text-[10px] tabular-nums opacity-80">
+                        {pill.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <NativeCueGrid
@@ -2552,6 +3526,7 @@ export function App() {
                 totalCueCount={doc.cues.length}
                 qcByCueId={qcSummary.byCueId}
                 activeCueId={activeCue?.id ?? null}
+                highlightedCueId={highlightedCueId}
                 playingCueIds={playingCueIds}
                 loopingCueId={loopActiveCue ? (activeCue?.id ?? null) : null}
                 followPlayback={followPlayback}
@@ -2582,6 +3557,8 @@ export function App() {
             >
               <NativeTranslatePanel
                 doc={doc}
+                openTabs={tabs}
+                activeTabId={activeTab.id}
                 qcProfile={qcProfile}
                 termLockTerms={activeTerms}
                 termLockEnabled={termLockEnabled}
@@ -2589,8 +3566,13 @@ export function App() {
                 initialSettings={deviceSettings}
                 settingsSyncNonce={settingsSyncNonce}
                 extractBanner={extractTranslateBanner}
+                abModalOpen={abModalOpen}
                 onDismissExtractBanner={() => setExtractTranslateBanner(null)}
                 onOpenSetupGuide={() => openSetupGuide("translation")}
+                onAbModalOpenChange={setAbModalOpen}
+                onCreateAutoSnapshot={(tabId, label) => {
+                  captureSnapshot(tabId, label, "auto");
+                }}
                 onSetTranslating={setIsTranslating}
                 onApplyBatchUpdates={handleApplyBatchUpdates}
                 onApplyTranslatedDoc={handleApplyTranslatedDoc}
@@ -2663,6 +3645,51 @@ export function App() {
         </div>
       )}
 
+      {/* Inline Unsaved Tab Close Confirmation Dialog (never window.confirm) */}
+      {pendingCloseTab && (
+        <div
+          data-air-video-controls=""
+          data-gesture-ignore="true"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Close unsaved subtitle tab"
+          onClick={() => setPendingCloseTabId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#111827]"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Close “{pendingCloseTab.doc.fileName}”?
+              </h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                This tab has unsaved edits. Close it anyway or keep editing to
+                save/export first.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setPendingCloseTabId(null)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                Keep Open
+              </button>
+              <button
+                type="button"
+                onClick={() => performCloseTab(pendingCloseTab.id)}
+                className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
+              >
+                Close Tab
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Android Back Double-Check Exit Confirmation Dialog */}
       {exitConfirmOpen && (
         <div
@@ -2691,7 +3718,7 @@ export function App() {
               </div>
             </div>
 
-            {hasUnsavedEdits && (
+            {anyUnsavedEdits && (
               <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                 You have unsaved subtitle changes. Local auto-save keeps your
                 project, or stay to save/export first.
@@ -2723,6 +3750,28 @@ export function App() {
       )}
 
       {/* Modals */}
+      <NativeFindReplaceModal
+        open={findReplaceOpen}
+        doc={doc}
+        isTranslating={isTranslating}
+        onClose={() => setFindReplaceOpen(false)}
+        onJumpToCue={handleJumpToMatchedCue}
+        onHighlightCue={setHighlightedCueId}
+        onApplyReplacement={handleApplyFindReplace}
+      />
+
+      <NativeSnapshotsModal
+        open={snapshotsOpen}
+        doc={doc}
+        snapshots={activeDocSnapshots}
+        isTranslating={isTranslating}
+        onClose={() => setSnapshotsOpen(false)}
+        onCreateSnapshot={handleCreateManualSnapshot}
+        onRestoreSnapshot={handleRestoreSnapshot}
+        onDeleteSnapshot={handleDeleteSnapshot}
+        onClearAutoSnapshots={handleClearAutoSnapshots}
+      />
+
       <NativeGlossaryModal
         open={glossaryOpen}
         glossaries={glossaries}
@@ -2742,8 +3791,8 @@ export function App() {
         activeCue={activeCue}
         onClose={() => setExportOpen(false)}
         onExportSaved={(filePath, fileName) => {
-          if (filePath) setCurrentFilePath(filePath);
-          setHasUnsavedEdits(false);
+          if (filePath) setCurrentFilePath(filePath, activeTab.id);
+          setHasUnsavedEdits(false, activeTab.id);
           showToast(`Exported ${fileName ?? doc.fileName}`);
         }}
       />

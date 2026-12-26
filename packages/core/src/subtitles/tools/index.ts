@@ -58,3 +58,28 @@ export {
   type SplitCueInListResult,
   type SplitCueOptions,
 } from "./edit";
+
+export {
+  analyzeFindMatches,
+  buildFindReplaceRegex,
+  escapeFindReplaceRegExp,
+  replaceAllInDocument,
+  replaceInCue,
+  type FindReplaceAnalysis,
+  type FindReplaceCueMatch,
+  type FindReplaceOptions,
+  type FindReplaceScope,
+  type ReplaceResult,
+} from "./findReplace";
+
+export {
+  DEFAULT_MAX_SNAPSHOTS,
+  computeDocumentCueDiff,
+  createDocumentSnapshot,
+  pruneSnapshots,
+  summarizeSnapshotDiff,
+  type CueDiffRow,
+  type DocumentSnapshotKind,
+  type DocumentSnapshotRecord,
+  type SnapshotDiffSummary,
+} from "./snapshots";

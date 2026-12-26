@@ -5,3 +5,6 @@ export * from "./playerAdapter";
 export * from "./mkvBridge";
 export * from "./displayControl";
 export * from "./setupGuide";
+export * from "./translationLog";
+export * from "./workspaceTabs";
+export * from "./convertArchive";

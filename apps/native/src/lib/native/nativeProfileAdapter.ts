@@ -14,6 +14,11 @@ import {
   type StudioProfile,
 } from "@subtitle-studio/core/storage";
 import type { MtProviderConfig, ProviderConfig } from "@subtitle-studio/core/ai";
+import {
+  DEFAULT_MAX_SNAPSHOTS,
+  pruneSnapshots,
+  type DocumentSnapshotRecord,
+} from "@subtitle-studio/core/subtitles";
 import { isTauriRuntime } from "../tauriRuntime";
 import { DEFAULT_OLLAMA_BASE_URL, normalizeOllamaBaseUrl } from "./nativeHttp";
 
@@ -742,6 +747,52 @@ export class NativeProfileStorageAdapter implements ProfileStorageAdapter {
     }
     await this.bridge.writeJson("root", "settings", JSON.stringify(merged));
     return merged;
+  }
+
+  // ---- Atomic Per-Document Snapshots (reusing Rust storage.rs `snapshots` namespace) ----
+
+  async listSnapshots(docId: string): Promise<DocumentSnapshotRecord[]> {
+    const key = sanitizeStorageKey(docId);
+    try {
+      const raw = await this.bridge.readJson("snapshots", key);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as {
+        snapshots?: DocumentSnapshotRecord[];
+      };
+      if (!Array.isArray(parsed.snapshots)) return [];
+      const valid = parsed.snapshots.filter(
+        (s): s is DocumentSnapshotRecord =>
+          Boolean(s) &&
+          typeof s === "object" &&
+          typeof s.id === "string" &&
+          typeof s.label === "string" &&
+          typeof s.createdAt === "number" &&
+          Boolean(s.doc) &&
+          Array.isArray(s.doc.cues)
+      );
+      return pruneSnapshots(valid, DEFAULT_MAX_SNAPSHOTS);
+    } catch {
+      return [];
+    }
+  }
+
+  async saveSnapshots(
+    docId: string,
+    snapshots: DocumentSnapshotRecord[],
+    maxSnapshots = DEFAULT_MAX_SNAPSHOTS
+  ): Promise<DocumentSnapshotRecord[]> {
+    const key = sanitizeStorageKey(docId);
+    const pruned = pruneSnapshots(snapshots, maxSnapshots);
+    await this.bridge.writeJson(
+      "snapshots",
+      key,
+      JSON.stringify({ docId, snapshots: pruned })
+    );
+    return pruned;
+  }
+
+  async deleteSnapshotsForDoc(docId: string): Promise<void> {
+    await this.bridge.deleteJson("snapshots", sanitizeStorageKey(docId));
   }
 }
 

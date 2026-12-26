@@ -106,6 +106,7 @@ const KEYBOARD_SHORTCUTS: readonly { keys: string; action: string }[] = [
   { keys: "← / →", action: "Seek back / forward 5 seconds" },
   { keys: "Shift + ← / →", action: "Fine seek nudge ±0.5s" },
   { keys: "↑ / ↓", action: "Adjust volume ±5%" },
+  { keys: "Ctrl / ⌘ + F", action: "Find & Replace in Studio" },
   { keys: "Ctrl / ⌘ + Z", action: "Undo subtitle edit" },
   { keys: "Ctrl / ⌘ + Shift + Z", action: "Redo subtitle edit" },
 ];
@@ -856,19 +857,20 @@ export function SetupGuideModal({
                   </div>
                 )}
 
-                {/* QC Auto-Repair & Bilingual Export Tips */}
+                {/* Convert, Tools, QC & Bilingual Export Tips */}
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/8 dark:bg-[#0B101B]">
                     <div className="flex items-center gap-1.5">
                       <Wrench className="h-3.5 w-3.5 text-amber-500" />
                       <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
-                        QC &amp; Auto-Repair
+                        Tools &amp; Auto-Repair
                       </h4>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                      Filter flagged lines by High CPS, Overlaps, or Glossary
-                      warnings in Studio, then tap <strong>Auto-Repair</strong>{" "}
-                      to fix overlapping or reversed timestamps in one click.
+                      Open the <strong>Tools</strong> workspace for Global Time
+                      Shift, FPS Conversion, Two-Point Drift Sync, SDH &amp; Tag
+                      Cleaner, and Dual-Subtitle Merger — every Apply to
+                      Workspace saves an automatic Snapshot + Undo step.
                     </p>
                   </div>
 
@@ -876,14 +878,15 @@ export function SetupGuideModal({
                     <div className="flex items-center gap-1.5">
                       <Download className="h-3.5 w-3.5 text-sky-500" />
                       <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
-                        Bilingual Export
+                        Batch Convert &amp; Bilingual Export
                       </h4>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                      Tap <strong>Export</strong> to save clean{" "}
-                      <code>.srt</code>, <code>.vtt</code>, or styled bilingual{" "}
-                      <code>.ass</code> subtitles with both original and
-                      translated lines stacked.
+                      Use <strong>Convert</strong> to batch-convert subtitles
+                      across 12 formats with ZIP export, or tap{" "}
+                      <strong>Export</strong> in Studio for clean{" "}
+                      <code>.srt</code>, <code>.vtt</code>, and styled bilingual{" "}
+                      <code>.ass</code> files.
                     </p>
                   </div>
                 </div>

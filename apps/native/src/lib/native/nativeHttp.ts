@@ -1,6 +1,7 @@
 import { fetch as tauriPluginFetch } from "@tauri-apps/plugin-http";
 import {
   callProvider,
+  compareEnginesOnSample,
   fetchProviderModels,
   polishTranslatedDocument,
   testMtConnection,
@@ -11,6 +12,8 @@ import {
   type AiCompletionResult,
   type AiMessage,
   type CallProviderOptions,
+  type CompareEnginesParams,
+  type CompareEnginesResult,
   type ConnectionTestResult,
   type MtBatchResult,
   type MtProviderConfig,
@@ -437,6 +440,28 @@ export function polishTranslatedDocumentDirect(
     ...(params.mtConfig
       ? { mtConfig: { ...params.mtConfig, useProxy: false } }
       : {}),
+    callFn: (cfg, messages, opts) =>
+      callProvider(cfg, messages, { ...opts, fetchFn }),
+    translateBatchFn: (texts, src, trg, cfg, opts) =>
+      translateBatchWithMt(
+        texts,
+        src,
+        trg,
+        { ...cfg, useProxy: false },
+        { ...opts, fetchFn, bypassProxy: true }
+      ),
+  });
+}
+
+export function compareEnginesOnSampleDirect(
+  params: Omit<CompareEnginesParams, "callFn" | "translateBatchFn" | "fetchFn">,
+  deps: NativeHttpDeps = {}
+): Promise<CompareEnginesResult> {
+  const fetchFn = createNativeFetch(deps);
+  return compareEnginesOnSample({
+    ...params,
+    mtConfig: { ...params.mtConfig, useProxy: false },
+    fetchFn,
     callFn: (cfg, messages, opts) =>
       callProvider(cfg, messages, { ...opts, fetchFn }),
     translateBatchFn: (texts, src, trg, cfg, opts) =>

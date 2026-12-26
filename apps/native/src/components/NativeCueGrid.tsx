@@ -29,6 +29,7 @@ export interface NativeCueGridProps {
   totalCueCount: number;
   qcByCueId: Record<string, CueQcResult>;
   activeCueId: string | null;
+  highlightedCueId?: string | null;
   playingCueIds?: Set<string>;
   loopingCueId?: string | null;
   followPlayback?: boolean;
@@ -52,13 +53,13 @@ const QC_ISSUE_LABELS: Record<string, string> = {
   "high-cps": "High CPS",
   "too-long": "Too Long",
   "too-many-lines": "3+ Lines",
-  "empty-translation": "Untranslated",
+  "empty-translation": "Missing Target",
   "tag-mismatch": "Tag Mismatch",
   "duration-too-short": "Too Short",
   "duration-too-long": "Too Long Dur",
   "gap-too-small": "Small Gap",
-  "glossary-drift": "Term Drift",
-  "glossary-mismatch": "Glossary",
+  "glossary-drift": "Glossary Drift",
+  "glossary-mismatch": "Term Lock",
 };
 
 export function NativeCueGrid({
@@ -67,6 +68,7 @@ export function NativeCueGrid({
   totalCueCount,
   qcByCueId,
   activeCueId,
+  highlightedCueId = null,
   playingCueIds,
   loopingCueId,
   followPlayback = false,
@@ -222,11 +224,15 @@ export function NativeCueGrid({
           const docIndex = allCueIndexById.get(cue.id) ?? virtualRow.index;
           const qc = qcByCueId[cue.id];
           const isSelected = cue.id === activeCueId;
+          const isHighlighted = cue.id === highlightedCueId;
           const isPlayingCue = Boolean(playingCueIds?.has(cue.id));
           const isLoopingThisCue = loopingCueId === cue.id;
           const splittable = !isTranslating && canSplitCue(cue);
           const mergeable = !isTranslating && docIndex < totalCueCount - 1;
           const hasIssues = Boolean(qc && qc.issues.length > 0);
+          const hasParseWarnings = Boolean(
+            cue.warnings && cue.warnings.length > 0
+          );
           const hasGlossaryHints = Boolean(
             qc?.glossaryMismatches && qc.glossaryMismatches.length > 0
           );
@@ -248,11 +254,13 @@ export function NativeCueGrid({
               <div
                 onClick={() => onSelectCue(cue.id)}
                 className={`rounded-xl border px-3 py-2.5 transition ${
-                  isPlayingCue
-                    ? "border-sky-500/70 bg-sky-50/60 ring-1 ring-sky-500/30 dark:border-sky-400/70 dark:bg-[#142038] dark:ring-sky-400/25"
-                    : isSelected
-                      ? "border-indigo-500/50 bg-white shadow-xs dark:border-indigo-400/50 dark:bg-[#151F33]"
-                      : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
+                  isHighlighted
+                    ? "border-amber-500/80 bg-amber-50/70 ring-2 ring-amber-500/35 dark:border-amber-400/75 dark:bg-amber-950/25 dark:ring-amber-400/30"
+                    : isPlayingCue
+                      ? "border-sky-500/70 bg-sky-50/60 ring-1 ring-sky-500/30 dark:border-sky-400/70 dark:bg-[#142038] dark:ring-sky-400/25"
+                      : isSelected
+                        ? "border-indigo-500/50 bg-white shadow-xs dark:border-indigo-400/50 dark:bg-[#151F33]"
+                        : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
                 }`}
               >
                 {/* Compact Row Header: index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
@@ -295,7 +303,11 @@ export function NativeCueGrid({
                         <span
                           key={issue}
                           className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-                            issue === "glossary-mismatch"
+                            issue === "glossary-mismatch" ||
+                            issue === "glossary-drift" ||
+                            issue === "tag-mismatch" ||
+                            issue === "invalid-timing" ||
+                            issue === "overlap"
                               ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                               : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                           }`}
@@ -307,6 +319,19 @@ export function NativeCueGrid({
                           {QC_ISSUE_LABELS[issue] ?? issue}
                         </span>
                       ))}
+
+                    {hasParseWarnings && (
+                      <span
+                        title={cue.warnings?.map((w) => w.message).join("; ")}
+                        className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                      >
+                        <AlertTriangle
+                          className="h-2.5 w-2.5"
+                          aria-hidden="true"
+                        />
+                        Parse Warning
+                      </span>
+                    )}
                   </div>
 
                   {/* Crisp Icon Row Actions (comfortable touch sizing on phones) */}

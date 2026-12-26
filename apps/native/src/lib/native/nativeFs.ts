@@ -1,5 +1,5 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { readFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { isTauriRuntime } from "../tauriRuntime";
 import { resolveNativeDisplayName } from "./displayControl";
 
@@ -69,11 +69,21 @@ export interface SaveSubtitleResult {
   error?: string;
 }
 
+export interface SaveBinaryResult {
+  saved: boolean;
+  path?: string;
+  fileName?: string;
+  cancelled?: boolean;
+  isAndroidContentUriError?: boolean;
+  error?: string;
+}
+
 export interface NativeFsDeps {
   isTauri?: () => boolean;
   openDialog?: typeof openDialog;
   saveDialog?: typeof saveDialog;
   readFile?: typeof readFile;
+  writeFile?: typeof writeFile;
   writeTextFile?: typeof writeTextFile;
   resolveDisplayName?: (uri: string) => Promise<string | null>;
 }
@@ -218,6 +228,108 @@ export async function openSubtitleFile(
   };
 }
 
+export interface OpenedSubtitleFileItem {
+  bytes: Uint8Array;
+  fileName: string;
+  filePath?: string;
+}
+
+export type OpenSubtitleFilesResult =
+  | { cancelled: true }
+  | { cancelled: false; files: OpenedSubtitleFileItem[] };
+
+function openSubtitlesInBrowserMultiple(): Promise<OpenSubtitleFilesResult> {
+  if (typeof document === "undefined") {
+    return Promise.resolve({ cancelled: true });
+  }
+
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = SUBTITLE_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
+    let settled = false;
+
+    const finish = (result: OpenSubtitleFilesResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    input.addEventListener("change", () => {
+      const selected = input.files ? Array.from(input.files) : [];
+      if (selected.length === 0) {
+        finish({ cancelled: true });
+        return;
+      }
+      Promise.all(
+        selected.map(async (file) => ({
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          fileName: file.name,
+        }))
+      )
+        .then((files) => finish({ cancelled: false, files }))
+        .catch(() => finish({ cancelled: true }));
+    });
+
+    input.addEventListener("cancel", () => finish({ cancelled: true }));
+    input.click();
+  });
+}
+
+/**
+ * Open one or more subtitle files via native multi-select OS dialog + binary readFile
+ * (preserving raw bytes for encoding detection), falling back cleanly to `<input multiple>` in browser preview.
+ */
+export async function openSubtitleFiles(
+  deps: NativeFsDeps = {}
+): Promise<OpenSubtitleFilesResult> {
+  const inTauri = deps.isTauri ? deps.isTauri() : isTauriRuntime();
+  if (!inTauri) {
+    return openSubtitlesInBrowserMultiple();
+  }
+
+  const runOpen = deps.openDialog ?? openDialog;
+  const runRead = deps.readFile ?? readFile;
+  const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
+
+  const selected = await runOpen({
+    multiple: true,
+    directory: false,
+    title: "Add Subtitle Files",
+    filters: [
+      {
+        name: "Subtitle Files",
+        extensions: [...SUBTITLE_FILE_EXTENSIONS],
+      },
+    ],
+  });
+
+  if (!selected) {
+    return { cancelled: true };
+  }
+
+  const paths = Array.isArray(selected) ? selected : [selected];
+  if (paths.length === 0) {
+    return { cancelled: true };
+  }
+
+  const files: OpenedSubtitleFileItem[] = [];
+  for (const filePath of paths) {
+    const bytes = await runRead(filePath);
+    const resolvedName = filePath.startsWith("content://")
+      ? await runResolveName(filePath)
+      : null;
+    files.push({
+      bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+      fileName: resolvedName || extractBaseFileName(filePath),
+      filePath,
+    });
+  }
+
+  return { cancelled: false, files };
+}
+
 /**
  * Save or export subtitle text via native OS Save dialog + writeTextFile.
  * - Quick-saves to `currentPath` when available on desktop (non-content:// path)
@@ -290,6 +402,111 @@ export async function saveSubtitleFile(
       error: isContentUri
         ? `Android storage URI write was blocked (${rawMsg}). Use "Save As" to pick a writable folder in Downloads/Documents or copy the preview output.`
         : `Failed to write subtitle file: ${rawMsg}`,
+    };
+  }
+}
+
+function saveBinaryInBrowser(
+  bytes: Uint8Array,
+  suggestedFilename: string
+): SaveBinaryResult {
+  if (typeof document === "undefined" || typeof URL === "undefined") {
+    return {
+      saved: false,
+      error: "Browser download API is unavailable in this environment.",
+    };
+  }
+
+  const safeName = sanitizeExportFileName(suggestedFilename);
+  const mimeType = safeName.toLowerCase().endsWith(".zip")
+    ? "application/zip"
+    : "application/octet-stream";
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = safeName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    return { saved: true, cancelled: false, fileName: safeName };
+  } catch (err) {
+    return {
+      saved: false,
+      cancelled: false,
+      error: err instanceof Error ? err.message : "Failed to trigger binary download.",
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Save raw binary bytes (such as batch ZIP archives) via native OS Save dialog +
+ * `@tauri-apps/plugin-fs` `writeFile`, handling Android SAF `content://` save URIs
+ * and falling back cleanly to a Blob download in browser preview mode.
+ */
+export async function saveBinaryFile(
+  bytes: Uint8Array,
+  suggestedFilename: string,
+  filterLabel = "ZIP Archive",
+  extensions: string[] = ["zip"],
+  deps: NativeFsDeps = {}
+): Promise<SaveBinaryResult> {
+  const safeName = sanitizeExportFileName(suggestedFilename);
+  const inTauri = deps.isTauri ? deps.isTauri() : isTauriRuntime();
+  if (!inTauri) {
+    return saveBinaryInBrowser(bytes, safeName);
+  }
+
+  const runSave = deps.saveDialog ?? saveDialog;
+  const runWriteFile = deps.writeFile ?? writeFile;
+
+  const cleanExts =
+    extensions.length > 0
+      ? extensions.map((ext) => ext.replace(/^\./, "").toLowerCase()).filter(Boolean)
+      : ["zip"];
+
+  const targetPath = await runSave({
+    title: `Save ${filterLabel}`,
+    defaultPath: safeName,
+    filters: [
+      {
+        name: filterLabel,
+        extensions: cleanExts,
+      },
+    ],
+  });
+
+  if (!targetPath) {
+    return { saved: false, cancelled: true };
+  }
+
+  try {
+    await runWriteFile(targetPath, bytes);
+    return {
+      saved: true,
+      cancelled: false,
+      path: targetPath,
+      fileName: extractBaseFileName(targetPath),
+    };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const isContentUri =
+      targetPath.startsWith("content://") ||
+      /content:\/\/|saf|permission denied|read-only/i.test(rawMsg);
+
+    return {
+      saved: false,
+      cancelled: false,
+      path: targetPath,
+      isAndroidContentUriError: isContentUri,
+      error: isContentUri
+        ? `Android storage URI write was blocked (${rawMsg}). Pick a writable folder in Downloads/Documents when saving the archive.`
+        : `Failed to write binary file: ${rawMsg}`,
     };
   }
 }

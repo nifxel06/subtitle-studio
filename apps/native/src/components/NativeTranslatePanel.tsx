@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LANGUAGE_CATALOG,
   MT_PROVIDER_META,
@@ -6,6 +6,7 @@ import {
   buildDefaultMtConfig,
   findLanguageByCodeOrName,
   searchLanguages,
+  type CompareEnginesResult,
   type MtProviderConfig,
   type MtProviderId,
   type ProviderConfig,
@@ -13,10 +14,19 @@ import {
   type TranslationProgressEvent,
 } from "@subtitle-studio/core/ai";
 import type { GlossaryTerm } from "@subtitle-studio/core/glossary";
-import type { QcProfileId, SubtitleDocument } from "@subtitle-studio/core/subtitles";
 import {
+  QC_PROFILES,
+  type QcProfileId,
+  type SubtitleDocument,
+} from "@subtitle-studio/core/subtitles";
+import {
+  ArrowDown,
+  Check,
   CheckCircle2,
+  Copy,
+  FlaskConical,
   Languages,
+  Layers,
   Loader2,
   Lock,
   Play,
@@ -24,21 +34,35 @@ import {
   Server,
   Sparkles,
   Square,
+  Terminal,
+  Trash2,
   X,
 } from "lucide-react";
 import {
   DEFAULT_OLLAMA_BASE_URL,
   LOCAL_AI_PRESETS,
+  appendTranslationLogEntry,
   buildOllamaOpenAiBaseUrl,
+  compareEnginesOnSampleDirect,
+  createTranslationLogEntry,
   fetchLocalAiModels,
+  filterTranslationLogEntries,
+  formatLogTimestamp,
+  formatTranslationLogForCopy,
+  getBatchTranslationQueue,
   polishTranslatedDocumentDirect,
   testMtDirect,
   testProviderDirect,
   translateDocumentDirect,
   translateDocumentWithMtDirect,
+  truncateLogSnippet,
+  type LiveTranslationLogEntry,
   type NativeDeviceSettings,
+  type NativeStudioTab,
   type OllamaModelInfo,
+  type TranslationLogFilter,
 } from "../lib/native";
+import { NativeAbPreviewModal } from "./NativeAbPreviewModal";
 
 export type NativeTranslateEngineMode = "ollama" | "ai" | "mt" | "hybrid";
 
@@ -50,6 +74,8 @@ export interface ExtractedTranslateBanner {
 
 export interface NativeTranslatePanelProps {
   doc: SubtitleDocument;
+  openTabs: NativeStudioTab[];
+  activeTabId: string;
   qcProfile: QcProfileId;
   termLockTerms: GlossaryTerm[];
   termLockEnabled: boolean;
@@ -57,11 +83,14 @@ export interface NativeTranslatePanelProps {
   initialSettings?: NativeDeviceSettings;
   settingsSyncNonce?: number;
   extractBanner?: ExtractedTranslateBanner | null;
+  abModalOpen?: boolean;
   onDismissExtractBanner?: () => void;
   onOpenSetupGuide?: () => void;
+  onAbModalOpenChange?: (open: boolean) => void;
+  onCreateAutoSnapshot?: (tabId: string, label: string) => void;
   onSetTranslating: (running: boolean) => void;
-  onApplyBatchUpdates: (updates: Record<string, string>) => void;
-  onApplyTranslatedDoc: (doc: SubtitleDocument) => void;
+  onApplyBatchUpdates: (updates: Record<string, string>, tabId?: string) => void;
+  onApplyTranslatedDoc: (doc: SubtitleDocument, tabId?: string) => void;
   onSaveDeviceSettings: (settings: NativeDeviceSettings) => void;
 }
 
@@ -243,6 +272,8 @@ function LanguageSearchInput({
 
 export function NativeTranslatePanel({
   doc,
+  openTabs,
+  activeTabId,
   qcProfile,
   termLockTerms,
   termLockEnabled,
@@ -250,8 +281,11 @@ export function NativeTranslatePanel({
   initialSettings,
   settingsSyncNonce = 0,
   extractBanner,
+  abModalOpen: controlledAbModalOpen,
   onDismissExtractBanner,
   onOpenSetupGuide,
+  onAbModalOpenChange,
+  onCreateAutoSnapshot,
   onSetTranslating,
   onApplyBatchUpdates,
   onApplyTranslatedDoc,
@@ -317,6 +351,42 @@ export function NativeTranslatePanel({
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null);
   const [progress, setProgress] = useState<TranslationProgressEvent | null>(null);
   const [runMessage, setRunMessage] = useState<string | null>(null);
+  const [batchAllTabs, setBatchAllTabs] = useState(false);
+  const [batchTabProgress, setBatchTabProgress] = useState<{
+    index: number;
+    total: number;
+    fileName: string;
+  } | null>(null);
+
+  // Live Translation Log console state
+  const [logEntries, setLogEntries] = useState<LiveTranslationLogEntry[]>([]);
+  const [logFilter, setLogFilter] = useState<TranslationLogFilter>("all");
+  const [logCopied, setLogCopied] = useState(false);
+  const [logPinnedToBottom, setLogPinnedToBottom] = useState(true);
+  const logContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // A/B 15-Cue Preview modal state (controlled by parent when provided)
+  const [localAbModalOpen, setLocalAbModalOpen] = useState(false);
+  const abModalOpen = controlledAbModalOpen ?? localAbModalOpen;
+  const [abLoading, setAbLoading] = useState(false);
+  const [abResult, setAbResult] = useState<CompareEnginesResult | null>(null);
+  const [abError, setAbError] = useState<string | null>(null);
+  const abAbortRef = useRef<AbortController | null>(null);
+
+  const setAbModalVisible = useCallback(
+    (open: boolean) => {
+      setLocalAbModalOpen(open);
+      onAbModalOpenChange?.(open);
+    },
+    [onAbModalOpenChange]
+  );
+
+  // Abort in-flight A/B preview if modal is dismissed externally (e.g. Android Back button)
+  useEffect(() => {
+    if (!abModalOpen) {
+      abAbortRef.current?.abort();
+    }
+  }, [abModalOpen]);
 
   // Sync external updates (hydration or OnboardingWizard completion) without clobbering local edits
   const [lastSyncedNonce, setLastSyncedNonce] = useState(settingsSyncNonce);
@@ -378,6 +448,65 @@ export function NativeTranslatePanel({
 
   const abortRef = useRef<AbortController | null>(null);
 
+  const appendLog = useCallback(
+    (entry: Parameters<typeof createTranslationLogEntry>[0]) => {
+      setLogEntries((prev) =>
+        appendTranslationLogEntry(prev, createTranslationLogEntry(entry))
+      );
+    },
+    []
+  );
+
+  // Smart auto-scroll to newest log entries unless the user scrolled up manually
+  const visibleLogEntries = useMemo(
+    () => filterTranslationLogEntries(logEntries, logFilter),
+    [logEntries, logFilter]
+  );
+
+  const issueLogCount = useMemo(
+    () =>
+      logEntries.filter((e) => e.level === "warn" || e.level === "error")
+        .length,
+    [logEntries]
+  );
+
+  useEffect(() => {
+    if (!logPinnedToBottom) return;
+    const el = logContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [visibleLogEntries.length, logPinnedToBottom]);
+
+  const handleLogScroll = () => {
+    const el = logContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setLogPinnedToBottom(distanceFromBottom <= 24);
+  };
+
+  const handleJumpLogToLatest = () => {
+    setLogPinnedToBottom(true);
+    const el = logContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+
+  const handleCopyLog = async () => {
+    if (logEntries.length === 0) return;
+    const text = formatTranslationLogForCopy(logEntries);
+    try {
+      await navigator.clipboard.writeText(text);
+      setLogCopied(true);
+      setTimeout(() => setLogCopied(false), 1800);
+    } catch {
+      appendLog({
+        level: "warn",
+        message: "Clipboard copy unavailable in this environment.",
+      });
+    }
+  };
+
   const buildAiConfig = (): ProviderConfig => {
     if (mode === "ollama") {
       return {
@@ -411,6 +540,17 @@ export function NativeTranslatePanel({
       ...(mtRegion.trim() ? { region: mtRegion.trim() } : {}),
       ...(mtBaseUrl.trim() ? { baseUrl: mtBaseUrl.trim() } : {}),
     };
+  };
+
+  const describeEngineLabel = (): string => {
+    if (mode === "mt") return MT_PROVIDER_META[mtProvider].label;
+    if (mode === "ollama") {
+      return `Local AI (${ollamaModel.trim() || "qwen3:14b"})`;
+    }
+    if (mode === "hybrid") {
+      return `Hybrid (${MT_PROVIDER_META[mtProvider].label} + ${aiProvider}/${aiModel.trim() || PROVIDER_DEFAULTS[aiProvider].defaultModel})`;
+    }
+    return `BYOK AI (${aiProvider}/${aiModel.trim() || PROVIDER_DEFAULTS[aiProvider].defaultModel})`;
   };
 
   const persistCurrentSettings = () => {
@@ -471,9 +611,103 @@ export function NativeTranslatePanel({
     );
   };
 
+  const handleRunAbPreview = async () => {
+    if (isTranslating || abLoading || doc.cues.length === 0) return;
+    persistCurrentSettings();
+
+    const controller = new AbortController();
+    abAbortRef.current = controller;
+    setAbResult(null);
+    setAbError(null);
+    setAbLoading(true);
+    setAbModalVisible(true);
+
+    const mtCfg = buildMtConfig();
+    const aiCfg =
+      mode === "ollama"
+        ? buildAiConfig()
+        : {
+            provider: aiProvider,
+            apiKey: aiApiKey.trim(),
+            model: aiModel.trim() || PROVIDER_DEFAULTS[aiProvider].defaultModel,
+            baseUrl:
+              aiBaseUrl.trim() || PROVIDER_DEFAULTS[aiProvider].defaultBaseUrl,
+            speedPreset: "balanced" as const,
+            maxSpendUsd: 5,
+            batchSize: 15,
+          };
+
+    const sampleCount = Math.min(
+      15,
+      doc.cues.filter((c) => c.plainText.trim().length > 0).length
+    );
+
+    appendLog({
+      level: "info",
+      tabName: doc.fileName,
+      message: `Starting A/B 15-Cue Preview (${sampleCount} cues, ${sourceLang} → ${targetLang})`,
+      detail: `MT: ${MT_PROVIDER_META[mtCfg.provider].label} vs AI: ${mode === "ollama" ? `Local AI (${aiCfg.model})` : `${aiCfg.provider}/${aiCfg.model}`}`,
+    });
+
+    try {
+      const res = await compareEnginesOnSampleDirect({
+        doc,
+        sourceLang,
+        targetLang,
+        mtConfig: mtCfg,
+        aiConfig: aiCfg,
+        termLockTerms,
+        termLockEnabled,
+        tone: toneNote.trim() || undefined,
+        sampleSize: 15,
+        signal: controller.signal,
+      });
+      setAbResult(res);
+      appendLog({
+        level:
+          res.summaryA.error && res.summaryB.error
+            ? "error"
+            : res.summaryA.error || res.summaryB.error
+              ? "warn"
+              : "success",
+        tabName: doc.fileName,
+        message: `A/B Preview ready (${res.rows.length} cues)`,
+        detail: `${res.summaryA.label}: ${res.summaryA.ms}ms${res.summaryA.error ? ` (err: ${res.summaryA.error})` : ""} | ${res.summaryB.label}: ${res.summaryB.ms}ms${res.summaryB.error ? ` (err: ${res.summaryB.error})` : ""}`,
+      });
+    } catch (err) {
+      const aborted =
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError");
+      const msg = aborted
+        ? "A/B preview cancelled."
+        : err instanceof Error
+          ? err.message
+          : String(err);
+      setAbError(msg);
+      appendLog({
+        level: aborted ? "warn" : "error",
+        tabName: doc.fileName,
+        message: aborted ? "A/B preview cancelled" : `A/B preview failed: ${msg}`,
+      });
+    } finally {
+      abAbortRef.current = null;
+      setAbLoading(false);
+    }
+  };
+
   const handleRunTranslation = async () => {
     if (isTranslating) return;
     persistCurrentSettings();
+
+    const queue = getBatchTranslationQueue(
+      openTabs,
+      activeTabId,
+      batchAllTabs && openTabs.length > 1
+    );
+    if (queue.length === 0) {
+      setRunMessage("No subtitle cues loaded to translate.");
+      return;
+    }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -481,75 +715,271 @@ export function NativeTranslatePanel({
     setRunMessage(null);
     setProgress(null);
 
-    try {
-      const onProgress = (event: TranslationProgressEvent) => {
-        setProgress(event);
-        if (Object.keys(event.lastBatchUpdates).length > 0) {
-          onApplyBatchUpdates(event.lastBatchUpdates);
-        }
-      };
+    const engineLabel = describeEngineLabel();
+    const activeTermCount = termLockEnabled
+      ? termLockTerms.filter((t) => t.enabled).length
+      : 0;
+    const isMultiTab = queue.length > 1;
+    const totalQueuedCues = queue.reduce((sum, t) => sum + t.doc.cues.length, 0);
 
-      if (mode === "mt") {
-        const result = await translateDocumentWithMtDirect({
-          doc,
-          sourceLang,
-          targetLang,
-          config: buildMtConfig(),
-          signal: controller.signal,
-          onProgress,
-        });
-        onApplyTranslatedDoc(result.doc);
-        setRunMessage(
-          `MT finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+    appendLog({
+      level: "info",
+      message: `Starting ${engineLabel} (${sourceLang} → ${targetLang})`,
+      detail: `${totalQueuedCues} cues${isMultiTab ? ` across ${queue.length} open tabs` : ` in ${queue[0].doc.fileName}`} · Term Lock: ${activeTermCount} active`,
+    });
+
+    let totalCompletedAcrossQueue = 0;
+    let totalCuesAcrossQueue = 0;
+    let lastStatus = "completed";
+    let stoppedReason: string | null = null;
+
+    try {
+      for (let tabIdx = 0; tabIdx < queue.length; tabIdx += 1) {
+        if (controller.signal.aborted) {
+          stoppedReason = "Cancelled by user";
+          break;
+        }
+
+        const tab = queue[tabIdx];
+        const tabDoc = tab.doc;
+        setBatchTabProgress(
+          isMultiTab
+            ? {
+                index: tabIdx + 1,
+                total: queue.length,
+                fileName: tabDoc.fileName,
+              }
+            : null
         );
-      } else if (mode === "hybrid") {
-        const result = await polishTranslatedDocumentDirect({
-          doc,
-          sourceLang,
-          targetLang,
-          aiConfig: buildAiConfig(),
-          mtConfig: buildMtConfig(),
-          runMtDraftFirst: true,
-          scope: hybridScope,
-          qcProfile,
-          termLockTerms,
-          termLockEnabled,
-          tone: toneNote.trim() || undefined,
-          signal: controller.signal,
-          onProgress,
-        });
-        onApplyTranslatedDoc(result.doc);
+
+        // Automatic pre-translation safety snapshot per tab
+        onCreateAutoSnapshot?.(tab.id, `Before Translate (${engineLabel})`);
+
+        const cueIndexMap = new Map<string, number>();
+        tabDoc.cues.forEach((c, idx) => cueIndexMap.set(c.id, idx + 1));
+
+        const estBatchSize =
+          mode === "mt" ? 20 : mode === "ollama" ? 15 : 20;
+        const estBatches = Math.max(
+          1,
+          Math.ceil(tabDoc.cues.length / estBatchSize)
+        );
+        if (isMultiTab) {
+          appendLog({
+            level: "info",
+            tabName: tabDoc.fileName,
+            message: `Tab ${tabIdx + 1}/${queue.length}: translating ${tabDoc.cues.length} cues (~${estBatches} batches)`,
+          });
+        }
+
+        let lastBatchStartMs = Date.now();
+        let prevSpentUsd = 0;
+        let lastSeenBatch = 0;
+
+        const onProgress = (event: TranslationProgressEvent) => {
+          setProgress(event);
+          const updatedEntries = Object.entries(event.lastBatchUpdates);
+          if (updatedEntries.length > 0) {
+            onApplyBatchUpdates(event.lastBatchUpdates, tab.id);
+          }
+
+          const now = Date.now();
+          const spendDelta = Math.max(0, event.spentUsd - prevSpentUsd);
+          prevSpentUsd = event.spentUsd;
+
+          if (event.logEntry && (event.logEntry.level === "warn" || event.logEntry.level === "error")) {
+            appendLog({
+              level: event.logEntry.level,
+              tabName: isMultiTab ? tabDoc.fileName : undefined,
+              batchLabel:
+                event.totalBatches > 0
+                  ? `batch ${event.currentBatch}/${event.totalBatches}`
+                  : undefined,
+              message: event.logEntry.message,
+            });
+            return;
+          }
+
+          if (updatedEntries.length > 0) {
+            const latencyMs = now - lastBatchStartMs;
+            lastBatchStartMs = now;
+            lastSeenBatch = event.currentBatch;
+
+            const cueNums = updatedEntries
+              .map(([id]) => cueIndexMap.get(id) ?? 0)
+              .filter((n) => n > 0)
+              .sort((a, b) => a - b);
+            const rangeText =
+              cueNums.length > 0
+                ? cueNums[0] === cueNums[cueNums.length - 1]
+                  ? `#${cueNums[0]}`
+                  : `#${cueNums[0]}–#${cueNums[cueNums.length - 1]}`
+                : `${updatedEntries.length} cues`;
+            const sampleText = truncateLogSnippet(updatedEntries[0][1], 68);
+            const spendText =
+              spendDelta > 0 ? ` · +$${spendDelta.toFixed(5)}` : "";
+
+            appendLog({
+              level: "info",
+              tabName: isMultiTab ? tabDoc.fileName : undefined,
+              batchLabel:
+                event.totalBatches > 0
+                  ? `${event.currentBatch}/${event.totalBatches}`
+                  : undefined,
+              latencyMs,
+              message: `Cues ${rangeText} (${updatedEntries.length} done${spendText})`,
+              detail: sampleText ? `“${sampleText}”` : undefined,
+            });
+          } else if (
+            event.logEntry &&
+            event.currentBatch !== lastSeenBatch &&
+            event.status === "running"
+          ) {
+            appendLog({
+              level: "info",
+              tabName: isMultiTab ? tabDoc.fileName : undefined,
+              batchLabel:
+                event.totalBatches > 0
+                  ? `${event.currentBatch}/${event.totalBatches}`
+                  : undefined,
+              message: event.logEntry.message,
+            });
+          }
+        };
+
+        let completedCues = 0;
+        let totalCues = tabDoc.cues.length;
+        let status: string = "completed";
+        let resultDoc = tabDoc;
+        let errorLogs: string[] = [];
+
+        if (mode === "mt") {
+          const result = await translateDocumentWithMtDirect({
+            doc: tabDoc,
+            sourceLang,
+            targetLang,
+            config: buildMtConfig(),
+            signal: controller.signal,
+            onProgress,
+          });
+          resultDoc = result.doc;
+          completedCues = result.completedCues;
+          totalCues = result.totalCues;
+          status = result.status;
+          errorLogs = result.logs
+            .filter((l) => l.level === "error")
+            .map((l) => l.message);
+        } else if (mode === "hybrid") {
+          const result = await polishTranslatedDocumentDirect({
+            doc: tabDoc,
+            sourceLang,
+            targetLang,
+            aiConfig: buildAiConfig(),
+            mtConfig: buildMtConfig(),
+            runMtDraftFirst: true,
+            scope: hybridScope,
+            qcProfile,
+            termLockTerms,
+            termLockEnabled,
+            tone: toneNote.trim() || undefined,
+            signal: controller.signal,
+            onProgress,
+          });
+          resultDoc = result.doc;
+          completedCues = result.completedCues;
+          totalCues = result.totalCues;
+          status = result.status;
+          errorLogs = result.logs
+            .filter((l) => l.level === "error")
+            .map((l) => l.message);
+        } else {
+          const result = await translateDocumentDirect({
+            doc: tabDoc,
+            sourceLang,
+            targetLang,
+            config: buildAiConfig(),
+            termLockTerms,
+            termLockEnabled,
+            tone: toneNote.trim() || undefined,
+            signal: controller.signal,
+            onProgress,
+          });
+          resultDoc = result.doc;
+          completedCues = result.completedCues;
+          totalCues = result.totalCues;
+          status = result.status;
+          errorLogs = result.logs
+            .filter((l) => l.level === "error")
+            .map((l) => l.message);
+        }
+
+        onApplyTranslatedDoc(resultDoc, tab.id);
+        totalCompletedAcrossQueue += completedCues;
+        totalCuesAcrossQueue += totalCues;
+        lastStatus = status;
+
+        if (status === "completed") {
+          appendLog({
+            level: "success",
+            tabName: isMultiTab ? tabDoc.fileName : undefined,
+            message: `Completed ${tabDoc.fileName}: ${completedCues}/${totalCues} cues translated.`,
+          });
+        } else {
+          appendLog({
+            level: status === "aborted" ? "warn" : "error",
+            tabName: isMultiTab ? tabDoc.fileName : undefined,
+            message: `${tabDoc.fileName} ended with status "${status}" (${completedCues}/${totalCues} cues).`,
+            detail: errorLogs[0],
+          });
+        }
+
+        if (
+          status === "aborted" ||
+          status === "paused_error" ||
+          status === "budget_reached"
+        ) {
+          stoppedReason =
+            status === "aborted"
+              ? "Cancelled by user"
+              : errorLogs[0] || `Stopped (${status})`;
+          break;
+        }
+      }
+
+      if (stoppedReason) {
         setRunMessage(
-          `Hybrid finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues polished.`
+          `Translation stopped: ${stoppedReason} (${totalCompletedAcrossQueue}/${totalCuesAcrossQueue} cues).`
+        );
+      } else if (isMultiTab) {
+        setRunMessage(
+          `${engineLabel} finished ${queue.length} tabs (${lastStatus}) — ${totalCompletedAcrossQueue}/${totalCuesAcrossQueue} cues.`
         );
       } else {
-        const result = await translateDocumentDirect({
-          doc,
-          sourceLang,
-          targetLang,
-          config: buildAiConfig(),
-          termLockTerms,
-          termLockEnabled,
-          tone: toneNote.trim() || undefined,
-          signal: controller.signal,
-          onProgress,
-        });
-        onApplyTranslatedDoc(result.doc);
         setRunMessage(
-          `${mode === "ollama" ? "Ollama" : "AI"} finished (${result.status}) — ${result.completedCues}/${result.totalCues} cues.`
+          `${engineLabel} finished (${lastStatus}) — ${totalCompletedAcrossQueue}/${totalCuesAcrossQueue} cues.`
         );
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setRunMessage(`Translation stopped: ${msg}`);
+      appendLog({
+        level: "error",
+        message: "Translation run threw an error",
+        detail: msg,
+      });
     } finally {
       abortRef.current = null;
+      setBatchTabProgress(null);
       onSetTranslating(false);
     }
   };
 
   const handleCancel = () => {
     abortRef.current?.abort();
+    appendLog({
+      level: "warn",
+      message: "Cancellation requested — stopping active batch…",
+    });
   };
 
   const connectionHasError = Boolean(
@@ -566,19 +996,45 @@ export function NativeTranslatePanel({
     aiProvider !== "custom" &&
     !aiApiKey.trim();
 
+  const translateQueue = getBatchTranslationQueue(
+    openTabs,
+    activeTabId,
+    batchAllTabs && openTabs.length > 1
+  );
+  const queuedCueCount = translateQueue.reduce(
+    (sum, t) => sum + t.doc.cues.length,
+    0
+  );
+
   return (
     <section className="safe-area-scroll-end flex h-full min-h-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-[#111827]">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-white/8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-white/8">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Translate
           </h2>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-          <Lock className="h-3 w-3" />
-          Local &amp; Private
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={isTranslating || abLoading || doc.cues.length === 0}
+            onClick={() => void handleRunAbPreview()}
+            title="Preview up to 15 cues side-by-side (MT vs AI) without overwriting your draft"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+          >
+            {abLoading ? (
+              <Loader2 className="h-3 w-3 animate-spin text-sky-500" />
+            ) : (
+              <FlaskConical className="h-3 w-3 text-sky-500" />
+            )}
+            <span>A/B 15 Cues</span>
+          </button>
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <Lock className="h-3 w-3" />
+            <span className="hidden sm:inline">Local &amp; Private</span>
+          </span>
+        </div>
       </div>
 
       {extractBanner && (
@@ -976,16 +1432,36 @@ export function NativeTranslatePanel({
         </div>
       )}
 
+      {/* Sequential Multi-Tab Batch Checkbox (only when 2+ tabs are open) */}
+      {openTabs.length > 1 && (
+        <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200">
+          <input
+            type="checkbox"
+            disabled={isTranslating}
+            checked={batchAllTabs}
+            onChange={(e) => setBatchAllTabs(e.target.checked)}
+            className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+          />
+          <Layers className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+          <span className="font-medium">
+            Batch-translate all {openTabs.length} open tabs sequentially
+          </span>
+        </label>
+      )}
+
       {/* Progress & Controls */}
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex shrink-0 items-center gap-2">
         {!isTranslating ? (
           <button
             type="button"
+            disabled={queuedCueCount === 0}
             onClick={() => void handleRunTranslation()}
-            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 sm:min-h-0"
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 disabled:opacity-45 sm:min-h-0"
           >
             <Play className="h-3.5 w-3.5" />
-            Translate {doc.cues.length} Cues
+            {batchAllTabs && translateQueue.length > 1
+              ? `Translate ${translateQueue.length} Tabs (${queuedCueCount} Cues)`
+              : `Translate ${doc.cues.length} Cues`}
           </button>
         ) : (
           <button
@@ -1000,7 +1476,13 @@ export function NativeTranslatePanel({
       </div>
 
       {progress && (
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-3 shrink-0 space-y-1.5">
+          {batchTabProgress && (
+            <p className="truncate text-[11px] font-medium text-sky-700 dark:text-sky-300">
+              Tab {batchTabProgress.index}/{batchTabProgress.total}:{" "}
+              {batchTabProgress.fileName}
+            </p>
+          )}
           <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
             <span className="inline-flex items-center gap-1">
               {isTranslating ? (
@@ -1037,7 +1519,7 @@ export function NativeTranslatePanel({
 
       {runMessage && (
         <div
-          className={`mt-2 space-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+          className={`mt-2 shrink-0 space-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${
             runHasError
               ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
               : "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-200"
@@ -1055,6 +1537,190 @@ export function NativeTranslatePanel({
           )}
         </div>
       )}
+
+      {/* Live Translation Log Console (fills open space below progress/cancel) */}
+      <div className="relative mt-3 flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-[#F8FAFC] dark:border-white/8 dark:bg-[#0B101B]">
+        {/* Log Header Bar */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 bg-white/90 px-2.5 py-1.5 dark:border-white/8 dark:bg-[#111827]/90">
+          <div className="flex items-center gap-1.5">
+            <Terminal className="h-3.5 w-3.5 text-sky-500" />
+            <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+              Translation Log
+            </span>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+              {logEntries.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {/* Filter Pill: All | Warnings & Errors */}
+            <div
+              role="group"
+              aria-label="Filter translation log"
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#0B101B]"
+            >
+              <button
+                type="button"
+                onClick={() => setLogFilter("all")}
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium transition ${
+                  logFilter === "all"
+                    ? "bg-white text-slate-900 shadow-2xs dark:bg-[#182235] dark:text-white"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogFilter("issues")}
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium transition ${
+                  logFilter === "issues"
+                    ? "bg-white text-amber-700 shadow-2xs dark:bg-[#182235] dark:text-amber-300"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                Warnings &amp; Errors{issueLogCount > 0 ? ` (${issueLogCount})` : ""}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={logEntries.length === 0}
+              onClick={() => void handleCopyLog()}
+              title="Copy translation log"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:bg-[#182235] dark:text-slate-300 dark:hover:bg-white/10"
+            >
+              {logCopied ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-500" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={logEntries.length === 0}
+              onClick={() => setLogEntries([])}
+              title="Clear translation log"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:bg-[#182235] dark:text-slate-300 dark:hover:bg-white/10"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span className="hidden sm:inline">Clear</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Structured Log Output */}
+        <div
+          ref={logContainerRef}
+          onScroll={handleLogScroll}
+          role="log"
+          aria-live="polite"
+          aria-label="Live translation log"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 font-mono text-[11px] leading-relaxed"
+        >
+          {visibleLogEntries.length === 0 ? (
+            <div className="flex h-full min-h-[110px] flex-col items-center justify-center text-center font-sans text-xs text-slate-400 dark:text-slate-500">
+              {logEntries.length === 0 ? (
+                <p>
+                  Live batch progress, latency, retries, and sample outputs will
+                  stream here during translation or A/B preview.
+                </p>
+              ) : (
+                <p>No warnings or errors logged yet.</p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {visibleLogEntries.map((entry) => {
+                const toneClass =
+                  entry.level === "error"
+                    ? "text-rose-700 dark:text-rose-300"
+                    : entry.level === "warn"
+                      ? "text-amber-700 dark:text-amber-300"
+                      : entry.level === "success"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : "text-slate-700 dark:text-slate-300";
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md px-1.5 py-0.5 hover:bg-slate-200/50 dark:hover:bg-white/4"
+                  >
+                    <span className="shrink-0 tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                      [{formatLogTimestamp(entry.timestamp)}]
+                    </span>
+                    {entry.tabName && (
+                      <span className="max-w-[130px] truncate rounded bg-slate-200/80 px-1 py-0.2 text-[10px] text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                        {entry.tabName}
+                      </span>
+                    )}
+                    {entry.batchLabel && (
+                      <span className="shrink-0 rounded bg-sky-500/12 px-1 py-0.2 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                        {entry.batchLabel}
+                      </span>
+                    )}
+                    <span className={`font-medium ${toneClass}`}>
+                      {entry.message}
+                    </span>
+                    {typeof entry.latencyMs === "number" && (
+                      <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
+                        {entry.latencyMs}ms
+                      </span>
+                    )}
+                    {entry.detail && (
+                      <span className="basis-full pl-14 text-[10px] text-slate-500 dark:text-slate-400">
+                        {entry.detail}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Floating "Jump to latest" pill when user scrolls up */}
+        {!logPinnedToBottom && visibleLogEntries.length > 0 && (
+          <button
+            type="button"
+            onClick={handleJumpLogToLatest}
+            className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-[10px] font-semibold text-white shadow-md transition hover:bg-sky-500"
+          >
+            <ArrowDown className="h-3 w-3" />
+            <span>Jump to latest</span>
+          </button>
+        )}
+      </div>
+
+      {/* A/B 15-Cue Preview Modal */}
+      <NativeAbPreviewModal
+        open={abModalOpen}
+        isLoading={abLoading}
+        result={abResult}
+        error={abError}
+        maxCps={QC_PROFILES[qcProfile].maxCps}
+        onCancel={() => abAbortRef.current?.abort()}
+        onApplyUpdates={(updates, engineLabel) => {
+          onCreateAutoSnapshot?.(
+            activeTabId,
+            `Before A/B Preview Apply (${engineLabel})`
+          );
+          onApplyBatchUpdates(updates, activeTabId);
+          appendLog({
+            level: "success",
+            tabName: doc.fileName,
+            message: `Applied ${Object.keys(updates).length} previewed cues from ${engineLabel}.`,
+          });
+        }}
+        onClose={() => setAbModalVisible(false)}
+      />
     </section>
   );
 }
