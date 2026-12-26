@@ -30,7 +30,7 @@
     "targets": "all",
     "publisher": "Subtitle Studio Contributors",
     "copyright": "Copyright (c) 2026 Subtitle Studio Contributors",
-    "category": "AudioVideo",
+    "category": "Video",
     "shortDescription": "Local-first video player and AI subtitle workbench.",
     "longDescription": "Subtitle Studio is a cross-platform, privacy-first subtitle editor, translator, format converter, and MKV video player with embedded subtitle extraction and live bilingual styling.",
     "icon": [
