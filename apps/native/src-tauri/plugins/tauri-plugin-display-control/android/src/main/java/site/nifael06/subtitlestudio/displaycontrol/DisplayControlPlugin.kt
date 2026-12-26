@@ -1,7 +1,9 @@
 package site.nifael06.subtitlestudio.displaycontrol
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -11,10 +13,12 @@ import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResult
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -311,51 +315,86 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun isOpaqueNumericName(candidate: String?): Boolean {
+        val trimmed = candidate?.trim().orEmpty()
+        if (trimmed.isEmpty()) return true
+        val stem = trimmed.substringBeforeLast('.')
+        return stem.isEmpty() || stem.all { it.isDigit() }
+    }
+
+    private fun queryDisplayNameForUri(parsed: Uri): String? {
+        var displayName: String? = null
+        try {
+            activity.contentResolver.query(
+                parsed,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    displayName = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            }
+
+            // If DISPLAY_NAME was missing or an opaque numeric MediaStore ID (e.g. 1000077770 or 1000077770.mkv),
+            // try MediaStore.MediaColumns.TITLE first.
+            if (isOpaqueNumericName(displayName)) {
+                activity.contentResolver.query(
+                    parsed,
+                    arrayOf(MediaStore.MediaColumns.TITLE),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    val idx = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)
+                    if (idx >= 0 && cursor.moveToFirst()) {
+                        val title = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
+                        if (title != null && !isOpaqueNumericName(title)) {
+                            displayName = title
+                        }
+                    }
+                }
+            }
+
+            // Fallback: read embedded container title (MKV/MP4 title tag) if the provider still hid the filename.
+            if (isOpaqueNumericName(displayName)) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(activity, parsed)
+                    val metaTitle = retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                    if (metaTitle != null && !isOpaqueNumericName(metaTitle)) {
+                        displayName = metaTitle
+                    }
+                } catch (_: Exception) {
+                    // Ignore container metadata read errors
+                } finally {
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {
+                        // Ignore release errors
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back cleanly if the content provider denies metadata access
+        }
+        return displayName
+    }
+
     @Command
     fun resolveDisplayName(invoke: Invoke) {
         try {
             val args = invoke.parseArgs(UriArgs::class.java)
             val raw = args.uri.trim()
-            var displayName: String? = null
-            if (raw.startsWith("content://", ignoreCase = true)) {
-                try {
-                    val parsed = Uri.parse(raw)
-                    activity.contentResolver.query(
-                        parsed,
-                        arrayOf(OpenableColumns.DISPLAY_NAME),
-                        null,
-                        null,
-                        null
-                    )?.use { cursor ->
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0 && cursor.moveToFirst()) {
-                            displayName = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
-                        }
-                    }
-
-                    // If DISPLAY_NAME was missing or an opaque numeric MediaStore ID (e.g. 1000077770 or 1000077770.mkv),
-                    // try MediaStore.MediaColumns.TITLE as a human-readable fallback.
-                    val stem = displayName?.substringBeforeLast('.') ?: ""
-                    if (displayName == null || stem.all { it.isDigit() }) {
-                        activity.contentResolver.query(
-                            parsed,
-                            arrayOf(MediaStore.MediaColumns.TITLE),
-                            null,
-                            null,
-                            null
-                        )?.use { cursor ->
-                            val idx = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)
-                            if (idx >= 0 && cursor.moveToFirst()) {
-                                val title = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
-                                if (title != null && !title.all { it.isDigit() }) {
-                                    displayName = title
-                                }
-                            }
-                        }
-                    }
-                } catch (_: Exception) {
-                    // Fall back cleanly if the content provider denies metadata access
-                }
+            val displayName = if (raw.startsWith("content://", ignoreCase = true)) {
+                queryDisplayNameForUri(Uri.parse(raw))
+            } else {
+                null
             }
             val result = JSObject()
             if (displayName != null) {
@@ -364,6 +403,77 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result)
         } catch (ex: Exception) {
             invoke.reject(ex.message ?: "Invalid arguments for resolveDisplayName")
+        }
+    }
+
+    @Command
+    fun pickVideoDocument(invoke: Invoke) {
+        try {
+            // Use ACTION_OPEN_DOCUMENT instead of ACTION_GET_CONTENT so Android 13+ opens
+            // DocumentsUI / system file browser instead of the anonymized Photo Picker
+            // (which replaces real filenames with opaque numeric IDs like 1000077770.mkv).
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf(
+                        "video/*",
+                        "application/x-matroska",
+                        "video/x-matroska",
+                        "video/mp4",
+                        "video/webm",
+                        "video/quicktime",
+                        "video/x-msvideo",
+                        "video/mp2t",
+                        "video/x-flv"
+                    )
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(invoke, intent, "onPickVideoDocumentResult")
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: "Failed to open Android video document picker")
+        }
+    }
+
+    @ActivityCallback
+    fun onPickVideoDocumentResult(invoke: Invoke, result: ActivityResult) {
+        try {
+            val response = JSObject()
+            response.put("supported", true)
+            if (result.resultCode != Activity.RESULT_OK) {
+                response.put("cancelled", true)
+                invoke.resolve(response)
+                return
+            }
+
+            val uri: Uri? = result.data?.data
+            if (uri == null) {
+                response.put("cancelled", true)
+                invoke.resolve(response)
+                return
+            }
+
+            try {
+                activity.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+                // Non-persistable providers still grant session-scoped read access
+            }
+
+            val resolvedName = queryDisplayNameForUri(uri)
+            response.put("cancelled", false)
+            response.put("uri", uri.toString())
+            if (resolvedName != null) {
+                response.put("name", resolvedName)
+            }
+            invoke.resolve(response)
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: "Failed to read picked Android video document")
         }
     }
 

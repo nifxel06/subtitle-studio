@@ -447,6 +447,45 @@ export async function setNativeScreenBrightness(
   }
 }
 
+export interface PickVideoDocumentResult {
+  supported: boolean;
+  cancelled: boolean;
+  uri: string | null;
+  name: string | null;
+}
+
+export async function pickNativeVideoDocument(
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<PickVideoDocumentResult> {
+  if (!transport.isTauri()) {
+    return { supported: false, cancelled: false, uri: null, name: null };
+  }
+
+  try {
+    const res = await transport.invoke<Partial<PickVideoDocumentResult>>(
+      "plugin:display-control|pick_video_document"
+    );
+    if (res && typeof res === "object") {
+      const uri =
+        typeof res.uri === "string" && res.uri.trim() ? res.uri.trim() : null;
+      const name =
+        typeof res.name === "string" && res.name.trim()
+          ? res.name.trim()
+          : null;
+      return {
+        supported: Boolean(res.supported),
+        cancelled: Boolean(res.cancelled),
+        uri,
+        name,
+      };
+    }
+  } catch {
+    // Fall back cleanly to @tauri-apps/plugin-dialog if unavailable
+  }
+
+  return { supported: false, cancelled: false, uri: null, name: null };
+}
+
 export interface WakeLockControllerOptions {
   transport?: DisplayControlTransport;
   webWakeLock?: WebWakeLockApiLike | null;

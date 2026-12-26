@@ -2,8 +2,8 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime, Window};
 
 use crate::models::{
-    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
-    SafeAreaInsets, ScreenBrightnessResult,
+    DisplayActionResult, DisplayCapabilities, OrientationMode, PickVideoDocumentResult,
+    ResolveDisplayNameResponse, SafeAreaInsets, ScreenBrightnessResult,
 };
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -87,6 +87,15 @@ impl<R: Runtime> DisplayControl<R> {
         Ok(ScreenBrightnessResult {
             applied: false,
             brightness: clamped,
+        })
+    }
+
+    pub fn pick_video_document(&self) -> Result<PickVideoDocumentResult, String> {
+        Ok(PickVideoDocumentResult {
+            supported: false,
+            cancelled: false,
+            uri: None,
+            name: None,
         })
     }
 }

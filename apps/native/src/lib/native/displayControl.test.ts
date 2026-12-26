@@ -6,6 +6,7 @@ import {
   getDisplayCapabilities,
   getNativeSafeAreaInsets,
   getNativeScreenBrightness,
+  pickNativeVideoDocument,
   resolveAndroidBackAction,
   resolveNativeDisplayName,
   setNativeFullscreen,
@@ -392,6 +393,37 @@ describe("displayControl bridge", () => {
     expect(await setNativeScreenBrightness(1.4, browserTransport)).toEqual({
       applied: false,
       brightness: 1,
+    });
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("picks Android SAF video documents with real filenames in Tauri and returns unsupported in browser preview", async () => {
+    const uri =
+      "content://com.android.externalstorage.documents/document/primary%3ADownload%2FMy%20Show%20-%20S01E01.mkv";
+    const tauriTransport = createMockTransport(true, async (cmd) => {
+      expect(cmd).toBe("plugin:display-control|pick_video_document");
+      return {
+        supported: true,
+        cancelled: false,
+        uri,
+        name: "My Show - S01E01.mkv",
+      };
+    });
+
+    const picked = await pickNativeVideoDocument(tauriTransport);
+    expect(picked).toEqual({
+      supported: true,
+      cancelled: false,
+      uri,
+      name: "My Show - S01E01.mkv",
+    });
+
+    const browserTransport = createMockTransport(false);
+    expect(await pickNativeVideoDocument(browserTransport)).toEqual({
+      supported: false,
+      cancelled: false,
+      uri: null,
+      name: null,
     });
     expect(browserTransport.invokeMock).not.toHaveBeenCalled();
   });

@@ -96,8 +96,7 @@ export function NativeConvertView({
     () =>
       convertDocumentsBatch(
         entries.map((entry) => entry.doc),
-        exportOptions,
-        18
+        exportOptions
       ).map((item, idx) => ({
         ...item,
         entryId: entries[idx].id,
@@ -689,7 +688,7 @@ export function NativeConvertView({
                 </div>
 
                 {!isCollapsed && (
-                  <pre className="mt-3 max-h-40 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
+                  <pre className="mt-3 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-700 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-300">
                     {item.previewLines || "(empty output)"}
                   </pre>
                 )}

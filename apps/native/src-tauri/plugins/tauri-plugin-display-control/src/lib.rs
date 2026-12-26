@@ -4,8 +4,8 @@ use tauri::{
 };
 
 pub use models::{
-    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameResponse,
-    SafeAreaInsets, ScreenBrightnessResult,
+    DisplayActionResult, DisplayCapabilities, OrientationMode, PickVideoDocumentResult,
+    ResolveDisplayNameResponse, SafeAreaInsets, ScreenBrightnessResult,
 };
 
 #[cfg(desktop)]
@@ -98,6 +98,15 @@ fn set_screen_brightness<R: Runtime>(
     app.display_control().set_screen_brightness(brightness)
 }
 
+#[tauri::command]
+async fn pick_video_document<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<PickVideoDocumentResult, String> {
+    tauri::async_runtime::spawn_blocking(move || app.display_control().pick_video_document())
+        .await
+        .map_err(|err| format!("Video document picker task failed: {err}"))?
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("display-control")
         .invoke_handler(tauri::generate_handler![
@@ -111,6 +120,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             set_status_bar_style,
             get_screen_brightness,
             set_screen_brightness,
+            pick_video_document,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

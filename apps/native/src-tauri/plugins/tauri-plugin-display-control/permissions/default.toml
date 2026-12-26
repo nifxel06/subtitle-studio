@@ -15,4 +15,5 @@ permissions = [
   "allow-set-status-bar-style",
   "allow-get-screen-brightness",
   "allow-set-screen-brightness",
+  "allow-pick-video-document",
 ]

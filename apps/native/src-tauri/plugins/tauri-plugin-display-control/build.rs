@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "set_status_bar_style",
     "get_screen_brightness",
     "set_screen_brightness",
+    "pick_video_document",
 ];
 
 fn main() {

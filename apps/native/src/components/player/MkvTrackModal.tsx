@@ -74,13 +74,16 @@ export function MkvTrackModal({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isBusy) {
-        setPendingAction(null);
-        onClose();
+        if (pendingAction) {
+          setPendingAction(null);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, isBusy, onClose]);
+  }, [open, isBusy, pendingAction, onClose]);
 
   if (!open) return null;
 
@@ -189,50 +192,6 @@ export function MkvTrackModal({
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
               <span>{extractError}</span>
-            </div>
-          )}
-
-          {/* Inline Unsaved Studio Edits Confirmation (no window.confirm) */}
-          {pendingAction && (
-            <div
-              role="alert"
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100"
-            >
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                <div className="flex-1 space-y-2">
-                  <p className="font-semibold">
-                    Replace unsaved Studio edits?
-                  </p>
-                  <p className="text-amber-900/90 dark:text-amber-200/90">
-                    You have unsaved changes in Studio ({currentCueCount} cues).
-                    Extracting Track #{pendingAction.track.trackNumber}
-                    {pendingAction.track.name
-                      ? ` (${pendingAction.track.name})`
-                      : ""}{" "}
-                    will load it into Studio and replace the current working
-                    document.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={handleConfirmPending}
-                      className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
-                    >
-                      {pendingAction.openTranslate
-                        ? "Replace & Extract to Translate"
-                        : "Replace & Extract"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction(null)}
-                      className="rounded-lg border border-amber-500/40 bg-white/80 px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-white dark:bg-[#090D16] dark:text-amber-100 dark:hover:bg-slate-900"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              </div>
             </div>
           )}
 
@@ -382,6 +341,72 @@ export function MkvTrackModal({
           </button>
         </div>
       </div>
+
+      {/* Centered Confirmation Popup for Unsaved Studio Edits */}
+      {pendingAction && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="mkv-replace-warning-title"
+          aria-describedby="mkv-replace-warning-desc"
+          data-air-video-controls=""
+          data-gesture-ignore="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget && !isBusy) {
+              setPendingAction(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-amber-500/40 bg-white p-5 shadow-2xl dark:border-amber-400/35 dark:bg-[#131C31]">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <h3
+                  id="mkv-replace-warning-title"
+                  className="text-sm font-semibold text-slate-900 dark:text-white"
+                >
+                  Replace unsaved Studio edits?
+                </h3>
+                <p
+                  id="mkv-replace-warning-desc"
+                  className="text-xs leading-relaxed text-slate-600 dark:text-slate-300"
+                >
+                  You have unsaved changes in Studio ({currentCueCount} cues).
+                  Extracting Track #{pendingAction.track.trackNumber}
+                  {pendingAction.track.name
+                    ? ` (${pendingAction.track.name})`
+                    : ""}{" "}
+                  will load it into Studio and replace the current working
+                  document.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingAction(null)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPending}
+                className="rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-500"
+              >
+                {pendingAction.openTranslate
+                  ? "Replace & Extract to Translate"
+                  : "Replace & Extract"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

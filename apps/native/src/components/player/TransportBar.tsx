@@ -360,7 +360,9 @@ export function TransportBar({
             className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium transition disabled:opacity-40 sm:px-2 ${ghostBtnClass}`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">5s</span>
+            <span className={compact ? "hidden 2xl:inline" : "hidden sm:inline"}>
+              5s
+            </span>
           </button>
 
           <button
@@ -371,7 +373,9 @@ export function TransportBar({
             aria-label="Seek forward 5 seconds"
             className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium transition disabled:opacity-40 sm:px-2 ${ghostBtnClass}`}
           >
-            <span className="hidden sm:inline">5s</span>
+            <span className={compact ? "hidden 2xl:inline" : "hidden sm:inline"}>
+              5s
+            </span>
             <RotateCw className="h-3.5 w-3.5" />
           </button>
 
@@ -388,24 +392,31 @@ export function TransportBar({
             }`}
           >
             <Repeat className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Loop</span>
+            <span className={compact ? "hidden 2xl:inline" : "hidden sm:inline"}>
+              Loop
+            </span>
           </button>
 
           <span
             aria-hidden="true"
-            className={`mx-0.5 hidden h-4 w-px shrink-0 sm:inline-block ${
+            className={`mx-0.5 hidden h-4 w-px shrink-0 ${
+              compact ? "2xl:inline-block" : "sm:inline-block"
+            } ${
               compact || isLightWatchHud
                 ? "bg-slate-200 dark:bg-white/15"
                 : "bg-white/15"
             }`}
           />
 
-          {/* Mute + inline slider on md+ tablets/desktop, compact volume popover on phones */}
+          {/* Mute + inline slider on full-width Watch/Fullscreen md+, compact volume popover in Studio or phones */}
           <div ref={volumeWrapRef} className="relative flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => {
-                if (typeof window !== "undefined" && window.innerWidth < 768) {
+                const usePopover =
+                  compact ||
+                  (typeof window !== "undefined" && window.innerWidth < 768);
+                if (usePopover) {
                   const next = !volumePopoverOpen;
                   setVolumePopoverOpen(next);
                   if (next) setSettingsOpen(false);
@@ -414,9 +425,26 @@ export function TransportBar({
                   onToggleMute();
                 }
               }}
-              aria-label={snapshot.muted ? "Unmute" : "Mute"}
-              title={snapshot.muted ? "Unmute (M)" : "Mute (M)"}
-              className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${ghostBtnClass}`}
+              aria-expanded={compact ? volumePopoverOpen : undefined}
+              aria-label={
+                compact
+                  ? "Volume controls"
+                  : snapshot.muted
+                    ? "Unmute"
+                    : "Mute"
+              }
+              title={
+                compact
+                  ? "Volume controls"
+                  : snapshot.muted
+                    ? "Unmute (M)"
+                    : "Mute (M)"
+              }
+              className={`native-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                volumePopoverOpen
+                  ? "bg-sky-500/20 text-sky-600 ring-1 ring-sky-500/40 dark:text-sky-300"
+                  : ghostBtnClass
+              }`}
             >
               {snapshot.muted || snapshot.volume === 0 ? (
                 <VolumeX className="h-4 w-4" />
@@ -425,16 +453,18 @@ export function TransportBar({
               )}
             </button>
 
-            <input
-              type="range"
-              aria-label="Volume"
-              min={0}
-              max={1}
-              step={0.05}
-              value={snapshot.muted ? 0 : snapshot.volume}
-              onChange={(e) => onSetVolume(Number(e.target.value))}
-              className="hidden h-1 w-16 cursor-pointer accent-sky-500 md:block"
-            />
+            {!compact && (
+              <input
+                type="range"
+                aria-label="Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={snapshot.muted ? 0 : snapshot.volume}
+                onChange={(e) => onSetVolume(Number(e.target.value))}
+                className="hidden h-1 w-16 cursor-pointer accent-sky-500 md:block"
+              />
+            )}
 
             {volumePopoverOpen && (
               <div
@@ -503,7 +533,7 @@ export function TransportBar({
               ) : (
                 <Languages className="h-3.5 w-3.5" />
               )}
-              <span className={!compact ? "hidden md:inline" : "hidden sm:inline"}>
+              <span className={!compact ? "hidden md:inline" : "hidden xl:inline"}>
                 {!compact ? "Extract & Translate" : "CC"}
               </span>
               {!mkvInspecting && mkvTrackCount > 0 && (

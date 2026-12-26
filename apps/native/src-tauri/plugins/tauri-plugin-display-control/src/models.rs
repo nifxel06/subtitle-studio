@@ -136,6 +136,17 @@ pub struct ScreenBrightnessResult {
     pub brightness: f64,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickVideoDocumentResult {
+    pub supported: bool,
+    pub cancelled: bool,
+    #[serde(default)]
+    pub uri: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +239,30 @@ mod tests {
         let parsed: ScreenBrightnessResult =
             serde_json::from_str(&json).expect("deserialize brightness");
         assert_eq!(parsed, res);
+    }
+
+    #[test]
+    fn pick_video_document_result_round_trips() {
+        let res = PickVideoDocumentResult {
+            supported: true,
+            cancelled: false,
+            uri: Some("content://com.android.providers.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2FEpisode01.mkv".to_string()),
+            name: Some("Episode01.mkv".to_string()),
+        };
+        let json = serde_json::to_string(&res).expect("serialize pick result");
+        assert!(json.contains("\"supported\":true"));
+        assert!(json.contains("\"cancelled\":false"));
+        assert!(json.contains("\"name\":\"Episode01.mkv\""));
+        let parsed: PickVideoDocumentResult =
+            serde_json::from_str(&json).expect("deserialize pick result");
+        assert_eq!(parsed, res);
+
+        let cancelled: PickVideoDocumentResult =
+            serde_json::from_str(r#"{"supported":true,"cancelled":true}"#)
+                .expect("deserialize cancelled pick");
+        assert!(cancelled.supported);
+        assert!(cancelled.cancelled);
+        assert_eq!(cancelled.uri, None);
+        assert_eq!(cancelled.name, None);
     }
 }

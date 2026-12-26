@@ -75,7 +75,7 @@ export function deduplicateArchiveEntries(
 export function convertDocumentsBatch(
   docs: readonly SubtitleDocument[],
   options: ExportOptions,
-  previewLineLimit = 18
+  previewLineLimit?: number
 ): BatchConvertItemResult[] {
   return docs.map((doc) => {
     const serialized = serializeSubtitle(doc, options);
@@ -83,11 +83,13 @@ export function convertDocumentsBatch(
       doc.fileName,
       serialized.extension
     );
-    const previewLines = serialized.content
-      .replace(/^\uFEFF/, "")
-      .split(/\r?\n/)
-      .slice(0, previewLineLimit)
-      .join("\n");
+    const cleanContent = serialized.content.replace(/^\uFEFF/, "");
+    const previewLines =
+      typeof previewLineLimit === "number" &&
+      Number.isFinite(previewLineLimit) &&
+      previewLineLimit > 0
+        ? cleanContent.split(/\r?\n/).slice(0, previewLineLimit).join("\n")
+        : cleanContent;
 
     return {
       doc,

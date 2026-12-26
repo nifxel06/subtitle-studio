@@ -5,10 +5,10 @@ use tauri::{
 };
 
 use crate::models::{
-    DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameRequest,
-    ResolveDisplayNameResponse, SafeAreaInsets, ScreenBrightnessResult, SetFullscreenRequest,
-    SetKeepScreenOnRequest, SetOrientationRequest, SetScreenBrightnessRequest,
-    SetStatusBarStyleRequest,
+    DisplayActionResult, DisplayCapabilities, OrientationMode, PickVideoDocumentResult,
+    ResolveDisplayNameRequest, ResolveDisplayNameResponse, SafeAreaInsets, ScreenBrightnessResult,
+    SetFullscreenRequest, SetKeepScreenOnRequest, SetOrientationRequest,
+    SetScreenBrightnessRequest, SetStatusBarStyleRequest,
 };
 
 #[cfg(target_os = "android")]
@@ -108,5 +108,11 @@ impl<R: Runtime> DisplayControl<R> {
                 },
             )
             .map_err(|err| format!("Android setScreenBrightness failed: {err}"))
+    }
+
+    pub fn pick_video_document(&self) -> Result<PickVideoDocumentResult, String> {
+        self.0
+            .run_mobile_plugin("pickVideoDocument", ())
+            .map_err(|err| format!("Android pickVideoDocument failed: {err}"))
     }
 }

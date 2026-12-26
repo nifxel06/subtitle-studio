@@ -72,6 +72,32 @@ describe("Native Convert & ZIP Archive helpers", () => {
     expect(subBatch[0].outputName).toBe("movie.sub");
     // 1.000s * 25fps = frame 25, 3.500s * 25fps = frame 88
     expect(subBatch[0].serialized.content).toContain("{25}{88}");
+
+    // Full preview by default (no 18-line / 5-cue truncation)
+    const manyCuesSrt = Array.from({ length: 12 }, (_, idx) => {
+      const n = idx + 1;
+      const startSec = String(n * 2).padStart(2, "0");
+      const endSec = String(n * 2 + 1).padStart(2, "0");
+      return `${n}\n00:00:${startSec},000 --> 00:00:${endSec},000\nLine ${n}\n`;
+    }).join("\n");
+    const longDoc = makeDocFromSrt(manyCuesSrt, "long.srt");
+    const fullPreviewBatch = convertDocumentsBatch([longDoc], {
+      format: "srt",
+      lineEnding: "\n",
+      includeBom: false,
+    });
+    expect(fullPreviewBatch[0].previewLines).toContain("Line 12");
+    expect(fullPreviewBatch[0].previewLines).toBe(
+      fullPreviewBatch[0].serialized.content
+    );
+
+    const cappedPreviewBatch = convertDocumentsBatch(
+      [longDoc],
+      { format: "srt", lineEnding: "\n", includeBom: false },
+      4
+    );
+    expect(cappedPreviewBatch[0].previewLines.split("\n")).toHaveLength(4);
+    expect(cappedPreviewBatch[0].previewLines).not.toContain("Line 12");
   });
 
   it("builds a valid PKZIP archive with PK header bytes and deduplicated entries", async () => {

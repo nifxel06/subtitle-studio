@@ -23,6 +23,7 @@ import {
 import {
   extractBaseFileName,
   openSubtitleFile,
+  openVideoFile,
   saveSubtitleFile,
 } from "./nativeFs";
 
@@ -448,5 +449,59 @@ describe("nativeFs open/save/cancel/error handling", () => {
         "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fep01.srt"
       )
     ).toBe("ep01.srt");
+  });
+
+  it("prefers Android SAF pickVideoDocument for real video filenames and falls back to desktop dialog", async () => {
+    const openDialogSpy = vi.fn(async () => "/home/user/movie.mkv");
+    const safUri =
+      "content://com.android.externalstorage.documents/document/primary%3AMovies%2FFrieren%20-%2001.mkv";
+
+    const androidOpened = await openVideoFile({
+      isTauri: () => true,
+      pickVideoDocument: async () => ({
+        supported: true,
+        cancelled: false,
+        uri: safUri,
+        name: "Frieren - 01.mkv",
+      }),
+      openDialog: openDialogSpy as never,
+    });
+    expect(androidOpened.cancelled).toBe(false);
+    if (!androidOpened.cancelled) {
+      expect(androidOpened.name).toBe("Frieren - 01.mkv");
+      expect(androidOpened.uri).toBe(safUri);
+      expect(androidOpened.rawPath).toBe(safUri);
+    }
+    expect(openDialogSpy).not.toHaveBeenCalled();
+
+    const androidCancelled = await openVideoFile({
+      isTauri: () => true,
+      pickVideoDocument: async () => ({
+        supported: true,
+        cancelled: true,
+        uri: null,
+        name: null,
+      }),
+      openDialog: openDialogSpy as never,
+    });
+    expect(androidCancelled.cancelled).toBe(true);
+    expect(openDialogSpy).not.toHaveBeenCalled();
+
+    const desktopOpened = await openVideoFile({
+      isTauri: () => true,
+      pickVideoDocument: async () => ({
+        supported: false,
+        cancelled: false,
+        uri: null,
+        name: null,
+      }),
+      openDialog: openDialogSpy as never,
+    });
+    expect(desktopOpened.cancelled).toBe(false);
+    if (!desktopOpened.cancelled) {
+      expect(desktopOpened.name).toBe("movie.mkv");
+      expect(desktopOpened.rawPath).toBe("/home/user/movie.mkv");
+    }
+    expect(openDialogSpy).toHaveBeenCalledTimes(1);
   });
 });

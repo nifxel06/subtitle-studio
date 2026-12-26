@@ -2,7 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { isTauriRuntime } from "../tauriRuntime";
-import { resolveNativeDisplayName } from "./displayControl";
+import {
+  pickNativeVideoDocument,
+  resolveNativeDisplayName,
+  type PickVideoDocumentResult,
+} from "./displayControl";
 
 export const SUBTITLE_FILE_EXTENSIONS = [
   "srt",
@@ -87,6 +91,7 @@ export interface NativeFsDeps {
   writeFile?: typeof writeFile;
   writeTextFile?: typeof writeTextFile;
   resolveDisplayName?: (uri: string) => Promise<string | null>;
+  pickVideoDocument?: () => Promise<PickVideoDocumentResult>;
 }
 
 export function extractBaseFileName(filePath: string): string {
@@ -618,6 +623,29 @@ export async function openVideoFile(
     return openVideoInBrowser();
   }
 
+  const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
+  const runPickVideoDocument =
+    deps.pickVideoDocument ?? pickNativeVideoDocument;
+
+  const nativeDocPick = await runPickVideoDocument();
+  if (nativeDocPick.supported) {
+    if (nativeDocPick.cancelled || !nativeDocPick.uri) {
+      return { cancelled: true };
+    }
+    const resolvedName =
+      nativeDocPick.name ||
+      (nativeDocPick.uri.startsWith("content://")
+        ? await runResolveName(nativeDocPick.uri)
+        : null);
+    return {
+      cancelled: false,
+      name: resolvedName || extractBaseFileName(nativeDocPick.uri),
+      uri: normalizeVideoPathToUri(nativeDocPick.uri),
+      rawPath: nativeDocPick.uri,
+      isObjectUrl: false,
+    };
+  }
+
   const runOpen = deps.openDialog ?? openDialog;
   const selected = await runOpen({
     multiple: false,
@@ -635,7 +663,6 @@ export async function openVideoFile(
     return { cancelled: true };
   }
 
-  const runResolveName = deps.resolveDisplayName ?? resolveNativeDisplayName;
   const resolvedName = selected.startsWith("content://")
     ? await runResolveName(selected)
     : null;
