@@ -358,7 +358,7 @@ export function NativeExportModal({
               </div>
             </div>
 
-            <pre className="max-h-56 overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100 dark:border-slate-800 dark:bg-[#090D16]">
+            <pre className="max-h-56 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-100">
               <code>{serialized.content}</code>
             </pre>
           </div>

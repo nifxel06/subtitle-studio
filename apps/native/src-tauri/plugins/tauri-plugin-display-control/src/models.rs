@@ -115,6 +115,13 @@ pub struct ResolveDisplayNameResponse {
     pub name: Option<String>,
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetStatusBarStyleRequest {
+    pub light: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

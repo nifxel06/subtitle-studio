@@ -14,6 +14,7 @@ import {
   DEFAULT_OLLAMA_BASE_URL,
   buildOllamaOpenAiBaseUrl,
   createNativeFetch,
+  fetchLocalAiModels,
   fetchOllamaModels,
   normalizeOllamaBaseUrl,
   translateBatchWithMtDirect,
@@ -220,6 +221,45 @@ describe("nativeHttp transport & Ollama helpers", () => {
       name: "qwen3:14b",
       parameterSize: "14.8B",
     });
+  });
+
+  it("discovers OpenAI-compatible Local AI models (/v1/models) for LM Studio / llama.cpp with optional Bearer auth", async () => {
+    const requestedUrls: string[] = [];
+    let authHeader: string | null = null;
+    const mockFetch = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        const headers = new Headers(init?.headers);
+        authHeader = headers.get("Authorization");
+        if (url.endsWith("/v1/models")) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                { id: "qwen2.5-7b-instruct", owned_by: "lmstudio" },
+                { id: "gemma-3-12b-it", owned_by: "llama.cpp" },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      }
+    ) as unknown as typeof fetch;
+
+    const result = await fetchLocalAiModels("http://127.0.0.1:1234", {
+      apiKey: "local-secret-token",
+      fetchFn: mockFetch,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.protocol).toBe("openai");
+    expect(requestedUrls[0]).toBe("http://127.0.0.1:1234/v1/models");
+    expect(authHeader).toBe("Bearer local-secret-token");
+    expect(result.models.map((m) => m.name)).toEqual([
+      "qwen2.5-7b-instruct",
+      "gemma-3-12b-it",
+    ]);
   });
 
   it("routes Direct MT (including DeepL) and Direct AI through native Rust HTTP without ever calling /api/mt-proxy", async () => {

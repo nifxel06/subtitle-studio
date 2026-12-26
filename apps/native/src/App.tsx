@@ -89,6 +89,7 @@ import {
   saveSubtitleFile,
   selectPreferredMkvTrack,
   setNativeFullscreen,
+  setNativeStatusBarStyle,
   setOrientationLock,
   shouldWrapLoop,
   type DisplayCapabilities,
@@ -354,6 +355,11 @@ export function App() {
       }
     };
   }, [syncSafeAreaInsets]);
+
+  // Keep Android status bar & navigation bar icon contrast matched to Light/Dark theme
+  useEffect(() => {
+    void setNativeStatusBarStyle(!isDark);
+  }, [isDark]);
 
   // Dismiss header dropdown popovers on outside pointerdown or Escape
   useEffect(() => {

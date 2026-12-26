@@ -540,18 +540,18 @@ export function VideoViewport({
           <div
             data-air-video-controls=""
             data-gesture-ignore="true"
-            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#090D16] p-5 text-center text-white"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-slate-100 p-5 text-center text-slate-800 dark:bg-[#090D16] dark:text-white"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-              <Film className="h-5 w-5 text-slate-300" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-white/10 dark:bg-white/5">
+              <Film className="h-5 w-5 text-sky-600 dark:text-slate-300" />
             </div>
-            <p className="text-sm font-medium text-slate-200">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
               Open a video to preview
             </p>
             <button
               type="button"
               onClick={onOpenVideoFile}
-              className="rounded-xl border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
             >
               Open Video
             </button>

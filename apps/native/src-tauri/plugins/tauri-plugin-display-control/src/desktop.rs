@@ -63,4 +63,11 @@ impl<R: Runtime> DisplayControl<R> {
     pub fn resolve_display_name(&self, _uri: String) -> Result<ResolveDisplayNameResponse, String> {
         Ok(ResolveDisplayNameResponse { name: None })
     }
+
+    pub fn set_status_bar_style(&self, _light: bool) -> Result<DisplayActionResult, String> {
+        Ok(DisplayActionResult {
+            applied: false,
+            active: false,
+        })
+    }
 }

@@ -27,7 +27,7 @@ import {
 import {
   DEFAULT_OLLAMA_BASE_URL,
   buildOllamaOpenAiBaseUrl,
-  fetchOllamaModels,
+  fetchLocalAiModels,
   getDefaultControlsTab,
   getPlatformVideoEngines,
   getProviderGuideSteps,
@@ -90,8 +90,8 @@ const GUIDE_TABS: ReadonlyArray<{
 ];
 
 const PROVIDER_TABS: readonly ProviderGuideKind[] = [
-  "ollama",
   "byok",
+  "ollama",
   "mt",
   "hybrid",
 ];
@@ -127,7 +127,7 @@ export function SetupGuideModal({
 }: SetupGuideModalProps) {
   const [activeTab, setActiveTab] = useState<SetupGuideTab>(initialTab);
   const [activeProviderGuide, setActiveProviderGuide] =
-    useState<ProviderGuideKind>("ollama");
+    useState<ProviderGuideKind>("byok");
   const [controlsView, setControlsView] = useState<ControlsGuideMode>(() =>
     getDefaultControlsTab(platform)
   );
@@ -146,15 +146,15 @@ export function SetupGuideModal({
       setActiveTab(initialTab);
       setControlsView(getDefaultControlsTab(platform));
       setConnectionFeedback(null);
-      const mode = settings.engineMode ?? "ollama";
+      const mode = settings.engineMode ?? "ai";
       setActiveProviderGuide(
-        mode === "ai"
-          ? "byok"
+        mode === "ollama"
+          ? "ollama"
           : mode === "mt"
             ? "mt"
             : mode === "hybrid"
               ? "hybrid"
-              : "ollama"
+              : "byok"
       );
     }
   }
@@ -181,16 +181,17 @@ export function SetupGuideModal({
     setConnectionFeedback(null);
 
     try {
-      const mode = settings.engineMode ?? "ollama";
+      const mode = settings.engineMode ?? "ai";
       if (mode === "ollama") {
-        const res = await fetchOllamaModels(
-          settings.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL
+        const res = await fetchLocalAiModels(
+          settings.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL,
+          { apiKey: settings.localAiApiKey?.trim() || undefined }
         );
         setConnectionFeedback({
           ok: res.ok,
           message: res.ok
             ? `Connected to ${res.baseUrl} (${res.latencyMs}ms) — ${res.models.length} model${res.models.length === 1 ? "" : "s"} available.`
-            : res.error ?? "Ollama server unreachable.",
+            : res.error ?? "Local AI server unreachable.",
         });
       } else if (mode === "mt") {
         const mtCfg = {
@@ -565,10 +566,10 @@ export function SetupGuideModal({
                         }`}
                       >
                         <p className="truncate text-xs font-semibold">
-                          {provId === "ollama"
-                            ? "Ollama"
-                            : provId === "byok"
-                              ? "Cloud AI"
+                          {provId === "byok"
+                            ? "BYOK AI"
+                            : provId === "ollama"
+                              ? "Local AI"
                               : provId === "mt"
                                 ? "Direct MT"
                                 : "Hybrid"}
@@ -794,26 +795,28 @@ export function SetupGuideModal({
 
                 {controlsView === "touch" ? (
                   <div className="space-y-2.5">
-                    <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-[#0B101B] p-3 text-center text-white dark:border-white/10">
-                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 py-4">
-                        <span className="text-sm font-bold text-sky-400">
+                    <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-100 p-3 text-center text-slate-900 dark:border-white/10 dark:bg-[#0B101B] dark:text-white">
+                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-4 shadow-2xs dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+                        <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
                           « 10s
                         </span>
-                        <span className="text-[11px] font-medium">
+                        <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
                           Double-tap left
                         </span>
                       </div>
-                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/10 px-2 py-4">
-                        <span className="text-sm font-bold">Play / Pause</span>
-                        <span className="text-[11px] text-sky-200">
+                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-500/35 bg-sky-500/12 px-2 py-4">
+                        <span className="text-sm font-bold text-sky-900 dark:text-white">
+                          Play / Pause
+                        </span>
+                        <span className="text-[11px] font-medium text-sky-700 dark:text-sky-200">
                           Double-tap center
                         </span>
                       </div>
-                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 py-4">
-                        <span className="text-sm font-bold text-sky-400">
+                      <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-4 shadow-2xs dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+                        <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
                           10s »
                         </span>
-                        <span className="text-[11px] font-medium">
+                        <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
                           Double-tap right
                         </span>
                       </div>

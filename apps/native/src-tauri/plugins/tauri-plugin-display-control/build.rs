@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "get_safe_area_insets",
     "exit_app",
     "resolve_display_name",
+    "set_status_bar_style",
 ];
 
 fn main() {

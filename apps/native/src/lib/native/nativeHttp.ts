@@ -28,6 +28,59 @@ import { isTauriRuntime } from "../tauriRuntime";
 
 export const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
 
+export interface LocalAiServerPreset {
+  id: "ollama" | "lmstudio" | "llamacpp" | "jan" | "vllm" | "lan";
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  hint: string;
+}
+
+export const LOCAL_AI_PRESETS: readonly LocalAiServerPreset[] = [
+  {
+    id: "ollama",
+    label: "Ollama",
+    baseUrl: "http://127.0.0.1:11434",
+    defaultModel: "qwen3:14b",
+    hint: "Desktop Ollama (or self-hosted HTTPS)",
+  },
+  {
+    id: "lmstudio",
+    label: "LM Studio",
+    baseUrl: "http://127.0.0.1:1234",
+    defaultModel: "local-model",
+    hint: "LM Studio local server (Windows / Linux / macOS)",
+  },
+  {
+    id: "llamacpp",
+    label: "llama.cpp / Termux",
+    baseUrl: "http://127.0.0.1:8080",
+    defaultModel: "local-model",
+    hint: "llama-server on PC or on-device Android (Termux)",
+  },
+  {
+    id: "jan",
+    label: "Jan / LocalAI",
+    baseUrl: "http://127.0.0.1:1337",
+    defaultModel: "local-model",
+    hint: "Jan desktop app or LocalAI OpenAI server",
+  },
+  {
+    id: "vllm",
+    label: "vLLM / Custom",
+    baseUrl: "http://127.0.0.1:8000",
+    defaultModel: "local-model",
+    hint: "Self-hosted vLLM, TabbyAPI, or KoboldCpp",
+  },
+  {
+    id: "lan",
+    label: "PC over Wi-Fi",
+    baseUrl: "http://192.168.1.50:11434",
+    defaultModel: "qwen3:14b",
+    hint: "Connect Android tablet/phone to PC on LAN",
+  },
+];
+
 export interface NativeHttpDeps {
   isTauri?: () => boolean;
   tauriFetch?: typeof fetch;
@@ -47,12 +100,13 @@ export interface OllamaModelsResult {
   baseUrl: string;
   models: OllamaModelInfo[];
   latencyMs: number;
+  protocol?: "ollama" | "openai";
   error?: string;
 }
 
 /**
- * Normalize an Ollama server URL (local `http://127.0.0.1:11434`, LAN IP, or remote
- * HTTPS like `https://ollama.nifael06.site`) into its root base origin/path without
+ * Normalize a Local AI server URL (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`,
+ * Jan `:1337`, vLLM `:8000`, LAN IP, or remote HTTPS) into its root base origin/path without
  * trailing slashes, `/v1`, or `/api/tags`.
  */
 export function normalizeOllamaBaseUrl(rawUrl: string): string {
@@ -79,8 +133,8 @@ export function normalizeOllamaBaseUrl(rawUrl: string): string {
 }
 
 /**
- * Derive the OpenAI-compatible `/v1` endpoint for Ollama so it runs seamlessly
- * through @subtitle-studio/core's OpenAI-compatible provider pipeline.
+ * Derive the OpenAI-compatible `/v1` endpoint for any Local AI server (Ollama, LM Studio,
+ * llama.cpp, Jan, LocalAI, vLLM, Termux) so it runs seamlessly through @subtitle-studio/core.
  */
 export function buildOllamaOpenAiBaseUrl(rawUrl: string): string {
   return `${normalizeOllamaBaseUrl(rawUrl)}/v1`;
@@ -107,13 +161,111 @@ export function createNativeFetch(deps: NativeHttpDeps = {}): typeof fetch {
     globalThis.fetch(input, init);
 }
 
+async function queryOllamaTagsEndpoint(
+  baseUrl: string,
+  headers: Record<string, string>,
+  doFetch: typeof fetch,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; models: OllamaModelInfo[]; error?: string }> {
+  const response = await doFetch(`${baseUrl}/api/tags`, {
+    method: "GET",
+    headers,
+    signal,
+  });
+  const rawText = await response.text();
+  if (!response.ok) {
+    return {
+      ok: false,
+      models: [],
+      error: `HTTP ${response.status}${rawText ? `: ${rawText.slice(0, 140)}` : ""}`,
+    };
+  }
+  const parsed = JSON.parse(rawText) as {
+    models?: Array<{
+      name?: string;
+      model?: string;
+      size?: number;
+      details?: {
+        parameter_size?: string;
+        quantization_level?: string;
+        family?: string;
+      };
+    }>;
+  };
+  if (!Array.isArray(parsed.models)) {
+    return { ok: false, models: [], error: "Not an Ollama /api/tags response." };
+  }
+  const models: OllamaModelInfo[] = parsed.models
+    .map((item) => {
+      const name = (item.name || item.model || "").trim();
+      if (!name) return null;
+      return {
+        name,
+        ...(typeof item.size === "number" ? { sizeBytes: item.size } : {}),
+        ...(item.details?.parameter_size
+          ? { parameterSize: item.details.parameter_size }
+          : {}),
+        ...(item.details?.quantization_level
+          ? { quantizationLevel: item.details.quantization_level }
+          : {}),
+        ...(item.details?.family ? { family: item.details.family } : {}),
+      };
+    })
+    .filter((m): m is OllamaModelInfo => m !== null);
+  return { ok: true, models };
+}
+
+async function queryOpenAiModelsEndpoint(
+  baseUrl: string,
+  headers: Record<string, string>,
+  doFetch: typeof fetch,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; models: OllamaModelInfo[]; error?: string }> {
+  const response = await doFetch(`${baseUrl}/v1/models`, {
+    method: "GET",
+    headers,
+    signal,
+  });
+  const rawText = await response.text();
+  if (!response.ok) {
+    return {
+      ok: false,
+      models: [],
+      error: `HTTP ${response.status}${rawText ? `: ${rawText.slice(0, 140)}` : ""}`,
+    };
+  }
+  const parsed = JSON.parse(rawText) as {
+    data?: Array<{ id?: string; owned_by?: string }>;
+    models?: Array<{ name?: string; id?: string }>;
+  };
+  const list = Array.isArray(parsed.data)
+    ? parsed.data.map((m) => ({
+        name: (m.id ?? "").trim(),
+        ...(m.owned_by ? { family: m.owned_by } : {}),
+      }))
+    : Array.isArray(parsed.models)
+      ? parsed.models.map((m) => ({
+          name: (m.name || m.id || "").trim(),
+        }))
+      : null;
+  if (!list) {
+    return { ok: false, models: [], error: "Not an OpenAI /v1/models response." };
+  }
+  return {
+    ok: true,
+    models: list.filter((m) => m.name.length > 0),
+  };
+}
+
 /**
- * Test connectivity and fetch installed models from an Ollama server's `/api/tags` endpoint
- * over direct CORS-free native HTTP.
+ * Universal Local AI model discovery: works across Ollama (`/api/tags`),
+ * LM Studio, llama.cpp (`llama-server`), Jan, LocalAI, vLLM, and Termux (`/v1/models`)
+ * over direct CORS-free native HTTP with optional Bearer token authentication.
  */
-export async function fetchOllamaModels(
+export async function fetchLocalAiModels(
   rawBaseUrl: string,
   options: {
+    apiKey?: string;
     signal?: AbortSignal;
     fetchFn?: typeof fetch;
     deps?: NativeHttpDeps;
@@ -122,71 +274,65 @@ export async function fetchOllamaModels(
   const startedAt = Date.now();
   const baseUrl = normalizeOllamaBaseUrl(rawBaseUrl);
   const doFetch = options.fetchFn ?? createNativeFetch(options.deps);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(options.apiKey?.trim()
+      ? { Authorization: `Bearer ${options.apiKey.trim()}` }
+      : {}),
+  };
 
-  try {
-    const response = await doFetch(`${baseUrl}/api/tags`, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: options.signal,
-    });
+  const preferOllamaFirst =
+    /:11434(?:\/|$)/i.test(baseUrl) || /ollama/i.test(baseUrl);
 
-    const rawText = await response.text();
-    if (!response.ok) {
-      return {
-        ok: false,
-        baseUrl,
-        models: [],
-        latencyMs: Date.now() - startedAt,
-        error: `Ollama returned HTTP ${response.status}${rawText ? `: ${rawText.slice(0, 160)}` : ""}`,
-      };
-    }
+  const attemptOrder: Array<"ollama" | "openai"> = preferOllamaFirst
+    ? ["ollama", "openai"]
+    : ["openai", "ollama"];
 
-    const parsed = JSON.parse(rawText) as {
-      models?: Array<{
-        name?: string;
-        model?: string;
-        size?: number;
-        details?: {
-          parameter_size?: string;
-          quantization_level?: string;
-          family?: string;
-        };
-      }>;
-    };
+  let lastError = "Could not reach Local AI server.";
 
-    const models: OllamaModelInfo[] = (parsed.models ?? [])
-      .map((item) => {
-        const name = (item.name || item.model || "").trim();
-        if (!name) return null;
+  for (const proto of attemptOrder) {
+    try {
+      const res =
+        proto === "ollama"
+          ? await queryOllamaTagsEndpoint(baseUrl, headers, doFetch, options.signal)
+          : await queryOpenAiModelsEndpoint(baseUrl, headers, doFetch, options.signal);
+      if (res.ok) {
         return {
-          name,
-          ...(typeof item.size === "number" ? { sizeBytes: item.size } : {}),
-          ...(item.details?.parameter_size
-            ? { parameterSize: item.details.parameter_size }
-            : {}),
-          ...(item.details?.quantization_level
-            ? { quantizationLevel: item.details.quantization_level }
-            : {}),
-          ...(item.details?.family ? { family: item.details.family } : {}),
+          ok: true,
+          baseUrl,
+          models: res.models,
+          protocol: proto,
+          latencyMs: Date.now() - startedAt,
         };
-      })
-      .filter((m): m is OllamaModelInfo => m !== null);
-
-    return {
-      ok: true,
-      baseUrl,
-      models,
-      latencyMs: Date.now() - startedAt,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      baseUrl,
-      models: [],
-      latencyMs: Date.now() - startedAt,
-      error: err instanceof Error ? err.message : String(err),
-    };
+      }
+      if (res.error) lastError = res.error;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
   }
+
+  return {
+    ok: false,
+    baseUrl,
+    models: [],
+    latencyMs: Date.now() - startedAt,
+    error: lastError,
+  };
+}
+
+/**
+ * Backward-compatible alias for fetching models from an Ollama or OpenAI-compatible Local AI server.
+ */
+export async function fetchOllamaModels(
+  rawBaseUrl: string,
+  options: {
+    apiKey?: string;
+    signal?: AbortSignal;
+    fetchFn?: typeof fetch;
+    deps?: NativeHttpDeps;
+  } = {}
+): Promise<OllamaModelsResult> {
+  return fetchLocalAiModels(rawBaseUrl, options);
 }
 
 export function callProviderDirect(

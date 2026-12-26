@@ -22,9 +22,9 @@ tauri-macros = { version = "~2.6.3", default-features = false }
 tauri-runtime = { version = "~2.11.3", default-features = false }
 tauri-runtime-wry = { version = "~2.11.4", default-features = false }
 tauri-utils = { version = "~2.9.3", default-features = false }
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
-tauri-plugin-http = "2"
+tauri-plugin-dialog = "~2.7.3"
+tauri-plugin-fs = "~2.5.2"
+tauri-plugin-http = "~2.7.0"
 tauri-plugin-video = { version = "0.3", features = ["gstreamer-runtime", "mpv-runtime"] }
 tauri-plugin-display-control = { path = "plugins/tauri-plugin-display-control" }
 matroska-demuxer = "0.8"

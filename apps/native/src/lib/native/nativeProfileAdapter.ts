@@ -36,6 +36,7 @@ export interface NativeDeviceSettings {
   engineMode?: "ollama" | "ai" | "mt" | "hybrid";
   ollamaBaseUrl?: string;
   ollamaModel?: string;
+  localAiApiKey?: string;
   sourceLang?: string;
   targetLang?: string;
   defaultSourceLang?: string;

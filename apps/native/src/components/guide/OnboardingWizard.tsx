@@ -34,8 +34,9 @@ import {
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_SOURCE_LANG,
   DEFAULT_TARGET_LANG,
+  LOCAL_AI_PRESETS,
   buildOllamaOpenAiBaseUrl,
-  fetchOllamaModels,
+  fetchLocalAiModels,
   getDefaultControlsTab,
   testMtDirect,
   testProviderDirect,
@@ -245,17 +246,20 @@ export function OnboardingWizard({
     initialSettings.preferredStartMode ?? "studio"
   );
 
-  // Step 2 state
+  // Step 2 state — BYOK AI first by default
   const [engineChoice, setEngineChoice] = useState<WizardEngineChoice>(() => {
-    if (initialSettings.engineMode === "ai") return "ai";
+    if (initialSettings.engineMode === "ollama") return "ollama";
     if (initialSettings.engineMode === "mt") return "mt";
-    return "ollama";
+    return "ai";
   });
   const [ollamaUrl, setOllamaUrl] = useState(
     initialSettings.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL
   );
   const [ollamaModel, setOllamaModel] = useState(
     initialSettings.ollamaModel ?? "qwen3:14b"
+  );
+  const [localAiApiKey, setLocalAiApiKey] = useState(
+    initialSettings.localAiApiKey ?? ""
   );
   const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
   const [aiProvider, setAiProvider] = useState<ProviderId>(
@@ -269,6 +273,9 @@ export function OnboardingWizard({
   );
   const [aiApiKey, setAiApiKey] = useState(
     initialSettings.aiConfig?.apiKey ?? ""
+  );
+  const [mtEmail, setMtEmail] = useState(
+    initialSettings.mtConfig?.email ?? ""
   );
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -302,7 +309,13 @@ export function OnboardingWizard({
       setTestResult(null);
       setOllamaUrl(initialSettings.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL);
       setOllamaModel(initialSettings.ollamaModel ?? "qwen3:14b");
-      const nextProv = initialSettings.aiConfig?.provider ?? "gemini";
+      setLocalAiApiKey(initialSettings.localAiApiKey ?? "");
+      setMtEmail(initialSettings.mtConfig?.email ?? "");
+      const nextProv =
+        initialSettings.aiConfig?.provider &&
+        initialSettings.aiConfig.provider !== "custom"
+          ? initialSettings.aiConfig.provider
+          : "gemini";
       setAiProvider(nextProv);
       setAiModel(
         initialSettings.aiConfig?.model ?? PROVIDER_DEFAULTS[nextProv].defaultModel
@@ -311,7 +324,11 @@ export function OnboardingWizard({
         initialSettings.aiConfig?.baseUrl ??
           PROVIDER_DEFAULTS[nextProv].defaultBaseUrl
       );
-      setAiApiKey(initialSettings.aiConfig?.apiKey ?? "");
+      setAiApiKey(
+        initialSettings.engineMode === "ollama"
+          ? ""
+          : initialSettings.aiConfig?.apiKey ?? ""
+      );
     }
   }
 
@@ -344,9 +361,10 @@ export function OnboardingWizard({
       patch.engineMode = "ollama";
       patch.ollamaBaseUrl = ollamaUrl.trim() || DEFAULT_OLLAMA_BASE_URL;
       patch.ollamaModel = ollamaModel.trim() || "qwen3:14b";
+      patch.localAiApiKey = localAiApiKey.trim();
       patch.aiConfig = {
         provider: "custom",
-        apiKey: "",
+        apiKey: localAiApiKey.trim(),
         model: patch.ollamaModel,
         baseUrl: buildOllamaOpenAiBaseUrl(patch.ollamaBaseUrl),
         speedPreset: "balanced",
@@ -370,6 +388,7 @@ export function OnboardingWizard({
       patch.mtConfig = {
         ...buildDefaultMtConfig("mymemory"),
         useProxy: false,
+        ...(mtEmail.trim() ? { email: mtEmail.trim() } : {}),
       };
     }
 
@@ -382,11 +401,13 @@ export function OnboardingWizard({
 
     try {
       if (engineChoice === "ollama") {
-        const res = await fetchOllamaModels(ollamaUrl);
+        const res = await fetchLocalAiModels(ollamaUrl, {
+          apiKey: localAiApiKey.trim() || undefined,
+        });
         if (!res.ok) {
           setTestResult({
             ok: false,
-            message: res.error ?? "Could not reach Ollama server.",
+            message: res.error ?? "Could not reach Local AI server.",
           });
           return;
         }
@@ -407,9 +428,10 @@ export function OnboardingWizard({
           engineMode: "ollama",
           ollamaBaseUrl: res.baseUrl,
           ollamaModel: chosenModel,
+          localAiApiKey: localAiApiKey.trim(),
           aiConfig: {
             provider: "custom",
-            apiKey: "",
+            apiKey: localAiApiKey.trim(),
             model: chosenModel,
             baseUrl: buildOllamaOpenAiBaseUrl(res.baseUrl),
             speedPreset: "balanced",
@@ -439,7 +461,11 @@ export function OnboardingWizard({
           onSaveSettings({ engineMode: "ai", aiConfig: cfg });
         }
       } else if (engineChoice === "mt") {
-        const cfg = { ...buildDefaultMtConfig("mymemory"), useProxy: false };
+        const cfg = {
+          ...buildDefaultMtConfig("mymemory"),
+          useProxy: false,
+          ...(mtEmail.trim() ? { email: mtEmail.trim() } : {}),
+        };
         const res = await testMtDirect(cfg, sourceLang, targetLang);
         setTestResult({
           ok: res.ok,
@@ -695,36 +721,8 @@ export function OnboardingWizard({
                 </button>
               </div>
 
-              {/* 3 Selectable Engine Cards */}
+              {/* 3 Selectable Engine Cards — BYOK AI first, Local AI second, Instant Free MT third */}
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEngineChoice("ollama");
-                    setTestResult(null);
-                  }}
-                  aria-pressed={engineChoice === "ollama"}
-                  className={`rounded-xl border p-3.5 text-left transition ${
-                    engineChoice === "ollama"
-                      ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
-                      : "border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-white/10 dark:bg-[#0B101B]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <Server className="h-4 w-4 text-sky-500" />
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                      Free &amp; Local
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs font-semibold text-slate-900 dark:text-white">
-                    Ollama AI
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    Connect to Ollama on your PC, LAN, or self-hosted HTTPS
-                    server.
-                  </p>
-                </button>
-
                 <button
                   type="button"
                   onClick={() => {
@@ -745,11 +743,39 @@ export function OnboardingWizard({
                     </span>
                   </div>
                   <p className="mt-2 text-xs font-semibold text-slate-900 dark:text-white">
-                    Cloud AI Key
+                    BYOK AI
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                     Gemini, OpenRouter, OpenAI, or Claude directly from your
                     device.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEngineChoice("ollama");
+                    setTestResult(null);
+                  }}
+                  aria-pressed={engineChoice === "ollama"}
+                  className={`rounded-xl border p-3.5 text-left transition ${
+                    engineChoice === "ollama"
+                      ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40"
+                      : "border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-white/10 dark:bg-[#0B101B]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <Server className="h-4 w-4 text-sky-500" />
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                      Free &amp; Private
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs font-semibold text-slate-900 dark:text-white">
+                    Local AI
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Ollama, LM Studio, llama.cpp / Termux, Jan, or self-hosted
+                    OpenAI server.
                   </p>
                 </button>
 
@@ -776,89 +802,13 @@ export function OnboardingWizard({
                     Instant Free MT
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    Start translating immediately with MyMemory — no API key
-                    needed.
+                    Start immediately with MyMemory (add optional email for
+                    50k chars/day).
                   </p>
                 </button>
               </div>
 
               {/* Interactive Configuration Box */}
-              {engineChoice === "ollama" && (
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 dark:border-white/8 dark:bg-[#0B101B]">
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                      Ollama Server URL
-                    </label>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="url"
-                        value={ollamaUrl}
-                        onChange={(e) => setOllamaUrl(e.target.value)}
-                        placeholder="http://127.0.0.1:11434 or https://ollama.yourdomain.com"
-                        className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
-                      />
-                      <button
-                        type="button"
-                        disabled={testing}
-                        onClick={() => void handleTestStep2()}
-                        className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 disabled:opacity-50"
-                      >
-                        {testing ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5" />
-                        )}
-                        Test &amp; Fetch Models
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className="text-[10px] text-slate-400">Presets:</span>
-                      {[
-                        { label: "Local PC", url: "http://127.0.0.1:11434" },
-                        { label: "LAN IP", url: "http://192.168.1.50:11434" },
-                      ].map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => setOllamaUrl(preset.url)}
-                          className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:border-sky-400 hover:text-sky-600 dark:border-white/10 dark:bg-[#111827] dark:text-slate-300"
-                        >
-                          {preset.label}: {preset.url.replace(/^http:\/\//, "")}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                      Model
-                    </label>
-                    {ollamaModels.length > 0 ? (
-                      <select
-                        value={ollamaModel}
-                        onChange={(e) => setOllamaModel(e.target.value)}
-                        className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
-                      >
-                        {ollamaModels.map((m) => (
-                          <option key={m.name} value={m.name}>
-                            {m.name}
-                            {m.parameterSize ? ` (${m.parameterSize})` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={ollamaModel}
-                        onChange={(e) => setOllamaModel(e.target.value)}
-                        placeholder="qwen3:14b"
-                        className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
               {engineChoice === "ai" && (
                 <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 dark:border-white/8 dark:bg-[#0B101B]">
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -937,29 +887,143 @@ export function OnboardingWizard({
                 </div>
               )}
 
-              {engineChoice === "mt" && (
-                <div className="flex flex-col gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                    <div>
-                      <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                        Instant Free MT (MyMemory) is ready
-                      </p>
-                      <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
-                        No account or API key required. You can upgrade to
-                        DeepL, Ollama, or Cloud AI anytime in the Translate tab.
-                      </p>
+              {engineChoice === "ollama" && (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 dark:border-white/8 dark:bg-[#0B101B]">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      Local AI Server URL
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="url"
+                        value={ollamaUrl}
+                        onChange={(e) => setOllamaUrl(e.target.value)}
+                        placeholder="http://127.0.0.1:11434, http://127.0.0.1:1234, or https://..."
+                        className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={testing}
+                        onClick={() => void handleTestStep2()}
+                        className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 disabled:opacity-50"
+                      >
+                        {testing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Test &amp; Fetch Models
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span className="text-[10px] text-slate-400">Presets:</span>
+                      {LOCAL_AI_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.hint}
+                          onClick={() => setOllamaUrl(preset.baseUrl)}
+                          className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
+                            ollamaUrl.replace(/\/+$/, "") === preset.baseUrl
+                              ? "border-sky-500 bg-sky-500/10 font-medium text-sky-700 dark:text-sky-300"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-sky-400 hover:text-sky-600 dark:border-white/10 dark:bg-[#111827] dark:text-slate-300"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={testing}
-                    onClick={() => void handleTestStep2()}
-                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:bg-[#111827] dark:text-emerald-200 dark:hover:bg-white/10"
-                  >
-                    {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Test Now
-                  </button>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Model
+                      </label>
+                      {ollamaModels.length > 0 ? (
+                        <select
+                          value={ollamaModel}
+                          onChange={(e) => setOllamaModel(e.target.value)}
+                          className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                        >
+                          {ollamaModels.map((m) => (
+                            <option key={m.name} value={m.name}>
+                              {m.name}
+                              {m.parameterSize ? ` (${m.parameterSize})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={ollamaModel}
+                          onChange={(e) => setOllamaModel(e.target.value)}
+                          placeholder="qwen3:14b"
+                          className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                        />
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Auth Token (Optional)
+                      </label>
+                      <input
+                        type="password"
+                        value={localAiApiKey}
+                        onChange={(e) => setLocalAiApiKey(e.target.value)}
+                        placeholder="Leave blank for local Ollama / LM Studio"
+                        autoComplete="off"
+                        className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {engineChoice === "mt" && (
+                <div className="space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-3.5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                      <div>
+                        <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                          Instant Free MT (MyMemory) is ready
+                        </p>
+                        <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+                          No account or API key required. Add an optional email
+                          below to unlock 10× higher free daily quota.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={testing}
+                      onClick={() => void handleTestStep2()}
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:bg-[#111827] dark:text-emerald-200 dark:hover:bg-white/10"
+                    >
+                      {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Test Now
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
+                        MyMemory Email (Optional — expands free quota)
+                      </label>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {mtEmail.trim() ? "~50,000 chars/day" : "~5,000 chars/day"}
+                      </span>
+                    </div>
+                    <input
+                      type="email"
+                      value={mtEmail}
+                      onChange={(e) => setMtEmail(e.target.value)}
+                      placeholder="you@example.com (optional — 5k → 50k chars/day)"
+                      className="min-h-[40px] w-full rounded-xl border border-emerald-500/30 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-emerald-400/25 dark:bg-[#111827] dark:text-white"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -1040,37 +1104,37 @@ export function OnboardingWizard({
               {controlsView === "touch" ? (
                 <div className="space-y-2.5">
                   {/* Visual 3-Zone Touch Gesture Diagram */}
-                  <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-[#0B101B] p-3 text-center text-white dark:border-white/10">
-                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 py-4">
-                      <span className="text-sm font-bold text-sky-400">
+                  <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-100 p-3 text-center text-slate-900 dark:border-white/10 dark:bg-[#0B101B] dark:text-white">
+                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-4 shadow-2xs dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+                      <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
                         « 10s
                       </span>
-                      <span className="text-[11px] font-medium text-slate-200">
+                      <span className="text-[11px] font-medium text-slate-800 dark:text-slate-200">
                         Left Double-Tap
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         Rewind 10s
                       </span>
                     </div>
-                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/10 px-2 py-4">
-                      <span className="text-sm font-bold text-white">
+                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2 py-4">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">
                         Play / Pause
                       </span>
-                      <span className="text-[11px] font-medium text-sky-200">
+                      <span className="text-[11px] font-medium text-sky-700 dark:text-sky-200">
                         Center Double-Tap
                       </span>
-                      <span className="text-[10px] text-slate-300">
+                      <span className="text-[10px] text-slate-600 dark:text-slate-300">
                         Single-tap hides HUD
                       </span>
                     </div>
-                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 py-4">
-                      <span className="text-sm font-bold text-sky-400">
+                    <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-4 shadow-2xs dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+                      <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
                         10s »
                       </span>
-                      <span className="text-[11px] font-medium text-slate-200">
+                      <span className="text-[11px] font-medium text-slate-800 dark:text-slate-200">
                         Right Double-Tap
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         Forward 10s
                       </span>
                     </div>

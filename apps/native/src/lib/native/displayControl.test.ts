@@ -8,6 +8,7 @@ import {
   resolveAndroidBackAction,
   resolveNativeDisplayName,
   setNativeFullscreen,
+  setNativeStatusBarStyle,
   setOrientationLock,
   type DisplayControlTransport,
   type DocumentVisibilityLike,
@@ -338,6 +339,25 @@ describe("displayControl bridge", () => {
     const browserTransport = createMockTransport(false);
     const browserResolved = await resolveNativeDisplayName(uri, browserTransport);
     expect(browserResolved).toBeNull();
+    expect(browserTransport.invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("updates native status bar icon style for light/dark themes in Tauri and acts as no-op in browser preview", async () => {
+    const tauriTransport = createMockTransport(true, async (cmd, args) => {
+      expect(cmd).toBe("plugin:display-control|set_status_bar_style");
+      return { applied: true, active: Boolean(args?.light) };
+    });
+
+    const lightRes = await setNativeStatusBarStyle(true, tauriTransport);
+    expect(lightRes).toEqual({ applied: true, active: true });
+    expect(tauriTransport.invokeMock).toHaveBeenCalledWith(
+      "plugin:display-control|set_status_bar_style",
+      { light: true }
+    );
+
+    const browserTransport = createMockTransport(false);
+    const browserRes = await setNativeStatusBarStyle(false, browserTransport);
+    expect(browserRes).toEqual({ applied: false, active: false });
     expect(browserTransport.invokeMock).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.webkit.WebView
@@ -36,11 +37,17 @@ class UriArgs {
     var uri: String = ""
 }
 
+@InvokeArg
+class StatusBarStyleArgs {
+    var light: Boolean = false
+}
+
 @TauriPlugin
 class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
     private var hostWebView: WebView? = null
     private var lastInsetCss: String? = null
     private var backPressedCallback: OnBackPressedCallback? = null
+    private var lightStatusBarIcons: Boolean = false
 
     override fun load(webView: WebView) {
         super.load(webView)
@@ -49,7 +56,8 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
             val window = activity.window
             val decor = window.decorView
             val controller = WindowInsetsControllerCompat(window, decor)
-            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightStatusBars = lightStatusBarIcons
+            controller.isAppearanceLightNavigationBars = lightStatusBarIcons
             ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
                 pushSafeAreaInsets(insets, force = false)
                 ViewCompat.onApplyWindowInsets(view, insets)
@@ -174,7 +182,8 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                         }
                     } else {
                         controller.show(WindowInsetsCompat.Type.systemBars())
-                        controller.isAppearanceLightStatusBars = false
+                        controller.isAppearanceLightStatusBars = lightStatusBarIcons
+                        controller.isAppearanceLightNavigationBars = lightStatusBarIcons
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             val params = window.attributes
                             params.layoutInDisplayCutoutMode =
@@ -317,6 +326,27 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
                             displayName = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
                         }
                     }
+
+                    // If DISPLAY_NAME was missing or an opaque numeric MediaStore ID (e.g. 1000077770 or 1000077770.mkv),
+                    // try MediaStore.MediaColumns.TITLE as a human-readable fallback.
+                    val stem = displayName?.substringBeforeLast('.') ?: ""
+                    if (displayName == null || stem.all { it.isDigit() }) {
+                        activity.contentResolver.query(
+                            parsed,
+                            arrayOf(MediaStore.MediaColumns.TITLE),
+                            null,
+                            null,
+                            null
+                        )?.use { cursor ->
+                            val idx = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)
+                            if (idx >= 0 && cursor.moveToFirst()) {
+                                val title = cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() }
+                                if (title != null && !title.all { it.isDigit() }) {
+                                    displayName = title
+                                }
+                            }
+                        }
+                    }
                 } catch (_: Exception) {
                     // Fall back cleanly if the content provider denies metadata access
                 }
@@ -328,6 +358,31 @@ class DisplayControlPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result)
         } catch (ex: Exception) {
             invoke.reject(ex.message ?: "Invalid arguments for resolveDisplayName")
+        }
+    }
+
+    @Command
+    fun setStatusBarStyle(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(StatusBarStyleArgs::class.java)
+            val light = args.light
+            activity.runOnUiThread {
+                try {
+                    lightStatusBarIcons = light
+                    val window = activity.window
+                    val controller = WindowInsetsControllerCompat(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = light
+                    controller.isAppearanceLightNavigationBars = light
+                    val result = JSObject()
+                    result.put("applied", true)
+                    result.put("active", light)
+                    invoke.resolve(result)
+                } catch (ex: Exception) {
+                    invoke.reject(ex.message ?: "Failed to update Android status bar style")
+                }
+            }
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: "Invalid arguments for setStatusBarStyle")
         }
     }
 }

@@ -100,12 +100,13 @@ describe("setupGuide readiness & returning-user migration", () => {
     });
     expect(fresh.videoReady).toBe(true);
     expect(fresh.translationReady).toBe(false);
+    expect(fresh.activeEngineLabel).toContain("BYOK AI");
     expect(fresh.hasCompletedSetup).toBe(false);
     expect(fresh.preferredStartMode).toBe("studio");
     expect(fresh.defaultSourceLang).toBe("en");
     expect(fresh.defaultTargetLang).toBe("ms");
 
-    const ollamaReady = evaluateSetupReadiness({
+    const localAiReady = evaluateSetupReadiness({
       settings: {
         engineMode: "ollama",
         ollamaBaseUrl: "https://ollama.example.com",
@@ -115,10 +116,11 @@ describe("setupGuide readiness & returning-user migration", () => {
       },
       glossaryTermCount: 3,
     });
-    expect(ollamaReady.translationReady).toBe(true);
-    expect(ollamaReady.translationSummary).toContain("qwen3:14b");
-    expect(ollamaReady.preferredStartMode).toBe("watch");
-    expect(ollamaReady.glossaryCount).toBe(3);
+    expect(localAiReady.translationReady).toBe(true);
+    expect(localAiReady.activeEngineLabel).toBe("Local AI");
+    expect(localAiReady.translationSummary).toContain("qwen3:14b");
+    expect(localAiReady.preferredStartMode).toBe("watch");
+    expect(localAiReady.glossaryCount).toBe(3);
 
     const byokMissingKey = evaluateSetupReadiness({
       settings: {
@@ -165,7 +167,22 @@ describe("setupGuide readiness & returning-user migration", () => {
       glossaryTermCount: 0,
     });
     expect(mtZeroSetup.translationReady).toBe(true);
-    expect(mtZeroSetup.translationSummary).toContain("no key required");
+    expect(mtZeroSetup.translationSummary).toContain("5k/day");
+
+    const mtWithEmail = evaluateSetupReadiness({
+      settings: {
+        engineMode: "mt",
+        mtConfig: {
+          provider: "mymemory",
+          email: "user@example.com",
+          useProxy: false,
+          speedPreset: "balanced",
+        },
+      },
+      glossaryTermCount: 0,
+    });
+    expect(mtWithEmail.translationReady).toBe(true);
+    expect(mtWithEmail.translationSummary).toContain("50k/day");
   });
 
   it("auto-completes setup for returning users with saved keys, custom Ollama URL, or glossary terms", async () => {

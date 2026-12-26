@@ -360,6 +360,31 @@ export async function resolveNativeDisplayName(
   }
 }
 
+export async function setNativeStatusBarStyle(
+  light: boolean,
+  transport: DisplayControlTransport = DEFAULT_TRANSPORT
+): Promise<DisplayActionResult> {
+  if (!transport.isTauri()) {
+    return { applied: false, active: false };
+  }
+
+  try {
+    const res = await transport.invoke<DisplayActionResult>(
+      "plugin:display-control|set_status_bar_style",
+      { light }
+    );
+    if (res && typeof res === "object") {
+      return {
+        applied: Boolean(res.applied),
+        active: Boolean(res.active),
+      };
+    }
+    return { applied: true, active: light };
+  } catch {
+    return { applied: false, active: false };
+  }
+}
+
 export interface WakeLockControllerOptions {
   transport?: DisplayControlTransport;
   webWakeLock?: WebWakeLockApiLike | null;

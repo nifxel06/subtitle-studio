@@ -77,6 +77,14 @@ fn resolve_display_name<R: Runtime>(
     app.display_control().resolve_display_name(uri)
 }
 
+#[tauri::command]
+fn set_status_bar_style<R: Runtime>(
+    app: AppHandle<R>,
+    light: bool,
+) -> Result<DisplayActionResult, String> {
+    app.display_control().set_status_bar_style(light)
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("display-control")
         .invoke_handler(tauri::generate_handler![
@@ -87,6 +95,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             get_safe_area_insets,
             exit_app,
             resolve_display_name,
+            set_status_bar_style,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

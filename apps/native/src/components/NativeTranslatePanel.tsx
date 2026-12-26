@@ -28,8 +28,9 @@ import {
 } from "lucide-react";
 import {
   DEFAULT_OLLAMA_BASE_URL,
+  LOCAL_AI_PRESETS,
   buildOllamaOpenAiBaseUrl,
-  fetchOllamaModels,
+  fetchLocalAiModels,
   polishTranslatedDocumentDirect,
   testMtDirect,
   testProviderDirect,
@@ -257,7 +258,7 @@ export function NativeTranslatePanel({
   onSaveDeviceSettings,
 }: NativeTranslatePanelProps) {
   const [mode, setMode] = useState<NativeTranslateEngineMode>(
-    initialSettings?.engineMode ?? "ollama"
+    initialSettings?.engineMode ?? "ai"
   );
   const [sourceLang, setSourceLang] = useState(
     initialSettings?.sourceLang ?? initialSettings?.defaultSourceLang ?? "en"
@@ -266,12 +267,15 @@ export function NativeTranslatePanel({
     initialSettings?.targetLang ?? initialSettings?.defaultTargetLang ?? "ms"
   );
 
-  // Direct Ollama settings
+  // Local AI settings (Ollama, LM Studio, llama.cpp, Jan, vLLM, Termux, self-hosted HTTPS)
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState(
     initialSettings?.ollamaBaseUrl ?? DEFAULT_OLLAMA_BASE_URL
   );
   const [ollamaModel, setOllamaModel] = useState(
     initialSettings?.ollamaModel ?? "qwen3:14b"
+  );
+  const [localAiApiKey, setLocalAiApiKey] = useState(
+    initialSettings?.localAiApiKey ?? ""
   );
   const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
   const [fetchingOllama, setFetchingOllama] = useState(false);
@@ -297,6 +301,9 @@ export function NativeTranslatePanel({
   );
   const [mtApiKey, setMtApiKey] = useState(
     initialSettings?.mtConfig?.apiKey ?? ""
+  );
+  const [mtEmail, setMtEmail] = useState(
+    initialSettings?.mtConfig?.email ?? ""
   );
   const [mtRegion, setMtRegion] = useState(
     initialSettings?.mtConfig?.region ?? ""
@@ -332,6 +339,9 @@ export function NativeTranslatePanel({
     if (initialSettings.ollamaModel) {
       setOllamaModel(initialSettings.ollamaModel);
     }
+    if (typeof initialSettings.localAiApiKey === "string") {
+      setLocalAiApiKey(initialSettings.localAiApiKey);
+    }
     if (initialSettings.aiConfig) {
       const cfg = initialSettings.aiConfig;
       if (cfg.provider && cfg.provider !== "custom") {
@@ -345,12 +355,17 @@ export function NativeTranslatePanel({
         if (cfg.model) setAiModel(cfg.model);
         if (cfg.baseUrl) setAiBaseUrl(cfg.baseUrl);
       }
-      if (typeof cfg.apiKey === "string") setAiApiKey(cfg.apiKey);
+      if (typeof cfg.apiKey === "string" && initialSettings.engineMode !== "ollama") {
+        setAiApiKey(cfg.apiKey);
+      }
     }
     if (initialSettings.mtConfig) {
       setMtProvider(initialSettings.mtConfig.provider);
       if (typeof initialSettings.mtConfig.apiKey === "string") {
         setMtApiKey(initialSettings.mtConfig.apiKey);
+      }
+      if (typeof initialSettings.mtConfig.email === "string") {
+        setMtEmail(initialSettings.mtConfig.email);
       }
       if (typeof initialSettings.mtConfig.region === "string") {
         setMtRegion(initialSettings.mtConfig.region);
@@ -367,7 +382,7 @@ export function NativeTranslatePanel({
     if (mode === "ollama") {
       return {
         provider: "custom",
-        apiKey: "",
+        apiKey: localAiApiKey.trim(),
         model: ollamaModel.trim() || "qwen3:14b",
         baseUrl: buildOllamaOpenAiBaseUrl(ollamaBaseUrl),
         speedPreset: "balanced",
@@ -392,6 +407,7 @@ export function NativeTranslatePanel({
       ...base,
       useProxy: false,
       ...(mtApiKey.trim() ? { apiKey: mtApiKey.trim() } : {}),
+      ...(mtEmail.trim() ? { email: mtEmail.trim() } : {}),
       ...(mtRegion.trim() ? { region: mtRegion.trim() } : {}),
       ...(mtBaseUrl.trim() ? { baseUrl: mtBaseUrl.trim() } : {}),
     };
@@ -404,6 +420,7 @@ export function NativeTranslatePanel({
       targetLang,
       ollamaBaseUrl,
       ollamaModel,
+      localAiApiKey: localAiApiKey.trim(),
       aiConfig: buildAiConfig(),
       mtConfig: buildMtConfig(),
     });
@@ -412,10 +429,12 @@ export function NativeTranslatePanel({
   const handleFetchOllamaModels = async () => {
     setFetchingOllama(true);
     setConnectionStatus(null);
-    const res = await fetchOllamaModels(ollamaBaseUrl);
+    const res = await fetchLocalAiModels(ollamaBaseUrl, {
+      apiKey: localAiApiKey.trim() || undefined,
+    });
     setFetchingOllama(false);
     if (!res.ok) {
-      setConnectionStatus(`Ollama error: ${res.error ?? "unreachable"}`);
+      setConnectionStatus(`Local AI error: ${res.error ?? "unreachable"}`);
       return;
     }
     setOllamaModels(res.models);
@@ -536,6 +555,7 @@ export function NativeTranslatePanel({
   const connectionHasError = Boolean(
     connectionStatus &&
       (connectionStatus.startsWith("Ollama error:") ||
+        connectionStatus.startsWith("Local AI error:") ||
         connectionStatus.startsWith("Failed:"))
   );
   const runHasError = Boolean(
@@ -599,12 +619,12 @@ export function NativeTranslatePanel({
         </div>
       )}
 
-      {/* Mode Switcher */}
+      {/* Mode Switcher — BYOK AI first, Local AI second, Direct MT third, Hybrid fourth */}
       <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/8 dark:bg-[#0B101B]">
         {(
           [
-            { id: "ollama", label: "Ollama" },
             { id: "ai", label: "BYOK AI" },
+            { id: "ollama", label: "Local AI" },
             { id: "mt", label: "Direct MT" },
             { id: "hybrid", label: "Hybrid" },
           ] as const
@@ -644,17 +664,50 @@ export function NativeTranslatePanel({
       <div className="mt-3 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-white/8 dark:bg-[#0B101B]">
         {mode === "ollama" && (
           <>
+            {/* Quick Local AI Server Presets (Ollama, LM Studio, llama.cpp/Termux, Jan, vLLM, LAN) */}
+            <div className="space-y-1">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                Local AI Presets
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {LOCAL_AI_PRESETS.map((preset) => {
+                  const isActivePreset =
+                    ollamaBaseUrl.trim().replace(/\/+$/, "") === preset.baseUrl;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.hint}
+                      onClick={() => {
+                        setOllamaBaseUrl(preset.baseUrl);
+                        if (!ollamaModel.trim() || ollamaModel === "qwen3:14b" || ollamaModel === "local-model") {
+                          setOllamaModel(preset.defaultModel);
+                        }
+                      }}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                        isActivePreset
+                          ? "border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-white/10 dark:bg-[#111827] dark:text-slate-300 dark:hover:border-white/20"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 <Server className="h-3 w-3" />
-                Ollama Server URL
+                Local AI Server URL
               </label>
               <div className="flex flex-col gap-1.5 sm:flex-row">
                 <input
                   type="url"
                   value={ollamaBaseUrl}
                   onChange={(e) => setOllamaBaseUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:11434 or https://ollama.example.com"
+                  placeholder="http://127.0.0.1:11434 (Ollama) · :1234 (LM Studio) · :8080 (llama.cpp)"
                   className="min-h-[42px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
                 <button
@@ -671,32 +724,48 @@ export function NativeTranslatePanel({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                Model
-              </label>
-              {ollamaModels.length > 0 ? (
-                <select
-                  value={ollamaModel}
-                  onChange={(e) => setOllamaModel(e.target.value)}
-                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
-                >
-                  {ollamaModels.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                      {m.parameterSize ? ` (${m.parameterSize})` : ""}
-                    </option>
-                  ))}
-                </select>
-              ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  Model
+                </label>
+                {ollamaModels.length > 0 ? (
+                  <select
+                    value={ollamaModel}
+                    onChange={(e) => setOllamaModel(e.target.value)}
+                    className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  >
+                    {ollamaModels.map((m) => (
+                      <option key={m.name} value={m.name}>
+                        {m.name}
+                        {m.parameterSize ? ` (${m.parameterSize})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={ollamaModel}
+                    onChange={(e) => setOllamaModel(e.target.value)}
+                    placeholder="qwen3:14b or local-model"
+                    className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  Auth Token (Optional)
+                </label>
                 <input
-                  type="text"
-                  value={ollamaModel}
-                  onChange={(e) => setOllamaModel(e.target.value)}
-                  placeholder="qwen3:14b"
-                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                  type="password"
+                  value={localAiApiKey}
+                  onChange={(e) => setLocalAiApiKey(e.target.value)}
+                  placeholder="Optional Bearer token"
+                  autoComplete="off"
+                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
                 />
-              )}
+              </div>
             </div>
           </>
         )}
@@ -758,7 +827,7 @@ export function NativeTranslatePanel({
                 type="url"
                 value={aiBaseUrl}
                 onChange={(e) => setAiBaseUrl(e.target.value)}
-                placeholder="OpenAI-compatible Base URL (e.g. http://127.0.0.1:11434/v1)"
+                placeholder="OpenAI-compatible Base URL (e.g. https://api.example.com/v1)"
                 className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
@@ -772,7 +841,7 @@ export function NativeTranslatePanel({
               <select
                 value={mtProvider}
                 onChange={(e) => setMtProvider(e.target.value as MtProviderId)}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               >
                 {DIRECT_MT_PROVIDERS.map((p) => (
                   <option key={p} value={p}>
@@ -781,6 +850,31 @@ export function NativeTranslatePanel({
                 ))}
               </select>
             </label>
+            {mtProvider === "mymemory" && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Email (Optional — boosts free daily limit)
+                  </label>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      mtEmail.trim()
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-200/80 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                    }`}
+                  >
+                    {mtEmail.trim() ? "~50,000 chars/day" : "~5,000 chars/day"}
+                  </span>
+                </div>
+                <input
+                  type="email"
+                  value={mtEmail}
+                  onChange={(e) => setMtEmail(e.target.value)}
+                  placeholder="you@example.com (raises MyMemory limit to 50,000 chars/day)"
+                  className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                />
+              </div>
+            )}
             {MT_PROVIDER_META[mtProvider].requiresKey && (
               <input
                 type="password"
@@ -788,7 +882,7 @@ export function NativeTranslatePanel({
                 onChange={(e) => setMtApiKey(e.target.value)}
                 placeholder={`${MT_PROVIDER_META[mtProvider].label} API key`}
                 autoComplete="off"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mtProvider === "microsoft-translator" && (
@@ -797,7 +891,7 @@ export function NativeTranslatePanel({
                 value={mtRegion}
                 onChange={(e) => setMtRegion(e.target.value)}
                 placeholder="Azure Region (e.g. southeastasia)"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mtProvider === "libretranslate" && (
@@ -806,7 +900,7 @@ export function NativeTranslatePanel({
                 value={mtBaseUrl}
                 onChange={(e) => setMtBaseUrl(e.target.value)}
                 placeholder="LibreTranslate URL (e.g. http://127.0.0.1:5000)"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+                className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
               />
             )}
             {mode === "hybrid" && (
@@ -837,7 +931,7 @@ export function NativeTranslatePanel({
             value={toneNote}
             onChange={(e) => setToneNote(e.target.value)}
             placeholder="Optional tone/style instruction (e.g. concise anime subs)"
-            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+            className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 sm:min-h-0 dark:border-white/10 dark:bg-[#111827] dark:text-white"
           />
         )}
       </div>

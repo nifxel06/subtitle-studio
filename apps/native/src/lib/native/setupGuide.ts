@@ -182,35 +182,35 @@ export function getProviderGuideSteps(
     case "ollama":
       return {
         id: "ollama",
-        title: "Ollama (Local or Self-Hosted AI)",
+        title: "Local AI (Ollama, LM Studio, llama.cpp & Self-Hosted)",
         badge: "Free & Private",
         summary:
-          "Run open-weight AI models on your own PC or home server with zero API bills.",
+          "Connect any OpenAI-compatible local AI server on your PC, home server, or Android device with zero API bills.",
         steps: [
           {
-            title: "Install Ollama on your PC or server",
+            title: "Run a Local AI server on PC or Android",
             detail:
-              "Start Ollama and pull a translation-friendly model such as qwen3:14b, qwen2.5:7b, or gemma3:12b.",
+              "Works with Ollama (:11434), LM Studio (:1234), llama.cpp llama-server (:8080), Jan / LocalAI (:1337), vLLM (:8000), or on-device Android via Termux (ollama / llama-server).",
           },
           {
-            title: "Choose your server address",
+            title: "Pick a preset or paste your server URL",
             detail:
-              "Use http://127.0.0.1:11434 on the same computer, your PC's LAN IP (e.g. http://192.168.1.50:11434), or your HTTPS domain from Android.",
+              "Use 127.0.0.1 on the same device, your PC's Wi-Fi LAN IP (e.g. http://192.168.1.50:1234) from Android, or your HTTPS server URL with an optional Bearer token.",
           },
           {
-            title: "Fetch models & pick one",
+            title: "Fetch models & start translating",
             detail:
-              "Tap Fetch Models in the Translate tab (or Setup Wizard) to verify the connection and select your installed model.",
+              "Tap Fetch Models to auto-discover models via /api/tags or /v1/models and pick your installed model (e.g. qwen3:14b or gemma3:12b).",
           },
         ],
-        tip: "From an Android phone or tablet, localhost points to the phone itself — use your computer's LAN IP or HTTPS tunnel URL instead.",
+        tip: "On Android, you can run llama.cpp or Ollama directly inside Termux on 127.0.0.1:8080 / :11434, or connect over Wi-Fi to LM Studio / Ollama on your computer.",
       };
 
     case "byok":
       return {
         id: "byok",
-        title: "Cloud AI (Bring Your Own Key)",
-        badge: "High Quality",
+        title: "BYOK AI (Bring Your Own Key)",
+        badge: "Recommended",
         summary:
           "Connect Gemini, OpenRouter, OpenAI, Anthropic, or DeepSeek directly from your device. Keys stay strictly local.",
         steps: [
@@ -239,12 +239,12 @@ export function getProviderGuideSteps(
         title: "Direct Machine Translation",
         badge: "Instant Setup",
         summary:
-          "Fast line-by-line translation using MyMemory (zero setup) or your own DeepL / Google / Azure / LibreTranslate key.",
+          "Fast line-by-line translation using MyMemory (free, up to 50,000 chars/day with optional email) or your own DeepL / Google / Azure / LibreTranslate key.",
         steps: [
           {
             title: "Zero-setup mode with MyMemory",
             detail:
-              "Select Direct MT → MyMemory to start translating immediately without creating an account or API key.",
+              "Select Direct MT → MyMemory to start immediately (~5,000 chars/day anonymous). Add your email address in the optional field to boost the free quota to ~50,000 chars/day.",
           },
           {
             title: "Optional pro MT keys",
@@ -257,7 +257,7 @@ export function getProviderGuideSteps(
               "Preview translated lines directly on top of your video and lock any hand-edited lines.",
           },
         ],
-        tip: "Great for quick first drafts on phones or when you don't want to configure an AI model yet.",
+        tip: "Adding a valid email for MyMemory sends the standard `de` parameter so full 24-minute anime episodes fit comfortably inside the free daily limit.",
       };
 
     case "hybrid":
@@ -323,7 +323,7 @@ export function evaluateSetupReadiness(
   input: SetupReadinessInput
 ): SetupReadinessSummary {
   const { settings, glossaryTermCount } = input;
-  const mode = settings.engineMode ?? "ollama";
+  const mode = settings.engineMode ?? "ai";
   const preferredStartMode = settings.preferredStartMode ?? DEFAULT_START_MODE;
   const defaultSourceLang =
     settings.defaultSourceLang ?? settings.sourceLang ?? DEFAULT_SOURCE_LANG;
@@ -337,7 +337,7 @@ export function evaluateSetupReadiness(
 
   let translationReady = false;
   let translationSummary = "Not configured yet";
-  let activeEngineLabel = "Ollama";
+  let activeEngineLabel = "BYOK AI";
 
   if (mode === "mt") {
     const mtProvider = settings.mtConfig?.provider ?? "mymemory";
@@ -345,15 +345,18 @@ export function evaluateSetupReadiness(
     activeEngineLabel = meta?.label ?? "Direct MT";
     const needsKey = Boolean(meta?.requiresKey);
     const hasKey = Boolean(settings.mtConfig?.apiKey?.trim());
+    const hasEmail = Boolean(settings.mtConfig?.email?.trim());
     translationReady = !needsKey || hasKey;
     translationSummary = translationReady
-      ? `${activeEngineLabel} ready${needsKey ? " (API key saved)" : " (no key required)"}`
+      ? mtProvider === "mymemory"
+        ? `${activeEngineLabel} ready (${hasEmail ? "50k/day email set" : "5k/day — add email for 50k"})`
+        : `${activeEngineLabel} ready${needsKey ? " (API key saved)" : " (no key required)"}`
       : `${activeEngineLabel} needs an API key`;
   } else if (mode === "ollama") {
     const rawUrl = settings.ollamaBaseUrl?.trim() ?? "";
     const normalizedUrl = rawUrl ? normalizeOllamaBaseUrl(rawUrl) : "";
     const model = settings.ollamaModel?.trim() || "";
-    activeEngineLabel = "Ollama";
+    activeEngineLabel = "Local AI";
     const hasEndpoint = Boolean(normalizedUrl);
     translationReady = hasEndpoint && Boolean(model);
     if (translationReady) {
@@ -361,7 +364,7 @@ export function evaluateSetupReadiness(
     } else if (hasEndpoint) {
       translationSummary = `Server set (${normalizedUrl.replace(/^https?:\/\//, "")}) — pick a model`;
     } else {
-      translationSummary = "Set your Ollama server URL & fetch models";
+      translationSummary = "Set your Local AI server URL & fetch models";
     }
   } else if (mode === "ai") {
     const provider = settings.aiConfig?.provider ?? "openrouter";
@@ -370,8 +373,9 @@ export function evaluateSetupReadiness(
       settings.aiConfig?.model?.trim() ||
       PROVIDER_DEFAULTS[provider]?.defaultModel ||
       "model";
-    activeEngineLabel = `Cloud AI (${provider})`;
-    translationReady = provider === "custom" ? Boolean(settings.aiConfig?.baseUrl?.trim()) : hasKey;
+    activeEngineLabel = `BYOK AI (${provider})`;
+    translationReady =
+      provider === "custom" ? Boolean(settings.aiConfig?.baseUrl?.trim()) : hasKey;
     translationSummary = translationReady
       ? `${provider} · ${model}`
       : `Add your ${provider} API key`;

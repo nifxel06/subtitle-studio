@@ -12,4 +12,5 @@ permissions = [
   "allow-get-safe-area-insets",
   "allow-exit-app",
   "allow-resolve-display-name",
+  "allow-set-status-bar-style",
 ]

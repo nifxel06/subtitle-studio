@@ -7,7 +7,7 @@ use tauri::{
 use crate::models::{
     DisplayActionResult, DisplayCapabilities, OrientationMode, ResolveDisplayNameRequest,
     ResolveDisplayNameResponse, SafeAreaInsets, SetFullscreenRequest, SetKeepScreenOnRequest,
-    SetOrientationRequest,
+    SetOrientationRequest, SetStatusBarStyleRequest,
 };
 
 #[cfg(target_os = "android")]
@@ -79,5 +79,11 @@ impl<R: Runtime> DisplayControl<R> {
         self.0
             .run_mobile_plugin("resolveDisplayName", ResolveDisplayNameRequest { uri })
             .map_err(|err| format!("Android resolveDisplayName failed: {err}"))
+    }
+
+    pub fn set_status_bar_style(&self, light: bool) -> Result<DisplayActionResult, String> {
+        self.0
+            .run_mobile_plugin("setStatusBarStyle", SetStatusBarStyleRequest { light })
+            .map_err(|err| format!("Android setStatusBarStyle failed: {err}"))
     }
 }
