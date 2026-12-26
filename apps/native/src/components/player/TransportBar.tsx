@@ -115,9 +115,9 @@ const SPLIT_PRESETS: ReadonlyArray<{
   label: string;
   title: string;
 }> = [
-  { id: "compact", label: "Small", title: "Small video pane (36% width)" },
-  { id: "balanced", label: "Medium", title: "Medium video pane (44% width)" },
-  { id: "wide", label: "Large", title: "Large video pane (52% width)" },
+  { id: "compact", label: "Small", title: "Small video pane (34% width)" },
+  { id: "balanced", label: "Medium", title: "Medium video pane (39% width)" },
+  { id: "wide", label: "Large", title: "Large video pane (48% width)" },
 ];
 
 function formatCompactTime(ms: number): string {

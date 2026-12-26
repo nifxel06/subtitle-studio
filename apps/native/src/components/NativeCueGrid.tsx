@@ -113,7 +113,7 @@ export function NativeCueGrid({
     count: cues.length,
     getScrollElement: () => scrollParentRef.current,
     getItemKey: (index) => cues[index]?.id ?? index,
-    estimateSize: () => 132,
+    estimateSize: () => 108,
     overscan: 6,
   });
 
@@ -215,42 +215,33 @@ export function NativeCueGrid({
 
   return (
     <div className="flex h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70 lg:h-full lg:min-h-0 lg:flex-1 dark:border-white/8 dark:bg-[#0B101B]/65">
-      {/* Pinned Selection & Bulk Actions Bar */}
-      <div
-        className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs transition ${
-          selectedCount > 0
-            ? "border-sky-500/30 bg-sky-500/10 dark:border-sky-400/25 dark:bg-sky-500/12"
-            : "border-slate-200/80 bg-white/85 dark:border-white/8 dark:bg-[#111827]/85"
-        }`}
-      >
-        <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-          <input
-            type="checkbox"
-            checked={allVisibleSelected}
-            onChange={() => {
-              if (allVisibleSelected) {
-                onClearSelection();
-              } else {
-                onSelectAllVisible();
-              }
-            }}
-            aria-label="Select all visible subtitle cues"
-            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
-          />
-          <span
-            className={
-              selectedCount > 0
-                ? "font-semibold text-sky-900 dark:text-sky-200"
-                : "text-[11px] font-medium text-slate-500 dark:text-slate-400"
-            }
-          >
-            {selectedCount > 0
-              ? `${selectedCount} cue${selectedCount === 1 ? "" : "s"} selected`
-              : `Select all (${cues.length})`}
-          </span>
-        </label>
+      {/* On-demand Bulk Actions Strip (rendered ONLY when selectedCount > 0) */}
+      {selectedCount > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs transition dark:border-sky-400/25 dark:bg-sky-500/12">
+          <div className="flex items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={() => {
+                  if (allVisibleSelected) {
+                    onClearSelection();
+                  } else {
+                    onSelectAllVisible();
+                  }
+                }}
+                aria-label="Select all visible subtitle cues"
+                className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
+              />
+              <span className="font-semibold text-sky-900 dark:text-sky-200">
+                {selectedCount} cue{selectedCount === 1 ? "" : "s"} selected
+              </span>
+            </label>
+            <span className="hidden text-[10px] text-sky-800/70 [@media(pointer:fine)]:inline dark:text-sky-200/70">
+              Shift+click for range
+            </span>
+          </div>
 
-        {selectedCount > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedCount >= 2 && (
               <button
@@ -307,12 +298,8 @@ export function NativeCueGrid({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-        ) : (
-          <span className="hidden text-[10px] text-slate-400 sm:inline dark:text-slate-500">
-            Tap checkboxes to select · Shift+click for range
-          </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Virtualized Cue List */}
       <div
@@ -331,7 +318,7 @@ export function NativeCueGrid({
         onBlurCapture={() => {
           hasFocusedInputRef.current = false;
         }}
-        className="safe-area-scroll-end min-h-0 flex-1 overflow-y-auto p-2"
+        className="safe-area-scroll-end min-h-0 flex-1 overflow-y-auto p-1.5"
       >
         <div
           style={{
@@ -377,7 +364,7 @@ export function NativeCueGrid({
               >
                 <div
                   onClick={() => onSelectCue(cue.id)}
-                  className={`rounded-xl border px-3 py-2.5 transition ${
+                  className={`rounded-xl border px-2.5 py-2 transition ${
                     isHighlighted
                       ? "border-amber-500/80 bg-amber-50/70 ring-2 ring-amber-500/35 dark:border-amber-400/75 dark:bg-amber-950/25 dark:ring-amber-400/30"
                       : isChecked
@@ -389,8 +376,8 @@ export function NativeCueGrid({
                             : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-white/8 dark:bg-[#111827] dark:hover:border-white/15"
                   }`}
                 >
-                  {/* Compact Row Header: checkbox, index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  {/* Compact Single-Line Row Header: checkbox, index, timestamp, metrics, inline flagged QC chips + crisp icon actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <input
                         type="checkbox"
@@ -401,10 +388,10 @@ export function NativeCueGrid({
                         }}
                         onChange={() => {}}
                         aria-label={`Select cue ${docIndex + 1}`}
-                        className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
+                        className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-sky-600 dark:border-white/20"
                       />
 
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-white/6 dark:text-sky-300">
+                      <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-slate-700 dark:bg-white/6 dark:text-sky-300">
                         {isPlayingCue && (
                           <span
                             aria-label="Currently playing"
@@ -414,202 +401,202 @@ export function NativeCueGrid({
                         #{docIndex + 1}
                       </span>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectCue(cue.id);
-                        onSeekToCue?.(cue);
-                      }}
-                      title="Seek video to cue start"
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-600 transition hover:bg-sky-500/12 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-300"
-                    >
-                      <Play className="h-2.5 w-2.5 text-sky-500" />
-                      {formatSrtTimestamp(cue.startMs)} →{" "}
-                      {formatSrtTimestamp(cue.endMs)}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectCue(cue.id);
+                          onSeekToCue?.(cue);
+                        }}
+                        title="Seek video to cue start"
+                        className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-mono text-[10.5px] leading-none tabular-nums text-slate-600 transition hover:bg-sky-500/12 hover:text-sky-700 dark:text-slate-300 dark:hover:text-sky-300"
+                      >
+                        <Play className="h-2.5 w-2.5 text-sky-500" />
+                        {formatSrtTimestamp(cue.startMs)} →{" "}
+                        {formatSrtTimestamp(cue.endMs)}
+                      </button>
 
-                    {qc && (
-                      <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-400">
-                        {qc.cps.toFixed(1)} CPS · {qc.maxLineLength}ch
-                      </span>
-                    )}
+                      {qc && (
+                        <span className="font-mono text-[10px] leading-none tabular-nums text-slate-400 dark:text-slate-400">
+                          {qc.cps.toFixed(1)} CPS · {qc.maxLineLength}ch
+                        </span>
+                      )}
 
-                    {/* Compact inline QC issue chips (ONLY on flagged cues — no noisy QC Clean footers) */}
-                    {hasIssues &&
-                      qc?.issues.map((issue) => (
+                      {/* Compact inline QC issue chips (ONLY on flagged cues — no noisy QC Clean footers) */}
+                      {hasIssues &&
+                        qc?.issues.map((issue) => (
+                          <span
+                            key={issue}
+                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+                              issue === "glossary-mismatch" ||
+                              issue === "glossary-drift" ||
+                              issue === "tag-mismatch" ||
+                              issue === "invalid-timing" ||
+                              issue === "overlap"
+                                ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            }`}
+                          >
+                            <AlertTriangle
+                              className="h-2.5 w-2.5"
+                              aria-hidden="true"
+                            />
+                            {QC_ISSUE_LABELS[issue] ?? issue}
+                          </span>
+                        ))}
+
+                      {hasParseWarnings && (
                         <span
-                          key={issue}
-                          className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-                            issue === "glossary-mismatch" ||
-                            issue === "glossary-drift" ||
-                            issue === "tag-mismatch" ||
-                            issue === "invalid-timing" ||
-                            issue === "overlap"
-                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          }`}
+                          title={cue.warnings?.map((w) => w.message).join("; ")}
+                          className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300"
                         >
                           <AlertTriangle
                             className="h-2.5 w-2.5"
                             aria-hidden="true"
                           />
-                          {QC_ISSUE_LABELS[issue] ?? issue}
+                          Parse Warning
                         </span>
-                      ))}
+                      )}
+                    </div>
 
-                    {hasParseWarnings && (
-                      <span
-                        title={cue.warnings?.map((w) => w.message).join("; ")}
-                        className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                      >
-                        <AlertTriangle
-                          className="h-2.5 w-2.5"
-                          aria-hidden="true"
-                        />
-                        Parse Warning
-                      </span>
-                    )}
-                  </div>
+                    {/* Crisp Icon Row Actions (comfortable touch sizing on phones, compact on tablets/desktop) */}
+                    <div
+                      className="flex shrink-0 items-center gap-0.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {onPlayLoopCue && (
+                        <button
+                          type="button"
+                          onClick={() => onPlayLoopCue(cue)}
+                          aria-label={
+                            isLoopingThisCue
+                              ? "Stop looping this cue"
+                              : "Loop this cue"
+                          }
+                          aria-pressed={isLoopingThisCue}
+                          title={
+                            isLoopingThisCue
+                              ? "Stop looping this cue"
+                              : "Play & loop this cue"
+                          }
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition sm:h-7 sm:w-7 ${
+                            isLoopingThisCue
+                              ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
+                              : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
 
-                  {/* Crisp Icon Row Actions (comfortable touch sizing on phones) */}
-                  <div
-                    className="flex shrink-0 items-center gap-1 sm:gap-0.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {onPlayLoopCue && (
                       <button
                         type="button"
-                        onClick={() => onPlayLoopCue(cue)}
+                        disabled={isTranslating}
+                        onClick={() => onToggleLock(cue.id)}
                         aria-label={
-                          isLoopingThisCue
-                            ? "Stop looping this cue"
-                            : "Loop this cue"
+                          cue.userEdited
+                            ? "Unlock cue for AI translation"
+                            : "Lock cue from AI overwrites"
                         }
-                        aria-pressed={isLoopingThisCue}
+                        aria-pressed={Boolean(cue.userEdited)}
                         title={
-                          isLoopingThisCue
-                            ? "Stop looping this cue"
-                            : "Play & loop this cue"
+                          cue.userEdited
+                            ? "Locked (protected from AI overwrites)"
+                            : "Lock cue from AI overwrites"
                         }
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition sm:h-7 sm:w-7 ${
-                          isLoopingThisCue
-                            ? "bg-amber-500/20 text-amber-600 ring-1 ring-amber-500/40 dark:text-amber-300"
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:opacity-40 sm:h-7 sm:w-7 ${
+                          cue.userEdited
+                            ? "bg-indigo-500/15 text-indigo-600 ring-1 ring-indigo-500/35 dark:text-indigo-300"
                             : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                         }`}
                       >
-                        <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                        {cue.userEdited ? (
+                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      disabled={isTranslating}
-                      onClick={() => onToggleLock(cue.id)}
-                      aria-label={
-                        cue.userEdited
-                          ? "Unlock cue for AI translation"
-                          : "Lock cue from AI overwrites"
-                      }
-                      aria-pressed={Boolean(cue.userEdited)}
-                      title={
-                        cue.userEdited
-                          ? "Locked (protected from AI overwrites)"
-                          : "Lock cue from AI overwrites"
-                      }
-                      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition disabled:opacity-40 sm:h-7 sm:w-7 ${
-                        cue.userEdited
-                          ? "bg-indigo-500/15 text-indigo-600 ring-1 ring-indigo-500/35 dark:text-indigo-300"
-                          : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
-                      }`}
-                    >
-                      {cue.userEdited ? (
-                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!splittable}
-                      onClick={() => onSplitCue(cue.id)}
-                      aria-label="Split cue"
-                      title="Split cue into two balanced cues"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
-                    >
-                      <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!mergeable}
-                      onClick={() => onMergeWithNext(cue.id)}
-                      aria-label="Merge with next cue"
-                      title="Merge cue with the next cue"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
-                    >
-                      <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Editable Source & Target Columns (stacked full-width on portrait phones, side-by-side on md+ tablets/desktop) */}
-                <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor={`src-${cue.id}`}
-                      className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400"
-                    >
-                      Source
-                    </label>
-                    <AutoResizeTextarea
-                      id={`src-${cue.id}`}
-                      value={cue.rawText}
-                      disabled={isTranslating}
-                      onChange={(e) => onChangeSource(cue.id, e.target.value)}
-                      onHeightChange={() => virtualizer.measure()}
-                      minHeight={42}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-slate-800 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`trg-${cue.id}`}
-                      className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-sky-600/90 dark:text-sky-400/90"
-                    >
-                      Translation
-                    </label>
-                    <AutoResizeTextarea
-                      id={`trg-${cue.id}`}
-                      value={cue.translatedText ?? ""}
-                      disabled={isTranslating}
-                      placeholder="Enter translation…"
-                      onChange={(e) => onChangeTarget(cue.id, e.target.value)}
-                      onHeightChange={() => virtualizer.measure()}
-                      minHeight={42}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0D1424] dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Compact Term Lock Mismatch Hint (only when present) */}
-                {hasGlossaryHints && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    {qc?.glossaryMismatches?.map((item) => (
-                      <span
-                        key={`${item.termId}-${item.source}`}
-                        className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-700 dark:text-rose-300"
+                      <button
+                        type="button"
+                        disabled={!splittable}
+                        onClick={() => onSplitCue(cue.id)}
+                        aria-label="Split cue"
+                        title="Split cue into two balanced cues"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
                       >
-                        Term Lock: “{item.source}” → “{item.expected}”
-                      </span>
-                    ))}
+                        <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!mergeable}
+                        onClick={() => onMergeWithNext(cue.id)}
+                        aria-label="Merge with next cue"
+                        title="Merge cue with the next cue"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-200"
+                      >
+                        <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                )}
+
+                  {/* Editable Source & Target Columns (stacked full-width on portrait phones, side-by-side on md+ tablets/desktop) */}
+                  <div className="mt-1.5 grid grid-cols-1 gap-1.5 md:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor={`src-${cue.id}`}
+                        className="mb-0.5 block text-[10px] font-medium uppercase leading-none tracking-wider text-slate-400"
+                      >
+                        Source
+                      </label>
+                      <AutoResizeTextarea
+                        id={`src-${cue.id}`}
+                        value={cue.rawText}
+                        disabled={isTranslating}
+                        onChange={(e) => onChangeSource(cue.id, e.target.value)}
+                        onHeightChange={() => virtualizer.measure()}
+                        minHeight={38}
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1 text-xs leading-snug text-slate-800 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0B101B] dark:text-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`trg-${cue.id}`}
+                        className="mb-0.5 block text-[10px] font-medium uppercase leading-none tracking-wider text-sky-600/90 dark:text-sky-400/90"
+                      >
+                        Translation
+                      </label>
+                      <AutoResizeTextarea
+                        id={`trg-${cue.id}`}
+                        value={cue.translatedText ?? ""}
+                        disabled={isTranslating}
+                        placeholder="Enter translation…"
+                        onChange={(e) => onChangeTarget(cue.id, e.target.value)}
+                        onHeightChange={() => virtualizer.measure()}
+                        minHeight={38}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs leading-snug text-slate-900 outline-none transition focus:border-sky-500 disabled:opacity-60 dark:border-white/8 dark:bg-[#0D1424] dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Compact Term Lock Mismatch Hint (only when present) */}
+                  {hasGlossaryHints && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {qc?.glossaryMismatches?.map((item) => (
+                        <span
+                          key={`${item.termId}-${item.source}`}
+                          className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] text-rose-700 dark:text-rose-300"
+                        >
+                          Term Lock: “{item.source}” → “{item.expected}”
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
         </div>
       </div>
     </div>

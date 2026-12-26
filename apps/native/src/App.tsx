@@ -2737,13 +2737,81 @@ export function App() {
 
   const studioLeftWidthClass =
     studioSplitPreset === "compact"
-      ? "lg:w-[36%]"
+      ? "lg:w-[34%] lg:min-w-[310px]"
       : studioSplitPreset === "wide"
-        ? "lg:w-[52%]"
-        : "lg:w-[44%]";
+        ? "lg:w-[48%] lg:min-w-[360px]"
+        : "lg:w-[39%] lg:min-w-[340px]";
+
+  const allVisibleCuesSelected =
+    filteredCues.length > 0 &&
+    filteredCues.every((cue) => validSelectedCueIds.has(cue.id));
 
   const previewCue = playingCues[0] ?? activeCue ?? null;
   const isPreviewCuePlaying = Boolean(playingCues[0]);
+
+  const embeddedNoticeBanner = studioEmbeddedNotice ? (
+    <div
+      role="status"
+      className={`flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+        studioEmbeddedNotice.kind === "bitmap-only"
+          ? "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+          : studioEmbeddedNotice.kind === "dirty-available"
+            ? "border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200"
+            : "border-indigo-500/30 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200"
+      }`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {studioEmbeddedNotice.kind === "extracting" ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
+        ) : (
+          <Languages className="h-3.5 w-3.5 shrink-0" />
+        )}
+        <span className="truncate font-medium">
+          {studioEmbeddedNotice.message}
+        </span>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {studioEmbeddedNotice.kind === "dirty-available" &&
+          studioEmbeddedNotice.track && (
+            <button
+              type="button"
+              onClick={() =>
+                void extractAndLoadMkvTrack(studioEmbeddedNotice.track!, {
+                  isAuto: false,
+                })
+              }
+              className="rounded-lg bg-sky-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+            >
+              Load Track #{studioEmbeddedNotice.track.trackNumber}
+            </button>
+          )}
+
+        {studioEmbeddedNotice.kind !== "extracting" && (
+          <button
+            type="button"
+            onClick={handleOpenMkvModal}
+            className="rounded-lg border border-current/25 bg-white/70 px-2 py-1 text-[11px] font-semibold hover:bg-white dark:bg-[#0B101B]/70 dark:hover:bg-[#0B101B]"
+          >
+            {studioEmbeddedNotice.kind === "auto-loaded"
+              ? "Switch Track"
+              : "Choose Track"}
+          </button>
+        )}
+
+        {studioEmbeddedNotice.kind !== "extracting" && (
+          <button
+            type="button"
+            onClick={() => setStudioEmbeddedNotice(null)}
+            aria-label="Dismiss embedded subtitle notice"
+            className="rounded-md p-0.5 opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  ) : null;
 
   const handleSubmitStreamModal = () => {
     const trimmed = streamModalUrl.trim();
@@ -3365,7 +3433,7 @@ export function App() {
             ? "hidden"
             : isFullscreen
               ? "flex min-h-0 flex-1 flex-col"
-              : `safe-area-main mx-auto flex w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-4 ${
+              : `safe-area-main mx-auto flex w-full max-w-[1600px] flex-1 px-3 py-2 sm:px-4 ${
                   isWatch
                     ? "min-h-0 flex-col"
                     : "flex-col lg:min-h-0 lg:overflow-hidden"
@@ -3376,17 +3444,17 @@ export function App() {
           className={
             isWatch || isFullscreen
               ? "flex min-h-0 flex-1 flex-col"
-              : "flex flex-1 flex-col gap-3.5 lg:min-h-0 lg:flex-row"
+              : "flex flex-1 flex-col gap-2.5 lg:min-h-0 lg:flex-row lg:gap-3"
           }
         >
-          {/* Option 1 Studio Left Column: Dedicated to VideoViewport + Quiet Active Cue Card (collapsible via CSS without unmounting <video>) */}
+          {/* Option 1 Studio Left Column: Dedicated to VideoViewport + Active Cue Card + Auto-loaded Embedded Track Banner (collapsible via CSS without unmounting <video>) */}
           <div
             className={
               isWatch || isFullscreen
                 ? "flex min-h-0 flex-1 flex-col"
                 : studioVideoCollapsed
                   ? "hidden"
-                  : `flex flex-col gap-3 lg:h-full lg:shrink-0 lg:overflow-y-auto ${studioLeftWidthClass}`
+                  : `flex flex-col gap-2 lg:h-full lg:shrink-0 lg:overflow-y-auto ${studioLeftWidthClass}`
             }
           >
             <VideoViewport
@@ -3451,31 +3519,35 @@ export function App() {
               className={
                 isWatch || isFullscreen
                   ? "hidden"
-                  : "hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:block xl:p-3.5 dark:border-white/8 dark:bg-[#111827]"
+                  : "hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:block xl:p-3 dark:border-white/8 dark:bg-[#111827]"
               }
             >
-              {previewCue ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {isPreviewCuePlaying && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
-                        )}
-                        {isPreviewCuePlaying ? "Now Playing" : "Active Cue"}
-                      </span>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {isPreviewCuePlaying && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                      )}
+                      {isPreviewCuePlaying ? "Now Playing" : "Active Cue"}
+                    </span>
+                    {previewCue && (
                       <button
                         type="button"
                         onClick={() => handleSeekToCue(previewCue)}
                         title="Seek video to this cue"
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-700 transition hover:bg-sky-500/15 hover:text-sky-700 dark:bg-white/6 dark:text-slate-300 dark:hover:text-sky-300"
+                        className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-slate-700 transition hover:bg-sky-500/15 hover:text-sky-700 dark:bg-white/6 dark:text-slate-300 dark:hover:text-sky-300"
                       >
-                        <Play className="h-2.5 w-2.5 text-sky-500" />
-                        {formatSrtTimestamp(previewCue.startMs)} →{" "}
-                        {formatSrtTimestamp(previewCue.endMs)}
+                        <Play className="h-2.5 w-2.5 shrink-0 text-sky-500" />
+                        <span className="truncate">
+                          {formatSrtTimestamp(previewCue.startMs)} →{" "}
+                          {formatSrtTimestamp(previewCue.endMs)}
+                        </span>
                       </button>
-                    </div>
-                    {studioTab === "translate" && (
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {studioTab === "translate" && previewCue && (
                       <button
                         type="button"
                         onClick={() => {
@@ -3491,8 +3563,19 @@ export function App() {
                         Jump to Editor
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setSubtitleStyleOpen(true)}
+                      aria-label="Subtitle Style"
+                      title="Customize subtitle appearance (Aa)"
+                      className="inline-flex h-6 items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-semibold tracking-tight text-slate-700 transition hover:border-sky-400 hover:bg-sky-500/10 hover:text-sky-700 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                    >
+                      Aa
+                    </button>
                   </div>
+                </div>
 
+                {previewCue ? (
                   <div className="space-y-1 text-xs">
                     <p className="line-clamp-2 whitespace-pre-line text-slate-600 dark:text-slate-300">
                       {previewCue.rawText}
@@ -3508,13 +3591,16 @@ export function App() {
                         "No translation yet"}
                     </p>
                   </div>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Open a video or subtitle file to preview cues.
-                </p>
-              )}
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Open a video or subtitle file to preview cues.
+                  </p>
+                )}
+              </div>
             </div>
+
+            {/* Auto-loaded Embedded Track Banner placed directly beneath Active Cue (and below Video on stacked mobile/portrait) */}
+            {!isWatch && !isFullscreen && embeddedNoticeBanner}
           </div>
 
           {/* Option 1 Studio Right Column: Multi-File Tab Strip + Tabbed Editor (N) | Translate Workspace */}
@@ -3522,11 +3608,11 @@ export function App() {
             className={
               isWatch || isFullscreen
                 ? "hidden"
-                : "flex min-w-0 flex-1 flex-col gap-2.5 lg:h-full lg:min-h-0"
+                : "flex min-w-0 flex-1 flex-col gap-1.5 lg:h-full lg:min-h-0"
             }
           >
             {/* Slim Multi-File Tab Strip (+ Add Files) */}
-            <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 dark:border-white/8 dark:bg-[#111827]">
+            <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 dark:border-white/8 dark:bg-[#111827]">
               <div
                 role="tablist"
                 aria-label="Open subtitle files"
@@ -3542,7 +3628,7 @@ export function App() {
                       key={tab.id}
                       role="tab"
                       aria-selected={isActive}
-                      className={`group inline-flex h-7 max-w-[180px] shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition ${
+                      className={`group inline-flex h-6 max-w-[180px] shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition ${
                         isActive
                           ? "border-sky-500/40 bg-sky-500/12 text-sky-900 dark:border-sky-400/40 dark:bg-sky-500/18 dark:text-sky-100"
                           : "border-transparent bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:bg-white/5 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
@@ -3591,77 +3677,15 @@ export function App() {
                 disabled={isTranslating}
                 onClick={() => void handleOpenFile()}
                 title="Add one or more subtitle files as tabs"
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-40 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
               >
                 <Plus className="h-3 w-3 text-sky-500" />
                 <span>Add Files</span>
               </button>
             </div>
 
-            {studioEmbeddedNotice && (
-              <div
-                role="status"
-                className={`flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-xs ${
-                  studioEmbeddedNotice.kind === "bitmap-only"
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-                    : studioEmbeddedNotice.kind === "dirty-available"
-                      ? "border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200"
-                      : "border-indigo-500/30 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200"
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  {studioEmbeddedNotice.kind === "extracting" ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
-                  ) : (
-                    <Languages className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <span className="truncate font-medium">
-                    {studioEmbeddedNotice.message}
-                  </span>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {studioEmbeddedNotice.kind === "dirty-available" &&
-                    studioEmbeddedNotice.track && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void extractAndLoadMkvTrack(
-                            studioEmbeddedNotice.track!,
-                            { isAuto: false }
-                          )
-                        }
-                        className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
-                      >
-                        Load Track #{studioEmbeddedNotice.track.trackNumber}
-                      </button>
-                    )}
-
-                  {studioEmbeddedNotice.kind !== "extracting" && (
-                    <button
-                      type="button"
-                      onClick={handleOpenMkvModal}
-                      className="rounded-lg border border-current/25 bg-white/70 px-2.5 py-1 text-[11px] font-semibold hover:bg-white dark:bg-[#0B101B]/70 dark:hover:bg-[#0B101B]"
-                    >
-                      {studioEmbeddedNotice.kind === "auto-loaded"
-                        ? "Switch Track"
-                        : "Choose Track"}
-                    </button>
-                  )}
-
-                  {studioEmbeddedNotice.kind !== "extracting" && (
-                    <button
-                      type="button"
-                      onClick={() => setStudioEmbeddedNotice(null)}
-                      aria-label="Dismiss embedded subtitle notice"
-                      className="rounded-md p-1 opacity-70 hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
+            {/* Keep embedded track status visible when left video pane is collapsed */}
+            {studioVideoCollapsed && embeddedNoticeBanner}
 
             {/* Top Tab Strip: Optional Show Video + Editor (N) | Translate + Compact Find / Snapshots */}
             <div className="flex shrink-0 items-center justify-between gap-2">
@@ -3672,7 +3696,7 @@ export function App() {
                     onClick={() => handleSetStudioVideoCollapsed(false)}
                     title="Show video preview pane"
                     aria-label="Show video preview"
-                    className="native-touch-target inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-medium text-sky-700 transition hover:bg-sky-500/18 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+                    className="native-touch-target inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-medium text-sky-700 transition hover:bg-sky-500/18 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                   >
                     <PanelLeftOpen className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Show Video</span>
@@ -3689,14 +3713,14 @@ export function App() {
                 <div
                   role="tablist"
                   aria-label="Studio workspace panel"
-                  className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#111827]"
+                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#111827]"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={studioTab === "editor"}
                     onClick={() => setStudioTab("editor")}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                       studioTab === "editor"
                         ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -3713,7 +3737,7 @@ export function App() {
                     role="tab"
                     aria-selected={studioTab === "translate"}
                     onClick={() => setStudioTab("translate")}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                       studioTab === "translate"
                         ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -3780,17 +3804,47 @@ export function App() {
               aria-label="Subtitle cue editor"
               className={
                 studioTab === "editor"
-                  ? "flex min-h-0 flex-1 flex-col gap-2.5"
+                  ? "flex min-h-0 flex-1 flex-col gap-1.5"
                   : "hidden"
               }
             >
-              {/* Single-Row Horizontally Scrollable QC Strip (Full Web v1.0.8 Filter Parity) */}
-              <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 no-scrollbar dark:border-white/8 dark:bg-[#111827]">
+              {/* Single-Row Horizontally Scrollable QC Strip (Inline Select all + Full Web v1.0.8 Filter Parity) */}
+              <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white px-2 py-1 no-scrollbar dark:border-white/8 dark:bg-[#111827]">
+                <label
+                  title="Select all visible cues"
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 select-none transition hover:border-sky-400 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 ${
+                    filteredCues.length === 0
+                      ? "cursor-not-allowed opacity-45"
+                      : ""
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={filteredCues.length === 0}
+                    checked={allVisibleCuesSelected}
+                    onChange={() => {
+                      if (allVisibleCuesSelected) {
+                        handleClearCueSelection();
+                      } else {
+                        handleSelectAllVisibleCues();
+                      }
+                    }}
+                    aria-label="Select all visible subtitle cues"
+                    className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-sky-600 disabled:cursor-not-allowed dark:border-white/20"
+                  />
+                  <span>Select all</span>
+                </label>
+
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10"
+                />
+
                 <select
                   aria-label="QC preset"
                   value={qcProfile}
                   onChange={(e) => setQcProfile(e.target.value as QcProfileId)}
-                  className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200"
+                  className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-800 outline-none focus:border-sky-500 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200"
                 >
                   {(["youtube", "netflix-adult", "netflix-kids"] as const).map(
                     (id) => (
@@ -3806,7 +3860,7 @@ export function App() {
                   disabled={isTranslating || doc.cues.length === 0}
                   onClick={handleAutoRepair}
                   title="Fix overlapping & reversed timestamps"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
                 >
                   <Wrench className="h-3 w-3 text-amber-500" />
                   <span>Auto-Repair</span>
@@ -3817,7 +3871,7 @@ export function App() {
                   disabled={isTranslating || doc.cues.length === 0}
                   onClick={handleSmartWrap}
                   title="Linguistic 2-line wrap & normalize ... to … (Undoable)"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-200 dark:hover:bg-white/8"
                 >
                   <WrapText className="h-3 w-3 text-emerald-500" />
                   <span>Smart Wrap</span>
@@ -3828,7 +3882,7 @@ export function App() {
                   onClick={() => setFollowPlayback((prev) => !prev)}
                   aria-pressed={followPlayback}
                   title="Auto-scroll cue list to follow playback"
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
                     followPlayback
                       ? "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300"
                       : "border-slate-200 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-[#0B101B] dark:text-slate-400"
@@ -3933,7 +3987,7 @@ export function App() {
                       key={pill.id}
                       type="button"
                       onClick={() => setQcFilter(pill.id)}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
                         isActive
                           ? "bg-sky-600 text-white"
                           : hasAlert && pill.tone === "rose"
