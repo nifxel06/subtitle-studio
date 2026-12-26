@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -13,6 +12,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  PanelLeftClose,
   Pause,
   Play,
   Repeat,
@@ -848,7 +848,7 @@ export function TransportBar({
               )}
           </div>
 
-          {/* Portrait-only collapse video preview toggle */}
+          {/* Studio Mode collapse/hide video preview toggle (all screen sizes) */}
           {compact &&
             shellMode === "studio" &&
             !isFullscreen &&
@@ -857,30 +857,13 @@ export function TransportBar({
                 type="button"
                 onClick={onToggleStudioVideoCollapsed}
                 aria-expanded={!studioVideoCollapsed}
-                aria-label={
-                  studioVideoCollapsed
-                    ? "Expand video preview"
-                    : "Collapse video preview"
-                }
-                title={
-                  studioVideoCollapsed
-                    ? "Show video preview"
-                    : "Collapse video preview"
-                }
-                className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition lg:hidden ${
-                  studioVideoCollapsed
-                    ? "bg-sky-500/15 text-sky-700 ring-1 ring-sky-500/35 dark:text-sky-300"
-                    : "border border-slate-200 bg-slate-100/80 text-slate-700 hover:bg-slate-200/80 dark:border-white/10 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/15"
-                }`}
+                aria-label="Hide video preview"
+                title="Hide video preview (focus on subtitle studio)"
+                className={`native-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${ghostBtnClass}`}
               >
-                {studioVideoCollapsed ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden sm:inline">
-                  {studioVideoCollapsed ? "Show" : "Hide"}
-                </span>
+                <PanelLeftClose className="hidden h-4 w-4 lg:block" />
+                <ChevronUp className="h-3.5 w-3.5 lg:hidden" />
+                <span className="hidden sm:inline">Hide</span>
               </button>
             )}
 

@@ -51,8 +51,8 @@ const OVERLAY_QUICK_MODES: ReadonlyArray<{
   title: string;
 }> = [
   { id: "off", label: "Off", title: "Hide subtitle overlay" },
-  { id: "target", label: "Target", title: "Show translated subtitle line" },
-  { id: "source", label: "Source", title: "Show original subtitle line" },
+  { id: "source", label: "Original", title: "Show original subtitle line" },
+  { id: "target", label: "Translated", title: "Show translated subtitle line" },
   { id: "bilingual", label: "Bilingual", title: "Show both lines stacked" },
 ];
 
@@ -123,7 +123,7 @@ const SECONDARY_SWATCHES: ReadonlyArray<{ hex: string; label: string }> = [
 ];
 
 const SAMPLE_SOURCE = "We need to leave before sunrise.";
-const SAMPLE_TARGET = "Kita perlu bertolak sebelum matahari terbit.";
+const SAMPLE_TARGET = "Let's move out before the sun rises.";
 
 export function SubtitleStyleDrawer({
   open,
@@ -258,7 +258,7 @@ export function SubtitleStyleDrawer({
             )}
 
             <div
-              className="relative z-10 flex w-full flex-col px-3 py-5"
+              className="relative z-10 flex w-full flex-col px-3 pb-4 pt-7"
               style={{ alignItems: previewComputed.containerStyle.alignItems }}
             >
               <div
@@ -915,8 +915,8 @@ export function SubtitleStyleDrawer({
                   <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-200/60 p-1 dark:border-white/8 dark:bg-[#111827]">
                     {(
                       [
-                        { id: "target-top", label: "Translation Top" },
-                        { id: "source-top", label: "Source Top" },
+                        { id: "target-top", label: "Translated Top" },
+                        { id: "source-top", label: "Original Top" },
                       ] as ReadonlyArray<{
                         id: SubtitleBilingualOrder;
                         label: string;

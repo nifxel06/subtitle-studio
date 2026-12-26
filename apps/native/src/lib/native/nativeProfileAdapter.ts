@@ -56,6 +56,7 @@ export interface NativeDeviceSettings {
   mtConfig?: MtProviderConfig;
   videoEnginePreference?: "auto" | "gstreamer" | "mpv" | "media3" | "libvlc";
   studioSplitPreset?: StudioSplitPreset;
+  studioVideoCollapsed?: boolean;
   subtitleStyle?: SubtitleStyleSettings;
 }
 

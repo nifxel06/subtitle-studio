@@ -637,13 +637,24 @@ export function VideoViewport({
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
               Open a video to preview
             </p>
-            <button
-              type="button"
-              onClick={onOpenVideoFile}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
-            >
-              Open Video
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenVideoFile}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
+              >
+                Open Video
+              </button>
+              {!isImmersiveWatch && (
+                <button
+                  type="button"
+                  onClick={onToggleStudioVideoCollapsed}
+                  className="rounded-xl px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                >
+                  Hide Preview
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -668,24 +679,24 @@ export function VideoViewport({
             aria-live="polite"
             className={`pointer-events-none absolute inset-y-0 z-30 flex items-center ${
               gestureFeedback.position === "left"
-                ? "left-5 sm:left-10"
+                ? "left-5 sm:left-9"
                 : gestureFeedback.position === "right"
-                  ? "right-5 sm:right-10"
+                  ? "right-5 sm:right-9"
                   : "inset-x-0 justify-center"
             }`}
           >
             {gestureFeedback.kind === "volume" ||
             gestureFeedback.kind === "brightness" ? (
-              <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/15 bg-slate-950/80 px-2.5 py-3 text-white shadow-xl backdrop-blur-md">
-                <span className="min-w-[34px] text-center text-[11px] font-semibold tabular-nums">
+              <div className="flex min-w-[58px] flex-col items-center gap-3 rounded-3xl border border-white/15 bg-slate-950/78 px-3.5 py-4 text-white shadow-2xl backdrop-blur-lg sm:min-w-[66px] sm:px-4 sm:py-5">
+                <span className="text-center text-xs font-bold tabular-nums tracking-tight sm:text-sm">
                   {gestureFeedback.label}
                 </span>
-                <div className="relative h-28 w-1.5 overflow-hidden rounded-full bg-white/25 sm:h-32">
+                <div className="relative h-40 w-2.5 overflow-hidden rounded-full bg-white/22 sm:h-48 sm:w-3">
                   <div
                     className={`absolute inset-x-0 bottom-0 rounded-full transition-[height] duration-75 ${
                       gestureFeedback.kind === "brightness"
-                        ? "bg-amber-400"
-                        : "bg-sky-400"
+                        ? "bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.55)]"
+                        : "bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.55)]"
                     }`}
                     style={{
                       height: `${Math.round(
@@ -696,11 +707,11 @@ export function VideoViewport({
                   />
                 </div>
                 {gestureFeedback.kind === "brightness" ? (
-                  <Sun className="h-4 w-4 text-amber-400" />
+                  <Sun className="h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
                 ) : (gestureFeedback.level ?? 0) <= 0 ? (
-                  <VolumeX className="h-4 w-4 text-slate-400" />
+                  <VolumeX className="h-5 w-5 text-slate-400 sm:h-6 sm:w-6" />
                 ) : (
-                  <Volume2 className="h-4 w-4 text-sky-400" />
+                  <Volume2 className="h-5 w-5 text-sky-400 sm:h-6 sm:w-6" />
                 )}
               </div>
             ) : (

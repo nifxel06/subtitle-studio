@@ -45,6 +45,7 @@ import {
   MonitorPlay,
   Moon,
   MoreHorizontal,
+  PanelLeftOpen,
   Play,
   Plus,
   Redo2,
@@ -696,6 +697,10 @@ export function App() {
         setStudioSplitPreset(savedSettings.studioSplitPreset);
       }
 
+      if (typeof savedSettings.studioVideoCollapsed === "boolean") {
+        setStudioVideoCollapsed(savedSettings.studioVideoCollapsed);
+      }
+
       if (savedSettings.subtitleStyle) {
         setSubtitleStyle(sanitizeSubtitleStyle(savedSettings.subtitleStyle));
       }
@@ -1102,6 +1107,40 @@ export function App() {
       });
     },
     []
+  );
+
+  const handleSetStudioVideoCollapsed = useCallback(
+    (collapsed: boolean) => {
+      setStudioVideoCollapsed(collapsed);
+      setDeviceSettings((prev) => ({
+        ...prev,
+        studioVideoCollapsed: collapsed,
+      }));
+      void nativeProfileAdapter.saveDeviceSettings({
+        studioVideoCollapsed: collapsed,
+      });
+      if (
+        collapsed &&
+        shellMode === "studio" &&
+        !isFullscreen &&
+        playerSnapshot.status === "playing"
+      ) {
+        void playerAdapter.pause();
+      }
+      if (!collapsed) {
+        requestAnimationFrame(() => {
+          playerAdapter.refreshLayout();
+        });
+        if (videoLayoutRestoreTimerRef.current) {
+          clearTimeout(videoLayoutRestoreTimerRef.current);
+        }
+        videoLayoutRestoreTimerRef.current = setTimeout(() => {
+          videoLayoutRestoreTimerRef.current = null;
+          playerAdapter.refreshLayout();
+        }, 150);
+      }
+    },
+    [shellMode, isFullscreen, playerSnapshot.status, playerAdapter]
   );
 
   const handleChangeSubtitleStyle = useCallback(
@@ -1823,6 +1862,9 @@ export function App() {
       rawPath: result.rawPath,
       isObjectUrl: result.isObjectUrl,
     };
+    if (studioVideoCollapsed) {
+      handleSetStudioVideoCollapsed(false);
+    }
     await playerAdapter.load(nextSource, { autoplay: false });
     showToast(`Loaded video: ${result.name}`);
     void runMkvInspection(nextSource);
@@ -1844,6 +1886,9 @@ export function App() {
     setMkvExtractError(null);
     setStudioEmbeddedNotice(null);
 
+    if (studioVideoCollapsed) {
+      handleSetStudioVideoCollapsed(false);
+    }
     await playerAdapter.load(
       {
         name: extractBaseFileName(trimmed) || trimmed,
@@ -1886,6 +1931,9 @@ export function App() {
   const handleEditCurrentCueFromWatch = () => {
     if (isFullscreen) {
       void handleSetFullscreen(false);
+    }
+    if (studioVideoCollapsed) {
+      handleSetStudioVideoCollapsed(false);
     }
     const source = playerSnapshot.source;
     const willAutoExtract =
@@ -3222,12 +3270,14 @@ export function App() {
               : "flex flex-1 flex-col gap-3.5 lg:min-h-0 lg:flex-row"
           }
         >
-          {/* Option 1 Studio Left Column: Dedicated to VideoViewport + Quiet Active Cue Card */}
+          {/* Option 1 Studio Left Column: Dedicated to VideoViewport + Quiet Active Cue Card (collapsible via CSS without unmounting <video>) */}
           <div
             className={
               isWatch || isFullscreen
                 ? "flex min-h-0 flex-1 flex-col"
-                : `flex flex-col gap-3 lg:h-full lg:shrink-0 lg:overflow-y-auto ${studioLeftWidthClass}`
+                : studioVideoCollapsed
+                  ? "hidden"
+                  : `flex flex-col gap-3 lg:h-full lg:shrink-0 lg:overflow-y-auto ${studioLeftWidthClass}`
             }
           >
             <VideoViewport
@@ -3264,7 +3314,7 @@ export function App() {
               onToggleOrientation={handleToggleOrientation}
               onChangeStudioSplitPreset={handleChangeStudioSplitPreset}
               onToggleStudioVideoCollapsed={() =>
-                setStudioVideoCollapsed((prev) => !prev)
+                handleSetStudioVideoCollapsed(!studioVideoCollapsed)
               }
               externalOverlayOpen={
                 isConvertOrTools ||
@@ -3503,50 +3553,72 @@ export function App() {
               </div>
             )}
 
-            {/* Top Tab Strip: Editor (N) | Translate + Compact Find / Snapshots */}
+            {/* Top Tab Strip: Optional Show Video + Editor (N) | Translate + Compact Find / Snapshots */}
             <div className="flex shrink-0 items-center justify-between gap-2">
-              <div
-                role="tablist"
-                aria-label="Studio workspace panel"
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#111827]"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={studioTab === "editor"}
-                  onClick={() => setStudioTab("editor")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    studioTab === "editor"
-                      ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <span>Editor</span>
-                  <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 font-mono text-[10px] tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
-                    {doc.cues.length}
-                  </span>
-                </button>
+              <div className="flex min-w-0 items-center gap-2">
+                {studioVideoCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetStudioVideoCollapsed(false)}
+                    title="Show video preview pane"
+                    aria-label="Show video preview"
+                    className="native-touch-target inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-medium text-sky-700 transition hover:bg-sky-500/18 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+                  >
+                    <PanelLeftOpen className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Show Video</span>
+                    <span className="sm:hidden">Video</span>
+                    {playerSnapshot.source && (
+                      <span
+                        aria-label="Video loaded"
+                        className="h-1.5 w-1.5 rounded-full bg-sky-500"
+                      />
+                    )}
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={studioTab === "translate"}
-                  onClick={() => setStudioTab("translate")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    studioTab === "translate"
-                      ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
+                <div
+                  role="tablist"
+                  aria-label="Studio workspace panel"
+                  className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-white/8 dark:bg-[#111827]"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-sky-500" />
-                  <span>Translate</span>
-                  {isTranslating && (
-                    <span
-                      aria-label="Translation in progress"
-                      className="h-2 w-2 animate-pulse rounded-full bg-sky-500"
-                    />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={studioTab === "editor"}
+                    onClick={() => setStudioTab("editor")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      studioTab === "editor"
+                        ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <span>Editor</span>
+                    <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 font-mono text-[10px] tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                      {doc.cues.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={studioTab === "translate"}
+                    onClick={() => setStudioTab("translate")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      studioTab === "translate"
+                        ? "bg-white text-slate-900 shadow-xs dark:bg-[#182235] dark:text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-sky-500" />
+                    <span>Translate</span>
+                    {isTranslating && (
+                      <span
+                        aria-label="Translation in progress"
+                        className="h-2 w-2 animate-pulse rounded-full bg-sky-500"
+                      />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-1.5">
