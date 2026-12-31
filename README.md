@@ -1,7 +1,6 @@
 # Subtitle Studio
 
-[![CI](https://github.com/nifxel06/subtitle-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/nifxel06/subtitle-studio/actions/workflows/ci.yml)
-[![Native App CI](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml/badge.svg)](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml)
+[![CI](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml/badge.svg?branch=main)](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 [![Live Web App](https://img.shields.io/badge/Live_Web-subtitlestudio.nifael06.site-34D399.svg)](https://subtitlestudio.nifael06.site)
 [![Native Releases](https://img.shields.io/badge/Native_App-v2.0.0_Downloads-0EA5E9.svg)](https://github.com/nifxel06/subtitle-studio/releases/latest)
