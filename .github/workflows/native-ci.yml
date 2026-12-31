@@ -3,11 +3,10 @@ name: Native App CI
 on:
   push:
     branches:
-      - feat/native-tauri-v2
+      - main
   pull_request:
     branches:
       - main
-      - feat/native-tauri-v2
   workflow_dispatch:
 
 concurrency:
