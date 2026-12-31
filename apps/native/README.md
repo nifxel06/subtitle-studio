@@ -1,4 +1,4 @@
-# Subtitle Studio Native (`v2.0.0`)
+# Subtitle Studio Native (`v2.0.1`)
 
 Local-first, cross-platform native video player and AI subtitle workbench built with **Tauri v2**, **React**, **Tailwind CSS v4**, and `@subtitle-studio/core` for **Android (ARM64)**, **Windows (x64)**, and **Linux (x64)**.
 
@@ -21,25 +21,31 @@ Local-first, cross-platform native video player and AI subtitle workbench built 
 Grab the latest installers from **GitHub Releases** and verify integrity against `SHA256SUMS.txt`.
 
 ### Android (ARM64)
-1. Download `Subtitle-Studio-v2.0.0-android-arm64.apk`.
+1. Download `Subtitle-Studio-v2.0.1-android-arm64.apk`.
 2. On your phone or tablet, allow **Install unknown apps** for your browser or file manager when prompted.
 3. Tap the APK to install. All official releases are signed with the same persistent release keystore so future updates install directly over existing installs without losing local projects or settings.
 4. For MKV files with AC3/DTS audio or complex tracks, switch the player engine to **LibVLC** under **Player Settings (⚙)**.
 
+#### Automatic Android Updates (Obtainium)
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium) on Android.
+2. Tap **Add App** and paste `https://github.com/nifxel06/subtitle-studio` as the **App Source URL**.
+3. Optionally set the **APK filter regex** to `android-arm64\.apk$` so Obtainium selects the ARM64 release APK cleanly.
+4. Releases use a persistent signing key, so updates install in-place without losing local settings, keys, or glossaries. (You can also check manually anytime in-app via **About & Licenses → Check for Updates**.)
+
 ### Windows (x64)
-1. Download `Subtitle-Studio-v2.0.0-windows-x64.msi` or `Subtitle-Studio-v2.0.0-windows-x64-setup.exe`.
+1. Download `Subtitle-Studio-v2.0.1-windows-x64.msi` or `Subtitle-Studio-v2.0.1-windows-x64-setup.exe`.
 2. Because community open-source builds are not EV code-signed, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway** after verifying the file hash against `SHA256SUMS.txt`.
 3. Double-clicking `.srt`, `.vtt`, `.ass`, `.ssa`, `.mkv`, or `.mp4` files can open them directly in Subtitle Studio via registered desktop file associations.
 
 ### Linux (x64)
 - **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo apt install ./Subtitle-Studio-v2.0.0-linux-x64.deb
+  sudo apt install ./Subtitle-Studio-v2.0.1-linux-x64.deb
   ```
 - **AppImage (`.AppImage`):**
   ```bash
-  chmod +x Subtitle-Studio-v2.0.0-linux-x64.AppImage
-  ./Subtitle-Studio-v2.0.0-linux-x64.AppImage
+  chmod +x Subtitle-Studio-v2.0.1-linux-x64.AppImage
+  ./Subtitle-Studio-v2.0.1-linux-x64.AppImage
   ```
 
 ---

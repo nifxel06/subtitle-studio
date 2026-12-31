@@ -527,6 +527,7 @@ jobs:
           ## Downloads & Installation
 
           - **Android (ARM64):** Download \`Subtitle-Studio-${RELEASE_TAG}-android-arm64.apk\`, enable **Install unknown apps** for your browser or file manager, and tap to install. Future releases signed with the same keystore upgrade seamlessly without uninstalling.
+          - **Auto-Updates on Android (Obtainium):** Add \`https://github.com/nifxel06/subtitle-studio\` in [Obtainium](https://github.com/ImranR98/Obtainium) (optional APK filter regex: \`android-arm64\.apk$\`) for automatic in-place updates, or check manually anytime under **About & Licenses → Check for Updates**.
           - **Windows (x64):** Download \`Subtitle-Studio-${RELEASE_TAG}-windows-x64.msi\` or \`Subtitle-Studio-${RELEASE_TAG}-windows-x64-setup.exe\`. Because open-source community builds are unsigned, Windows SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway** (verify integrity against \`SHA256SUMS.txt\`).
           - **Linux (x64):**
             - **Debian / Ubuntu:** \`sudo apt install ./Subtitle-Studio-${RELEASE_TAG}-linux-x64.deb\`

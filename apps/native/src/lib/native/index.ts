@@ -10,3 +10,4 @@ export * from "./workspaceTabs";
 export * from "./convertArchive";
 export * from "./subtitleStyle";
 export * from "./aboutNotices";
+export * from "./updateCheck";

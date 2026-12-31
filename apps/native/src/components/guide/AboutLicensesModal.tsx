@@ -1,12 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
   Cpu,
+  Download,
   ExternalLink,
+  Loader2,
+  RefreshCw,
   Scale,
   ShieldCheck,
   X,
@@ -16,6 +21,11 @@ import {
   buildDiagnosticsSummary,
   type ThirdPartyNoticeEntry,
 } from "../../lib/native/aboutNotices";
+import {
+  DEFAULT_RELEASES_PAGE_URL,
+  checkForAppUpdate,
+  type AppUpdateCheckResult,
+} from "../../lib/native/updateCheck";
 import { BrandLogo } from "../BrandLogo";
 
 export interface AboutLicensesModalProps {
@@ -43,6 +53,18 @@ export function AboutLicensesModal({
 }: AboutLicensesModalProps) {
   const [copied, setCopied] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>("libvlc");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(
+    null
+  );
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -90,6 +112,16 @@ export function AboutLicensesModal({
     }
   };
 
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateResult(null);
+    const result = await checkForAppUpdate(appVersion);
+    if (!mountedRef.current) return;
+    setUpdateResult(result);
+    setCheckingUpdate(false);
+  };
+
   return createPortal(
     <div
       data-air-video-controls=""
@@ -135,39 +167,139 @@ export function AboutLicensesModal({
 
         {/* Scrollable Body */}
         <div className="safe-area-modal-body flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 text-xs sm:p-5">
-          {/* Runtime Pills + 1-Click Copy Diagnostics */}
-          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/85 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/8 dark:bg-[#0B101B]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium capitalize text-slate-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200">
-                <Cpu className="h-3.5 w-3.5 text-sky-500" />
-                {platform}
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200">
-                Engine: <strong className="uppercase">{videoEngine}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Local-first · Keys stay on-device
-              </span>
+          {/* Runtime Pills + Opt-In Check for Updates & Copy Diagnostics */}
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/85 p-3.5 dark:border-white/8 dark:bg-[#0B101B]">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium capitalize text-slate-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200">
+                  <Cpu className="h-3.5 w-3.5 text-sky-500" />
+                  {platform}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200">
+                  Engine: <strong className="uppercase">{videoEngine}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Local-first · Keys stay on-device
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={() => void handleCheckForUpdates()}
+                  className="native-touch-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-sky-400 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                >
+                  {checkingUpdate ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500" />
+                      <span>Checking…</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 text-sky-500" />
+                      <span>Check for Updates</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDiagnostics()}
+                  className="native-touch-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-sky-500" />
+                      <span>Copy Diagnostics</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleCopyDiagnostics()}
-              className="native-touch-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-[#182235] dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 text-sky-500" />
-                  <span>Copy Diagnostics</span>
-                </>
-              )}
-            </button>
+            {updateResult && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                  updateResult.status === "update-available"
+                    ? "border-sky-500/35 bg-sky-500/10 text-sky-900 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-100"
+                    : updateResult.status === "up-to-date"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:border-emerald-400/30 dark:bg-emerald-500/12 dark:text-emerald-200"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/12 dark:text-amber-200"
+                }`}
+              >
+                {updateResult.status === "up-to-date" && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>
+                        You&apos;re on the latest version (v
+                        {updateResult.currentVersion})
+                      </span>
+                    </span>
+                    <a
+                      href={updateResult.releaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline dark:text-emerald-300"
+                    >
+                      <span>Release Notes</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </>
+                )}
+
+                {updateResult.status === "update-available" && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Download className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span>
+                        Update available:{" "}
+                        <strong className="font-mono">
+                          v{updateResult.latestVersion}
+                        </strong>{" "}
+                        (current: v{updateResult.currentVersion})
+                      </span>
+                    </span>
+                    <a
+                      href={updateResult.releaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-sky-500"
+                    >
+                      <span>Open Release Page</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </>
+                )}
+
+                {updateResult.status === "error" && (
+                  <>
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span className="break-words">{updateResult.message}</span>
+                    </span>
+                    <a
+                      href={DEFAULT_RELEASES_PAGE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 font-medium text-amber-800 hover:underline dark:text-amber-300"
+                    >
+                      <span>Open Releases</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* LGPL Dynamic Linking & Privacy Compliance Summary */}

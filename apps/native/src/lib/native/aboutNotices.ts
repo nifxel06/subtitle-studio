@@ -7,7 +7,7 @@ export const FALLBACK_NATIVE_APP_VERSION =
   typeof __NATIVE_APP_VERSION__ === "string" &&
   __NATIVE_APP_VERSION__.trim().length > 0
     ? __NATIVE_APP_VERSION__
-    : "2.0.0";
+    : "2.0.1";
 
 export interface ThirdPartyNoticeEntry {
   id: string;
@@ -137,7 +137,7 @@ export interface GetAppVersionDeps {
 
 /**
  * Returns the live Tauri app version when running inside the native shell,
- * falling back cleanly to the Vite build-time package version (`2.0.0`) in browser preview.
+ * falling back cleanly to the Vite build-time package version (`2.0.1`) in browser preview.
  */
 export async function getAppVersion(
   deps: GetAppVersionDeps = {}

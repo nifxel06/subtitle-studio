@@ -3,17 +3,17 @@
 [![CI](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml/badge.svg?branch=main)](https://github.com/nifxel06/subtitle-studio/actions/workflows/native-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8.svg)](LICENSE)
 [![Live Web App](https://img.shields.io/badge/Live_Web-subtitlestudio.nifael06.site-34D399.svg)](https://subtitlestudio.nifael06.site)
-[![Native Releases](https://img.shields.io/badge/Native_App-v2.0.0_Downloads-0EA5E9.svg)](https://github.com/nifxel06/subtitle-studio/releases/latest)
+[![Native Releases](https://img.shields.io/badge/Native_App-v2.0.1_Downloads-0EA5E9.svg)](https://github.com/nifxel06/subtitle-studio/releases/latest)
 
 **Live Web App:** [https://subtitlestudio.nifael06.site](https://subtitlestudio.nifael06.site) · **Native App Downloads (Android, Windows, Linux):** [Latest GitHub Release](https://github.com/nifxel06/subtitle-studio/releases/latest)
 
-A local-first **Subtitle Studio** for editing, converting, repairing, syncing, merging, and translating subtitles across **126 languages** — available as both a **Native Desktop & Android App (`v2.0.0`)** with built-in video playback + embedded MKV subtitle extraction, and a zero-upload **Browser Web App** (`subtitle files only`, self-hostable via Docker).
+A local-first **Subtitle Studio** for editing, converting, repairing, syncing, merging, and translating subtitles across **126 languages** — available as both a **Native Desktop & Android App (`v2.0.1`)** with built-in video playback + embedded MKV subtitle extraction, and a zero-upload **Browser Web App** (`subtitle files only`, self-hostable via Docker).
 
 ---
 
 ## Choose Your Edition
 
-| Capability | Native App (`v2.0.0` — Android, Windows, Linux) | Web App (`subtitlestudio.nifael06.site`) |
+| Capability | Native App (`v2.0.1` — Android, Windows, Linux) | Web App (`subtitlestudio.nifael06.site`) |
 |---|---|---|
 | **Workspaces** | `Watch`, `Studio`, `Convert`, `Tools` | `Studio`, `Convert`, `Tools` |
 | **Local Video Playback** | Hardware-accelerated **Media3 / LibVLC** (Android) & **GStreamer / mpv** (Desktop) with live cue sync, loop, fullscreen & touch gestures | Subtitle-file-only (zero video uploads) |
@@ -24,7 +24,7 @@ A local-first **Subtitle Studio** for editing, converting, repairing, syncing, m
 
 ---
 
-## Native Desktop & Android App (`v2.0.0`)
+## Native Desktop & Android App (`v2.0.1`)
 
 Built with **Tauri v2**, **React**, **Tailwind CSS v4**, and the shared `@subtitle-studio/core` engine (`apps/native/`).
 
@@ -32,10 +32,17 @@ Built with **Tauri v2**, **React**, **Tailwind CSS v4**, and the shared `@subtit
 
 Grab the latest verified binaries from [**GitHub Releases**](https://github.com/nifxel06/subtitle-studio/releases/latest) and check integrity against `SHA256SUMS.txt`:
 
-- **Android (ARM64):** `Subtitle-Studio-v2.0.0-android-arm64.apk` (signed with a persistent release keystore for seamless in-place upgrades; supports Media3 & LibVLC)
-- **Windows (x64):** `Subtitle-Studio-v2.0.0-windows-x64.msi` or `Subtitle-Studio-v2.0.0-windows-x64-setup.exe` (with `.srt`/`.vtt`/`.ass`/`.ssa`/`.mkv`/`.mp4` file associations)
-- **Linux (x64):** `Subtitle-Studio-v2.0.0-linux-x64.AppImage` and `Subtitle-Studio-v2.0.0-linux-x64.deb`
+- **Android (ARM64):** `Subtitle-Studio-v2.0.1-android-arm64.apk` (signed with a persistent release keystore for seamless in-place upgrades; supports Media3 & LibVLC)
+- **Windows (x64):** `Subtitle-Studio-v2.0.1-windows-x64.msi` or `Subtitle-Studio-v2.0.1-windows-x64-setup.exe` (with `.srt`/`.vtt`/`.ass`/`.ssa`/`.mkv`/`.mp4` file associations)
+- **Linux (x64):** `Subtitle-Studio-v2.0.1-linux-x64.AppImage` and `Subtitle-Studio-v2.0.1-linux-x64.deb`
 - **Integrity & Compliance:** `SHA256SUMS.txt` and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+
+### Automatic Android Updates (Obtainium)
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium) on your Android device.
+2. Tap **Add App** and paste `https://github.com/nifxel06/subtitle-studio` as the **App Source URL**.
+3. Optionally set the **APK filter regex** to `android-arm64\.apk$` so Obtainium always selects the ARM64 release APK cleanly.
+4. All official releases are signed with the same persistent release keystore, so updates install in-place without losing your local settings, BYOK API keys, or glossaries. You can also check for updates manually anytime inside the app under **About & Licenses → Check for Updates**.
 
 ### Highlights
 

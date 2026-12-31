@@ -36,30 +36,30 @@ describe("Release readiness: aboutNotices & diagnostics", () => {
 
   it("builds a clean, privacy-safe diagnostics summary", () => {
     const summary = buildDiagnosticsSummary({
-      appVersion: "2.0.0",
+      appVersion: "2.0.1",
       platform: "android",
       videoEngine: "libvlc",
       supportsFullscreen: true,
     });
 
-    expect(summary).toContain("Subtitle Studio Native v2.0.0");
+    expect(summary).toContain("Subtitle Studio Native v2.0.1");
     expect(summary).toContain("Platform: android");
     expect(summary).toContain("Video Engine: libvlc");
     expect(summary).toContain("Fullscreen: supported");
     expect(summary).toContain("Local-first");
   });
 
-  it("falls back to 2.0.0 in browser preview and reads Tauri app version when native", async () => {
-    expect(FALLBACK_NATIVE_APP_VERSION).toBe("2.0.0");
+  it("falls back to 2.0.1 in browser preview and reads Tauri app version when native", async () => {
+    expect(FALLBACK_NATIVE_APP_VERSION).toBe("2.0.1");
 
     const browserVer = await getAppVersion({ isTauri: () => false });
-    expect(browserVer).toBe("2.0.0");
+    expect(browserVer).toBe("2.0.1");
 
     const nativeVer = await getAppVersion({
       isTauri: () => true,
-      getTauriVersion: async () => "2.0.0",
+      getTauriVersion: async () => "2.0.1",
     });
-    expect(nativeVer).toBe("2.0.0");
+    expect(nativeVer).toBe("2.0.1");
 
     const failedNativeVer = await getAppVersion({
       isTauri: () => true,
@@ -67,7 +67,7 @@ describe("Release readiness: aboutNotices & diagnostics", () => {
         throw new Error("IPC error");
       },
     });
-    expect(failedNativeVer).toBe("2.0.0");
+    expect(failedNativeVer).toBe("2.0.1");
   });
 });
 
